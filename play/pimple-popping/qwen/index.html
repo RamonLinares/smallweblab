@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1a1310">
+<meta name="description" content="Pimple Zen — a strangely satisfying pimple-extracting therapy game. Squeeze, release, exhale.">
+<meta property="og:title" content="Pimple Zen — squeeze · release · exhale">
+<meta property="og:description" content="The weirdly zen pimple-popping simulator. Perfect your pop, chain combos, find calm.">
+<title>Pimple Zen — squeeze · release · exhale</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='%23f2b48e'/%3E%3Ccircle cx='32' cy='30' r='11' fill='%23fdf3d9'/%3E%3Ccircle cx='28' cy='26' r='3.5' fill='%23ffffff' opacity='.9'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Play field -->
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="vignette"></div>
+  </div>
+
+  <!-- In-game HUD -->
+  <header id="hud" class="hidden" aria-live="polite">
+    <div class="hud-block hud-left">
+      <span id="scoreVal">0</span>
+      <span class="hud-label" id="scoreLabel">score</span>
+    </div>
+    <div class="hud-block hud-mid">
+      <span id="remainVal">8 left</span>
+    </div>
+    <div class="hud-block hud-right">
+      <div id="zenbar" title="Zen meter"><div id="zenfill"></div><span id="zentext">ZEN</span></div>
+      <button id="btnSound" class="icon-btn" aria-label="Toggle sound">🔊</button>
+      <button id="btnHome" class="icon-btn" aria-label="Back to menu">⏻</button>
+    </div>
+  </header>
+
+  <!-- Title screen -->
+  <section id="screenTitle" class="screen">
+    <div class="title-inner">
+      <div class="orb-wrap" aria-hidden="true">
+        <div class="orb"></div>
+        <div class="orb-ring"></div>
+      </div>
+      <p id="breathLabel" class="breath">breathe in…</p>
+
+      <h1 class="logo">Pimple<span>Zen</span></h1>
+      <p class="tagline">squeeze&nbsp;·&nbsp;release&nbsp;·&nbsp;exhale</p>
+
+      <div class="zones" id="zoneList" role="radiogroup" aria-label="Choose a zone"></div>
+
+      <button id="btnPlay" class="btn primary big">Begin session</button>
+
+      <div class="row">
+        <button id="btnZen" class="btn ghost">∞ endless zen</button>
+        <button id="btnHow" class="btn ghost">how to pop</button>
+      </div>
+      <p class="footnote">best experienced with sound on 🎧</p>
+    </div>
+  </section>
+
+  <!-- Results screen -->
+  <section id="screenResult" class="screen hidden">
+    <div class="panel result-panel">
+      <div id="gradeGlyph" class="grade">A</div>
+      <p id="gradeNote" class="grade-note">smooth operator</p>
+
+      <dl class="stats">
+        <div><dt>popped</dt><dd id="stPopped">0</dd></div>
+        <div><dt>perfect pops</dt><dd id="stPerfect">0</dd></div>
+        <div><dt>best combo</dt><dd id="stCombo">×0</dd></div>
+        <div><dt>time</dt><dd id="stTime">0:00</dd></div>
+        <div><dt>zen</dt><dd id="stZen">0%</dd></div>
+      </dl>
+
+      <div class="row">
+        <button id="btnAgain" class="btn ghost">re-play</button>
+        <button id="btnNext" class="btn primary">next zone →</button>
+        <button id="btnMenu" class="btn ghost">menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- How-to modal -->
+  <div id="modalHow" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="howTitle">
+    <div class="panel how-panel">
+      <h2 id="howTitle">how to pop</h2>
+      <ol class="steps">
+        <li><b>Press &amp; hold</b> on a blemish. A pressure ring fills around it.</li>
+        <li><b>Release inside the green zone</b> for a PERFECT pop — clean, quick, deeply satisfying.</li>
+        <li><b>Don't over-squeeze.</b> Past the zone it gets angry and red. Let go at the last safe moment!</li>
+        <li>Chain perfect pops back-to-back for a <b>combo multiplier</b> and rising zen notes.</li>
+      </ol>
+      <p class="legend">
+        <span class="dot white"></span>whitehead — easy, ripe fast<br>
+        <span class="dot black"></span>blackhead — stubborn, needs firm pressure<br>
+        <span class="dot cyst"></span>cyst — deep, takes several strong squeezes<br>
+        <span class="dot hair"></span>ingrown hair — tiny but twitchy
+      </p>
+      <button id="btnCloseHow" class="btn primary">got it</button>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/pimple.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

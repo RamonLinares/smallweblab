@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>PoreZen ✨ — Tactile ASMR Skincare &amp; Extraction Spa</title>
+  <meta name="description" content="A deeply satisfying, zen tactile skincare and pore extraction simulator with realistic ribbon physics, ASMR audio, and glass-skin transformations.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✨</text></svg>">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Spa HUD -->
+    <header class="spa-header">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">✨</div>
+        <div>
+          <h1 class="brand-title">PoreZen</h1>
+          <p class="brand-subtitle" id="sessionSubtitle">Session 1 · The Nose Bridge Reset</p>
+        </div>
+      </div>
+
+      <!-- Progress & Harmony Meters -->
+      <div class="meters-cluster" aria-label="Session progress">
+        <div class="meter-pill">
+          <div class="meter-top">
+            <span class="meter-label">Cleared</span>
+            <span class="meter-value" id="clearedCounter">0 / 0</span>
+          </div>
+          <progress id="clearProgress" max="100" value="0">0%</progress>
+        </div>
+
+        <div class="meter-pill">
+          <div class="meter-top">
+            <span class="meter-label">Skin Calm</span>
+            <span class="meter-value" id="calmValue">100%</span>
+          </div>
+          <progress id="calmProgress" class="calm-bar" max="100" value="100">100%</progress>
+        </div>
+
+        <div class="score-chip" title="Zen Satisfaction Score">
+          <span class="score-icon" aria-hidden="true">🫧</span>
+          <span id="zenScoreText">0</span>
+        </div>
+      </div>
+
+      <!-- Header Controls -->
+      <div class="header-actions">
+        <button type="button" class="pill-btn" id="sessionsBtn" command="show-modal" commandfor="sessionsDialog" title="Choose Client Session">
+          <span aria-hidden="true">🧖‍♀️</span>
+          <span class="btn-text">Clients</span>
+        </button>
+        <button type="button" class="pill-btn" id="pastelToggleBtn" aria-pressed="false" title="Toggle Cozy Pastel Filter (squeamish-friendly!)">
+          <span aria-hidden="true">🌸</span>
+          <span class="btn-text">Cozy Mode</span>
+        </button>
+        <button type="button" class="icon-btn" id="audioToggleBtn" aria-pressed="true" aria-label="ASMR Sound On" title="Toggle ASMR Sound">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path class="sound-wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path class="sound-wave" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="helpBtn" command="show-modal" commandfor="guideDialog" aria-label="Spa Extraction Guide" title="How to Extract">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Interactive Face Viewport -->
+    <main class="viewport-stage" id="viewportStage">
+      <canvas id="faceCanvas" aria-label="Interactive skincare canvas. Select a spa tool below and click, hold, or drag over blemishes to extract and soothe pores."></canvas>
+
+      <!-- Floating Contextual Coach / Whisper Banner -->
+      <div class="whisper-banner" id="whisperBanner" aria-live="polite">
+        <span class="whisper-dot" aria-hidden="true"></span>
+        <span id="whisperText">Hold &amp; squeeze ripe pores gently, or pick a specialist tool below.</span>
+      </div>
+
+      <!-- Floating Endless Mode & Quick-Action Pills (top-left of stage) -->
+      <div class="stage-overlay-left">
+        <div class="target-inspector" id="targetInspector" hidden>
+          <span class="inspector-badge" id="inspectorType">Blackhead</span>
+          <span class="inspector-hint" id="inspectorHint">Ready to extract</span>
+        </div>
+        <div class="endless-controls" id="endlessControls" hidden>
+          <button type="button" class="mini-action-btn" id="spawnMoreBtn">+ Spawn Fresh Pores</button>
+          <button type="button" class="mini-action-btn" id="spawnRibbonBtn">+ Curly Ribbon Cyst</button>
+        </div>
+      </div>
+
+      <!-- Floating Zoom & Mist Controls (right side of stage) -->
+      <div class="stage-overlay-right">
+        <div class="zoom-stack" role="group" aria-label="Camera zoom controls">
+          <button type="button" class="round-stage-btn" id="zoomInBtn" aria-label="Zoom in macro view" title="Macro Zoom In (+)">+</button>
+          <span class="zoom-readout" id="zoomReadout">1.0×</span>
+          <button type="button" class="round-stage-btn" id="zoomOutBtn" aria-label="Zoom out view" title="Zoom Out (-)">−</button>
+          <button type="button" class="round-stage-btn" id="zoomResetBtn" aria-label="Reset camera view" title="Center Face (0)">⌖</button>
+        </div>
+
+        <button type="button" class="mist-fab" id="sootheMistBtn" title="Spritz Cooling Aloe Mist (calms redness &amp; sweeps loose debris)">
+          <span class="mist-icon" aria-hidden="true">🌿</span>
+          <span class="mist-label">Aloe Mist</span>
+        </button>
+
+        <button type="button" class="finish-fab" id="finishEarlyBtn" hidden>
+          <span aria-hidden="true">✨</span>
+          <span>Complete Ritual</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Accessible Spa Tool Dock (role="toolbar") -->
+    <footer class="dock-wrapper">
+      <div
+        class="tool-dock"
+        role="toolbar"
+        focusgroup="toolbar wrap"
+        aria-label="Skincare extraction tools"
+        aria-controls="faceCanvas"
+      >
+        <div class="tool-group" role="group" aria-label="Extraction instruments">
+          <button type="button" class="tool-btn" data-tool="squeeze" aria-pressed="true" title="Two-Finger Squeeze (Key 1): Press &amp; hold to pinch and extract ripe pores &amp; ribbons">
+            <span class="tool-key" aria-hidden="true">1</span>
+            <span class="tool-svg" aria-hidden="true">
+              <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+                <path d="M5 22C8 18 12 17 14 19C16 21 15 25 11 27L5 28Z" fill="#98D8C8" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M31 22C28 18 24 17 22 19C20 21 21 25 25 27L31 28Z" fill="#98D8C8" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                <circle cx="18" cy="17" r="2.6" fill="#F6C28B" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M18 11V7M15 12L13 9M21 12L23 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="tool-name">Squeeze</span>
+            <span class="tool-sub">Pinch &amp; Coil</span>
+          </button>
+
+          <button type="button" class="tool-btn" data-tool="lancet" aria-pressed="false" title="Sterile Micro-Lancet (Key 2): Tap sealed milia &amp; deep cysts to open cleanly without trauma">
+            <span class="tool-key" aria-hidden="true">2</span>
+            <span class="tool-svg" aria-hidden="true">
+              <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+                <path d="M26 6L30 10L17 23L13 19L26 6Z" fill="#CBD5E1" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M13 19L8 28L17 23" fill="#F8FAFC" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                <circle cx="8" cy="28" r="1.5" fill="#E07A5F"/>
+              </svg>
+            </span>
+            <span class="tool-name">Lancet</span>
+            <span class="tool-sub">Open Sealed</span>
+          </button>
+
+          <button type="button" class="tool-btn" data-tool="loop" aria-pressed="false" title="Comedone Loop (Key 3): Press &amp; glide over blackheads and lanced milia for low-redness extraction">
+            <span class="tool-key" aria-hidden="true">3</span>
+            <span class="tool-svg" aria-hidden="true">
+              <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+                <ellipse cx="14" cy="14" rx="6.5" ry="4.5" transform="rotate(-45 14 14)" stroke="currentColor" stroke-width="2.4"/>
+                <path d="M18.5 18.5L29 29" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="14" cy="14" r="1.8" fill="#E07A5F"/>
+              </svg>
+            </span>
+            <span class="tool-name">Steel Loop</span>
+            <span class="tool-sub">Blackheads</span>
+          </button>
+
+          <button type="button" class="tool-btn" data-tool="vacuum" aria-pressed="false" title="Hydro-Pore Vacuum (Key 4): Glide across nose filament clusters for rapid ASMR multi-suction">
+            <span class="tool-key" aria-hidden="true">4</span>
+            <span class="tool-svg" aria-hidden="true">
+              <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+                <path d="M12 24L22 8L28 12L18 28Z" fill="#BAE6FD" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                <ellipse cx="14" cy="26" rx="4.5" ry="2.4" transform="rotate(32 14 26)" fill="#E0F2FE" stroke="currentColor" stroke-width="2"/>
+                <circle cx="10" cy="30" r="1.3" fill="#38BDF8"/>
+                <circle cx="14" cy="31" r="1.1" fill="#38BDF8"/>
+              </svg>
+            </span>
+            <span class="tool-name">Hydro-Vac</span>
+            <span class="tool-sub">Nose Pores</span>
+          </button>
+        </div>
+
+        <span class="dock-sep" role="separator" aria-orientation="vertical"></span>
+
+        <div class="tool-group" role="group" aria-label="Aftercare &amp; healing">
+          <button type="button" class="tool-btn" data-tool="patch" aria-pressed="false" title="Cotton Wipe &amp; Star Patch (Key 5): Swipe away extracted plugs &amp; place cute healing star patches on cleared pores">
+            <span class="tool-key" aria-hidden="true">5</span>
+            <span class="tool-svg" aria-hidden="true">
+              <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+                <path d="M18 6L21.3 12.8L28.8 13.9L23.4 19.1L24.7 26.6L18 23L11.3 26.6L12.6 19.1L7.2 13.9L14.7 12.8L18 6Z" fill="#FDE047" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <span class="tool-name">Wipe &amp; Patch</span>
+            <span class="tool-sub">Clean &amp; Star</span>
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Live status region outside toolbar for screen-reader feedback -->
+  <p id="srStatus" class="sr-only" role="status" aria-live="polite"></p>
+
+  <!-- Client / Session Picker Modal Dialog -->
+  <dialog id="sessionsDialog" closedby="any" aria-labelledby="sessionsDialogTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow">PoreZen Dermatology Menu</p>
+          <h1 id="sessionsDialogTitle" class="modal-title">Choose a Skincare Session</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="icon-btn" aria-label="Close session menu">✕</button>
+        </form>
+      </div>
+
+      <div class="sessions-grid" id="sessionsGrid">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Spa Guide / How to Play Modal Dialog -->
+  <dialog id="guideDialog" closedby="any" aria-labelledby="guideDialogTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow">Esthetician Handbook</p>
+          <h1 id="guideDialogTitle" class="modal-title">The Art of Zen Extraction</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="icon-btn" autofocus aria-label="Close guide">✕</button>
+        </form>
+      </div>
+
+      <div class="guide-grid">
+        <div class="guide-item">
+          <div class="guide-badge">1 · Ripe Whiteheads &amp; Blackheads</div>
+          <p>Use <strong>Squeeze (1)</strong> or the <strong>Steel Loop (3)</strong>. Hold steady pressure (or drag slightly inward) until the core pops cleanly!</p>
+        </div>
+        <div class="guide-item">
+          <div class="guide-badge">2 · Sealed Milia &amp; Deep Ribbon Cysts</div>
+          <p>Look for a <strong>translucent sealed dome</strong> with no open pore. Tap gently with the <strong>Sterile Lancet (2)</strong> first, then squeeze to coil out long ribbons with zero redness!</p>
+        </div>
+        <div class="guide-item">
+          <div class="guide-badge">3 · Nose Filament Clusters</div>
+          <p>Switch to the <strong>Hydro-Vac (4)</strong> and sweep smoothly across tiny congested nose pores for an ASMR cascade.</p>
+        </div>
+        <div class="guide-item">
+          <div class="guide-badge">4 · Wipe Clean &amp; Star Patch</div>
+          <p>Use <strong>Wipe &amp; Patch (5)</strong> (or <strong>Aloe Mist</strong>) to sweep away extracted plugs on the skin, and tap tender cleared pores to apply cute <strong>Hydrocolloid Star Patches</strong>!</p>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="tip-note">Tip: Scroll or pinch to zoom into macro pore detail, and drag with two fingers / right-click (or Space + drag) when zoomed!</span>
+        <form method="dialog">
+          <button type="submit" class="primary-btn">Start Popping ✨</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- End-of-Session Transformation & Viral Receipt Modal Dialog -->
+  <dialog id="victoryDialog" closedby="any" aria-labelledby="victoryDialogTitle">
+    <div class="modal-card victory-card">
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow">Treatment Complete ✨</p>
+          <h1 id="victoryDialogTitle" class="modal-title">Glass-Skin Transformation!</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="icon-btn" aria-label="Close summary">✕</button>
+        </form>
+      </div>
+
+      <!-- Interactive Before / After Comparison Slider -->
+      <div class="ba-container" id="baContainer">
+        <canvas id="baCanvas" width="560" height="320" aria-label="Before and after skin transformation comparison"></canvas>
+        <div class="ba-tag ba-tag-before">BEFORE</div>
+        <div class="ba-tag ba-tag-after">AFTER ✨</div>
+        <div class="ba-slider-wrap">
+          <label for="baRange" class="sr-only">Scrub before and after comparison</label>
+          <input type="range" id="baRange" min="0" max="100" value="50">
+        </div>
+      </div>
+
+      <!-- Viral Spa Receipt -->
+      <div class="spa-receipt" id="spaReceipt">
+        <div class="receipt-top">
+          <span>POREZEN ESTHETICS · OFFICIAL RECEIPT</span>
+          <span id="receiptGrade" class="grade-pill">GRADE S+</span>
+        </div>
+        <div class="receipt-rows">
+          <div class="receipt-row"><span>Treatment</span><strong id="receiptSession">The Nose Bridge Reset</strong></div>
+          <div class="receipt-row"><span>Pores Extracted</span><strong id="receiptExtracted">0</strong></div>
+          <div class="receipt-row"><span>Longest Sebum Ribbon</span><strong id="receiptRibbon">0.0 mm</strong></div>
+          <div class="receipt-row"><span>Star Patches Applied</span><strong id="receiptPatches">0 ⭐</strong></div>
+          <div class="receipt-row"><span>Skin Gentleness</span><strong id="receiptCalm">100%</strong></div>
+          <div class="receipt-row total-row"><span>Total Zen Satisfaction</span><strong id="receiptScore">0 pts</strong></div>
+        </div>
+      </div>
+
+      <div class="victory-actions">
+        <button type="button" class="secondary-btn" id="shareReceiptBtn">
+          <span aria-hidden="true">📋</span>
+          <span id="shareBtnLabel">Copy Viral Receipt</span>
+        </button>
+        <button type="button" class="secondary-btn" id="replaySessionBtn">Replay</button>
+        <button type="button" class="primary-btn" id="nextSessionBtn" autofocus>Next Client →</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
