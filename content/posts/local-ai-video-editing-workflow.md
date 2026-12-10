@@ -11,10 +11,6 @@ draft: false
 
 [Watch the walkthrough on YouTube](https://www.youtube.com/watch?v=9h6mfwwKPjU)
 
-<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:12px;margin:1.5rem 0;">
-  <iframe src="https://www.youtube.com/embed/9h6mfwwKPjU" title="Editing Real Camera Footage Locally With Antigravity, FFmpeg, and VoiceStudio" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
-</div>
-
 I enjoy shooting video on my Sony A7 IV, but I rarely have three or four free hours at the end of a workday to assemble clips, sync voiceovers, and grade S-Log3 footage in DaVinci Resolve. I wanted to test whether an AI agent running locally on my Mac could handle the repetitive assembly work on real camera files—without relying on cloud subscriptions or synthetic text-to-video generation.
 
 The result is a local pipeline that took a folder of raw Sony A7 IV + Blazar Talon 35mm 1.5x anamorphic clips and produced three iterative edits (`v1` through `v3`), plus the YouTube walkthrough above.
