@@ -446,3 +446,16 @@
     margin-bottom: 2.5rem;
   }
 }
+
+/* Frame the whole car in the narrower homepage column. */
+.lead-media:has(img[src$="/horizon-drive-gt.jpg"]) {
+  height: auto;
+  aspect-ratio: 1.3;
+  align-self: center;
+}
+
+.lead-media img[src$="/horizon-drive-gt.jpg"] {
+  object-position: 70% center;
+  filter: none;
+  transform: none;
+}
