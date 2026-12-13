@@ -5,6 +5,7 @@ const siteRoot = process.cwd();
 const outDir = path.join(siteRoot, 'out');
 
 const entries = [
+  { source: 'football', target: 'football' },
   { source: 'lab', target: 'lab' },
   { source: 'play', target: 'play' },
   { source: 'walkabout', target: 'walkabout' },

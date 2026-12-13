@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jornada · Spanish football predictions and results | Small Web Lab</title>
+<meta name="description" content="Compare any two teams in Spain’s Primera or Segunda División. Explore league results since 1928–29, team form, standings and three years of tested forecasts.">
+<link rel="canonical" href="https://smallweblab.com/football/">
+<meta name="theme-color" content="#093e38">
+<link rel="icon" href="ball.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<link rel="preload" href="stadium.webp" as="image">
+<script defer src="clubs.js"></script>
+<script defer src="model.js"></script>
+<script defer src="snapshot.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<a href="#main" class="skip">Skip to content</a>
+<header><div class="wrap head">
+<a class="brand" href="#predict"><img alt="" src="ball.svg" width="36" height="36">Jornada</a>
+<nav aria-label="Football"><a href="#predict">Predict</a><a href="#results">Results</a><a href="#tables">Standings</a><a href="#research">Research</a></nav>
+<a class="lab" href="../">Small Web Lab <span aria-hidden="true">↗</span></a>
+</div></header>
+<main id="main" class="wrap" tabindex="-1">
+<noscript>Enable JavaScript to calculate forecasts and browse the results.</noscript>
+</main>
+<footer><div class="wrap"><span>Jornada &nbsp; / &nbsp; A <a href="../">Small Web Lab</a> project</span>
+<a href="../posts/predicting-spanish-football/">How we built Jornada ↗</a><a href="#research/sources">Data sources</a></div></footer>
+<dialog id="detail" aria-label="Match details"><button aria-label="Close match details" id="close">×</button><div id="inside"></div></dialog>
+<div id="toast" role="status"></div>
+</body></html>

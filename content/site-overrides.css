@@ -192,6 +192,25 @@
   transform: none;
 }
 
+/* Keep both crests and the date range visible in the Jornada illustration. */
+.lead-media:has(img[src="/content/images/jornada-football.png"]),
+.article-media:has(img[src="/content/images/jornada-football.png"]) {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: 16 / 9;
+  align-self: center;
+  background: #064438;
+}
+
+.lead-media img[src="/content/images/jornada-football.png"],
+.article-media img[src="/content/images/jornada-football.png"] {
+  filter: none;
+  max-height: none;
+  object-fit: contain;
+  transform: none;
+}
+
 /* Turn a post's opening link group into a clear action rail. */
 .article-content > p:first-child:has(a) {
   display: flex;
