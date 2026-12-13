@@ -1,10 +1,10 @@
 ---
 title: "A Faster Start and New Cars for Horizon Drive"
 slug: "horizon-drive-m4-update"
-description: "On my M4 MacBook, the wait after clicking Start Race fell from 9.24 to 4.38 seconds. I also asked Codex to take another look at the cars."
+description: "I used GPT-6.3 Astra Extra High to speed up Horizon Drive and redesign the cars. On my M4 MacBook, the wait after clicking Start Race fell from 9.24 to 4.38 seconds."
 date: "2026-12-13T21:12:00+01:00"
 category: "games"
-tags: ["Horizon Drive", "Three.js", "Browser Games", "Apple M4", "Codex", "Procedural Generation"]
+tags: ["Horizon Drive", "Three.js", "Browser Games", "Apple M4", "GPT-6.3 Astra Extra High", "Codex", "Procedural Generation"]
 coverImage: "/content/images/horizon-drive-gt.jpg"
 draft: false
 ---
@@ -13,7 +13,7 @@ draft: false
 
 I went back to Horizon Drive, the browser racing game I made in July, to see how it ran on my M4 MacBook. I had quite a long wait after clicking **Start Race**. When I finally got going, the picture looked soft and the game still ran slowly.
 
-I asked Codex to help me find out where the time was going. Once we had a faster version running, I asked it to have another go at the cars. I particularly disliked the back of the red one, which is unfortunate given how much of a race I spend looking at it.
+I used **GPT-6.3 Astra Extra High** in Codex for this update. It changed how the game loads a circuit and draws each frame. Once I’d tried the faster build, I asked the same model to redesign all eight cars. I particularly disliked the back of the red one, which is unfortunate given how much of a race I spend looking at it.
 
 ## What happens while I choose a circuit
 
