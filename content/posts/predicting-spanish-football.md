@@ -9,7 +9,7 @@ coverImage: "/content/images/jornada-football.png"
 draft: false
 ---
 
-[Open Jornada and try the match predictor](/football/)
+[Open Jornada and try the match predictor](/football/) [Compare the models](#benchmarks)
 
 When the first figures came back at around 52%, I had a question for Codex. How close could I get by putting a 1 in every box of the Quiniela?
 
@@ -48,6 +48,34 @@ We trained separate models for the two divisions and made them more willing to c
 We also looked at favourites losing, changes of coach, injuries and the strength of the expected starting eleven. The lineup experiment was the one I found most useful. With enough previous team sheets to make a comparison, repeating the last eleven gave us 8.19 correct names per team. Our fitted version managed 8.28. Adding that information to the odds-based forecast changed eleven picks. Two became correct, five became wrong and the other four were still wrong.
 
 The highest figure I saw was 52.53% from a combination of division-specific rules and coaching changes. Ten of its eleven extra hits came in one season. By that point I had looked at the same three years many times. I’d want to record predictions on new fixtures before drawing much from that difference.
+
+<h2 id="benchmarks">How Jornada compares with other forecasts</h2>
+
+I found a match where three models managed to cover all three boxes. For Getafe against Rayo Vallecano on 19 October, [LaLiga2026](https://github.com/amozaffari/LaLiga2026/blob/fe74a83a1d16f01dc3d0621dae7164c029ba23e9/history/match_predictions.csv) picked Getafe, [FootInsights](https://footinsights.com/data/) picked Rayo and [Jornada](/football/#results/1/2026/9/166) picked the draw. It finished 1–1. Jornada gave the draw just 36.3%.
+
+I matched the home and away teams in each archive, checked kickoff times against Football-Data and took the last 1X2 forecast each project had recorded before kickoff. That gave me 153 Primera matches from 16 August 2026 and 126 Segunda matches from 25 September, both through 12 December. I left out the suspended Rayo–Athletic fixture because the dates referred to different parts of the game.
+
+<table class="jornada-benchmark">
+<caption>Correct picks on the same fixtures</caption>
+<thead><tr><th scope="col">Forecast</th><th scope="col">Primera <small>153 games</small></th><th scope="col">Segunda <small>126 games</small></th></tr></thead>
+<tbody>
+<tr><th scope="row">Always home</th><td>62 <small>40.52%</small></td><td>62 <small>49.21%</small></td></tr>
+<tr><th scope="row">FootInsights</th><td>80 <small>52.29%</small></td><td>69 <small>54.76%</small></td></tr>
+<tr><th scope="row">LaLiga2026</th><td>81 <small>52.94%</small></td><td><small>No coverage</small></td></tr>
+<tr><th scope="row">Jornada <small>Without odds</small></th><td>81 <small>52.94%</small></td><td>71 <small>56.35%</small></td></tr>
+<tr><th scope="row">Jornada <small>With odds</small></th><td>86 <small>56.21%</small></td><td>67 <small>53.17%</small></td></tr>
+</tbody>
+</table>
+
+**Jornada without odds and FootInsights agreed on 251 of the 279 games.** Of the 28 where they differed, Jornada was right 11 times, FootInsights eight times and both missed nine. That left Jornada on 152 correct picks (54.48%) and FootInsights on 149 (53.41%). The draws made the difference. Jornada found seven of the 73 draws and FootInsights found one.
+
+In Primera, Jornada without odds and [LaLiga2026](https://github.com/amozaffari/LaLiga2026) tied at 81 correct picks despite disagreeing on 11 games. Adding odds to Jornada gained five hits in Primera and cost four in Segunda.
+
+I wouldn’t read much into the three-match lead over FootInsights. When I resampled the 18 weeks of fixtures 10,000 times, the middle 95% of the differences ranged from 2.0 percentage points behind to 3.9 ahead. The other projects recorded their forecasts before kickoff. I reconstructed Jornada’s afterwards using earlier match data, and I’d already examined this period while testing models.
+
+I could make a longer comparison using [Football-Data’s average closing odds](https://www.football-data.co.uk/spainm.php). Of the original 2,507 matches, 2,491 had closing prices. Picking the shortest average price gave me 1,292 correct (51.87%). I broke seven ties in 1, X, 2 order. On those same games Jornada got 1,277 (51.26%) without odds and 1,303 (52.31%) with them. The odds-assisted model used those prices as an input, so the adjustment was worth 11 extra hits in this test.
+
+[Download the 279-match comparison (CSV)](/football/benchmarks-2026-12-12.csv). I used the [FootInsights settled predictions](https://doi.org/10.5281/zenodo.23471483) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and checked the [LaLiga2026 forecast history](https://github.com/amozaffari/LaLiga2026/commits/main/history/match_predictions.csv) one commit at a time. The file links to the source records for each match.
 
 ## Putting the calculator in the browser
 
