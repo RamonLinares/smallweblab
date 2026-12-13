@@ -210,13 +210,10 @@
       <button class="player-menu-toggle" id="player-menu" type="button" aria-label="Show player controls" aria-expanded="false">•••</button>
       <a class="tool-action" href="/posts/horizon-drive/" aria-label="Read about how Horizon Drive was built">About</a>
       <button class="tool-action" id="copy-link" type="button">Copy link</button>
+      <button class="tool-action" type="button" data-open-consent hidden aria-label="Privacy preferences">Privacy</button>
       <a class="tool-action" href="https://ramonlinares.github.io/horizon-drive/" target="_blank" rel="noopener">Original</a>
       <button class="primary tool-action" id="fullscreen" type="button">Full screen</button>
     </nav>
-  </main>
-  <noscript>
-    <p><a href="https://ramonlinares.github.io/horizon-drive/">Open Horizon Drive directly</a></p>
-  </noscript>
   <div class="consent-backdrop" data-consent-backdrop hidden></div>
   <section
     class="consent-modal"
@@ -230,13 +227,17 @@
     <div class="consent-modal__panel">
       <h2 id="analytics-consent-title">Analytics preferences</h2>
       <p class="consent-modal__copy">We use Google Analytics in a privacy-first mode to understand aggregate traffic, popular links, and page performance.</p>
-      <p class="consent-modal__note">Reject optional keeps the game fully playable without analytics cookies. Google may still receive cookieless, aggregate measurement signals. You can change this later from the main site's Privacy preferences.</p>
+      <p class="consent-modal__note">Reject optional keeps the game fully playable without analytics cookies. Google may still receive cookieless, aggregate measurement signals. You can change this later from Privacy in the player controls.</p>
       <div class="consent-modal__actions">
         <button class="consent-button consent-button--ghost" type="button" data-consent-action="decline">Reject optional</button>
         <button class="consent-button consent-button--solid" type="button" data-consent-action="accept">Accept optional</button>
       </div>
     </div>
   </section>
+  </main>
+  <noscript>
+    <p><a href="https://ramonlinares.github.io/horizon-drive/">Open Horizon Drive directly</a></p>
+  </noscript>
   <script>
     const playerShell = document.querySelector('#player-shell');
     const playerTools = document.querySelector('.player-tools');

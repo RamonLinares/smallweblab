@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { applyConsent } from './apply_consent.js';
 
 const siteRoot = process.cwd();
 const outDir = path.join(siteRoot, 'out');
@@ -156,3 +157,5 @@ if (fs.existsSync(postsDir)) {
     console.log(`Injected authored JSON-LD into out/posts/${slug}/index.html`);
   }
 }
+
+applyConsent(outDir);

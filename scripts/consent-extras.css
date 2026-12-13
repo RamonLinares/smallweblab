@@ -1,0 +1,66 @@
+/* Keep the dialog usable above game canvases and on short screens. */
+[data-consent-modal],
+[data-consent-modal] * {
+  box-sizing: border-box;
+}
+
+section[data-consent-modal] {
+  z-index: 2147483646;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  text-align: left;
+}
+
+[data-consent-modal] .consent-button {
+  width: auto;
+  height: auto;
+  padding-block: 0.6rem;
+  touch-action: manipulation;
+  text-transform: none;
+}
+
+[data-consent-modal] :focus-visible,
+[data-open-consent]:focus-visible {
+  outline: 3px solid #65cfff;
+  outline-offset: 2px;
+}
+
+[data-open-consent][hidden],
+body:has([data-consent-modal]:not([hidden])) .consent-preferences-button {
+  display: none !important;
+}
+
+footer button.swl-privacy-link {
+  font: inherit;
+  color: inherit;
+  justify-self: start;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+button.swl-privacy {
+  z-index: 2147483645;
+  top: 45%;
+  left: 0;
+  bottom: auto;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 0.65rem 0.4rem;
+  writing-mode: vertical-rl;
+  border-radius: 0 0.6rem 0.6rem 0;
+  font: 600 12px/1.2 system-ui, sans-serif;
+  text-transform: none;
+  touch-action: manipulation;
+}

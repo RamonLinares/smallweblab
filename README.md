@@ -70,6 +70,19 @@ site-owned `lab/` and `play/` routes plus `favicon.ico` into `out/`. The static
 copy step also hoists any authored `application/ld+json` block from a post's
 Markdown source into the generated article `<head>`.
 
+### Analytics and privacy preferences
+
+The last step of `npm run build` checks every HTML file in `out/` for a single
+Google Analytics configuration, consent dialog and preferences button.
+`scripts/apply_consent.js` reuses the generated homepage settings and dialog
+on standalone pages. For a custom button location, add a hidden button with
+`type="button" data-open-consent` in the page footer or controls. Other apps
+get a small Privacy tab. Preview the built site to test it.
+
+The shared script defaults to denied storage. Google can still receive
+measurements without cookies. A change in one tab updates other tabs on the
+same origin. Withdrawal expires `_ga` and the configured property's GA4 cookie.
+
 `QUIREMARK_DATA_DIR` is the Quiremark data-directory environment variable. This
 external-site workflow normally uses `--site-root .`; set `QUIREMARK_DATA_DIR`
 only when running Quiremark server/admin workflows that need a persistent data
