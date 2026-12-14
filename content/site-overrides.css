@@ -459,3 +459,19 @@
   filter: none;
   transform: none;
 }
+
+/* Keep the lap time and race position visible in the driving assist story. */
+:is(.lead-media, .article-media):has(img[src$="/horizon-drive-club-lap.jpg"]) {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  align-self: center;
+}
+
+:is(.lead-media, .article-media) img[src$="/horizon-drive-club-lap.jpg"] {
+  display: block;
+  height: auto;
+  max-height: none;
+  filter: none;
+  transform: none;
+}
