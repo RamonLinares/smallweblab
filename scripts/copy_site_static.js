@@ -41,6 +41,13 @@ if (fs.existsSync(styleOverride) && fs.existsSync(publishedStyle)) {
   console.log('Appended content/site-overrides.css to out/style.css');
 }
 
+// The magazine loads this deferred script on the homepage, categories and posts.
+const publishedScript = path.join(outDir, 'script.js');
+const contactMarker = '\n/* Small Web Lab footer contact */\n';
+const themeScript = fs.readFileSync(publishedScript, 'utf8').split(contactMarker)[0];
+const contactScript = fs.readFileSync(new URL('./footer-contact.js', import.meta.url), 'utf8');
+fs.writeFileSync(publishedScript, themeScript + contactMarker + contactScript);
+
 function enhanceHomepageFeatures() {
   const homepage = path.join(outDir, 'index.html');
 
