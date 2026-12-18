@@ -1,19 +1,31 @@
 ---
 title: "Adding Cinema and Still-Photography Tools to a 2016 Lumix G80"
 slug: "lumix-g80-cinema-features"
-description: "Field notes from exploring what cinema video and still-photography tools a Panasonic Lumix DMC-G80 can run, validated in a local camera emulator and on my own body, including the features that worked and the ones we dropped."
+description: "Field notes from adding cinema video and still-photography tools to a Panasonic Lumix DMC-G80 across four AI models (GPT-Astra 6.3, Qwen 35B-A3B, DeepSeek V4 Pro, and Gemini 4 Neon), validated in an emulator and on my own body."
 date: "2026-12-18T17:00:00+01:00"
 category: "lab"
-tags: ["Lumix G80", "Micro Four Thirds", "Cameras", "Video", "Photography", "Hardware Lab"]
+tags: ["Lumix G80", "Micro Four Thirds", "Cameras", "Video", "Photography", "Antigravity", "Gemini 4 Neon", "Codex", "OpenCode"]
 coverImage: "/content/images/lumix-g80-lab-cover.webp"
 draft: false
 ---
 
-> **Scope note:** This post documents personal experiments performed on a camera I own. No firmware files, patches, cryptographic details, memory maps, or step-by-step modification instructions are published here or elsewhere. All screenshots in this article come from a local emulator used to verify menu layouts and on-screen overlays before testing on hardware.
+> **Scope note:** This post documents personal experiments performed on a camera I own. No firmware files, patches, cryptographic details, memory maps, or step-by-step modification instructions are published here or elsewhere. All camera menu and overlay screenshots in this article come from a local emulator used to verify changes before testing on hardware.
 
 I still shoot with a Panasonic Lumix DMC-G80, the European version of the G85 released in 2016. It has a comfortable grip, solid 5-axis stabilization, weather sealing, and a 16-megapixel Micro Four Thirds sensor, but Panasonic reserved most of its video-monitoring and cinema features for the pricier GH series. Out of the box, the G80 caps European recordings at 29 minutes and 59 seconds, omits V-Log L, shutter angle, synchro scan, open-gate 4:3 recording, anamorphic desqueeze, waveform and vectorscope monitoring, and automated focus pulls.
 
-Over the past few weeks, working alongside an AI coding assistant, I ran a lab project to see how many of those missing cinema and photography tools the G80's own processor and display hardware could realistically run. Some features turned out to be dormant capabilities shared across Panasonic's camera family. Others had to be built as new real-time overlays and camera routines. Several ideas failed on real hardware and were dropped.
+Over the past week, I ran a lab project to see how many of those missing cinema and photography tools the G80's own processor and display hardware could realistically run. Some features turned out to be dormant capabilities shared across Panasonic's camera family. Others had to be built as new real-time overlays and camera routines. Several ideas failed on real hardware and were dropped.
+
+## Four models across three harnesses
+
+The project did not stay on a single AI model or coding harness. Each stage ran into either a policy boundary or a natural handoff point:
+
+1. **OpenAI GPT-Astra 6.3 in Codex** started the work. It built the early local Mac emulator tooling and helped explore the camera's menus and recording tables in simulation. Once the sessions moved closer to running changes on the camera itself, Codex stopped with a cybersecurity-risk block asking to apply for OpenAI's Daybreak access.
+
+![OpenAI Codex warning flagging the session for possible cybersecurity risk and pointing to Daybreak access](/content/images/lumix-g80-gpt-astra-63-flag.webp)
+
+2. **Qwen 35B-A3B in OpenCode** took over after the Codex block and solved the hardware bring-up step, making it possible to actually load and test builds on the physical G80 instead of staying simulator-only.
+3. **DeepSeek V4 Pro in OpenCode** implemented the first on-camera features in the same harness: removing the European 29m59s recording limit, unlocking V-Log L (replacing a flat placeholder curve with a real V-Log L tone curve), and starting the first attempt at Open-Gate 4:3.
+4. **Gemini 4 Neon in Antigravity** handled the rest of the build across two long sessions. In the first session, it fixed Open-Gate 4:3, added the `3328×2496` 24p mode, built 10-bit CinemaDNG RAW video (`Rec Format -> DNG`) along with the macOS companion converter (`Lumix RAW to DNG`), and documented the project state for future sessions. In the second session, it built the entire monitoring, cinema-control, focus-pull, and still-photography toolset—ARRI False Color, Luma Waveform, RGB Parade, Chroma Vectorscope, V-Log View Assist with SD-card `.cube` LUTs, Anamorphic Desqueeze, Frame Guides and Red Rec Frame Tally, Shutter Angle, Synchro Scan, Luminance Level, Master Pedestal, HDMI Rec Output, Level Shot, Automated A↔B Focus Pull, and 16 MP Electronic Live ND—while also testing and cutting the features that did not hold up on hardware.
 
 ## Testing in an emulator before touching the camera
 
