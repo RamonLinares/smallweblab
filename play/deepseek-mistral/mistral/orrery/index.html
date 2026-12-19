@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar System Orrery</title>
+<style>
+  :root{
+    --bg:#04050b;
+    --fg:#e6ecf8;
+    --dim:#8b97ad;
+    --gold:#ffcf6a;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0; overflow:hidden; background:var(--bg); color:var(--fg);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    user-select:none; -webkit-user-select:none;
+    -webkit-font-smoothing:antialiased;
+  }
+  #sky{
+    position:fixed; inset:0; display:block; width:100%; height:100%;
+    cursor:grab; touch-action:none;
+  }
+  #sky.dragging{ cursor:grabbing; }
+
+  #topbar{
+    position:fixed; top:0; left:0; right:0; z-index:5;
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    padding:16px 20px 36px;
+    pointer-events:none;
+    background:linear-gradient(to bottom, rgba(4,5,11,0.92) 0%, rgba(4,5,11,0.5) 52%, rgba(4,5,11,0) 100%);
+  }
+  #title{ font-size:10.5px; letter-spacing:0.32em; color:#67738c; font-weight:600; }
+  #date{
+    font-size:27px; font-weight:600; letter-spacing:0.03em; color:#f4f8ff;
+    font-variant-numeric:tabular-nums;
+    text-shadow:0 0 22px rgba(110,150,255,0.35);
+  }
+  #hint{
+    position:fixed; left:22px; bottom:24px; z-index:5;
+    font-size:11px; color:#57637a; pointer-events:none;
+  }
+
+  /* ---- info panel ---- */
+  #panel{
+    position:fixed; top:92px; right:22px; z-index:6; width:288px;
+    padding:16px 18px 12px;
+    background:rgba(14,18,31,0.9);
+    border:1px solid rgba(120,150,220,0.22);
+    border-radius:15px;
+    box-shadow:0 14px 46px rgba(0,0,0,0.6);
+    backdrop-filter:blur(10px);
+    opacity:0; transform:translateY(-8px);
+    pointer-events:none;
+    transition:opacity .18s ease, transform .18s ease;
+  }
+  #panel.show{ opacity:1; transform:none; pointer-events:auto; }
+  .p-head{ display:flex; align-items:center; gap:9px; margin-bottom:12px; }
+  .p-head .dot{
+    width:11px; height:11px; border-radius:50%; flex:0 0 auto;
+    box-shadow:0 0 12px currentColor;
+  }
+  #pName{ font-size:17px; font-weight:600; letter-spacing:0.02em; }
+  #pClose{
+    margin-left:auto; background:none; border:0; padding:0 2px;
+    color:#7d8aa5; font-size:15px; line-height:1; cursor:pointer;
+  }
+  #pClose:hover{ color:#fff; }
+  .kv{
+    display:flex; justify-content:space-between; gap:14px;
+    padding:6px 0; font-size:13px;
+    border-top:1px solid rgba(120,150,220,0.10);
+  }
+  .kv span{ color:var(--dim); }
+  .kv b{ font-weight:600; color:#e9effb; font-variant-numeric:tabular-nums; white-space:nowrap; }
+
+  /* ---- controls ---- */
+  #controls{
+    position:fixed; left:50%; bottom:20px; z-index:6; transform:translateX(-50%);
+    display:flex; align-items:center; gap:18px;
+    padding:12px 18px;
+    background:rgba(14,18,31,0.86);
+    border:1px solid rgba(120,150,220,0.20);
+    border-radius:16px;
+    box-shadow:0 12px 44px rgba(0,0,0,0.55);
+    backdrop-filter:blur(10px);
+  }
+  #playBtn{
+    width:40px; height:40px; flex:0 0 auto; border-radius:50%;
+    display:grid; place-items:center;
+    border:1px solid rgba(255,207,106,0.40);
+    background:rgba(255,207,106,0.12);
+    color:var(--gold); cursor:pointer;
+    transition:background .15s, border-color .15s;
+  }
+  #playBtn:hover{ background:rgba(255,207,106,0.22); border-color:rgba(255,207,106,0.75); }
+  #speedWrap{ display:flex; flex-direction:column; gap:7px; width:232px; }
+  #speedWrap .row{ display:flex; justify-content:space-between; align-items:baseline; gap:14px; }
+  #speedWrap .k{ font-size:10px; letter-spacing:0.16em; color:#7d8aa5; text-transform:uppercase; }
+  #speedLabel{ font-size:12px; font-weight:600; color:var(--gold); font-variant-numeric:tabular-nums; }
+  input[type=range]{
+    -webkit-appearance:none; appearance:none;
+    width:100%; height:4px; border-radius:2px; outline:none; cursor:pointer;
+    background:linear-gradient(to right,
+      var(--gold) 0%, var(--gold) var(--pct,40%),
+      rgba(120,150,220,0.22) var(--pct,40%), rgba(120,150,220,0.22) 100%);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none;
+    width:14px; height:14px; border-radius:50%;
+    background:#ffe6a8; border:2px solid #232b45;
+    box-shadow:0 0 10px rgba(255,200,100,0.75);
+    cursor:pointer;
+  }
+  #scaleWrap{ display:flex; align-items:center; gap:8px; font-size:12.5px; color:#aab6cc; cursor:pointer; white-space:nowrap; }
+  #scaleToggle{ accent-color:var(--gold); width:15px; height:15px; cursor:pointer; }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<header id="topbar">
+  <div id="title">SOLAR SYSTEM ORRERY</div>
+  <div id="date">1 Jan 2000</div>
+</header>
+
+<div id="hint">Scroll to zoom · Drag to pan · Click a planet for details</div>
+
+<div id="panel">
+  <div class="p-head">
+    <span class="dot" id="pDot"></span>
+    <span id="pName">—</span>
+    <button id="pClose" aria-label="Close">✕</button>
+  </div>
+  <div class="kv"><span>Orbital period</span><b id="pPeriod">—</b></div>
+  <div class="kv"><span>Semi-major axis</span><b id="pAxis">—</b></div>
+  <div class="kv"><span>Eccentricity</span><b id="pEcc">—</b></div>
+  <div class="kv"><span>Distance from Sun</span><b id="pDist">—</b></div>
+</div>
+
+<footer id="controls">
+  <button id="playBtn" aria-label="Pause"></button>
+  <div id="speedWrap">
+    <div class="row"><span class="k">Time speed</span><span id="speedLabel">—</span></div>
+    <input id="speed" type="range" min="0" max="1000" step="1" value="400" aria-label="Time speed">
+  </div>
+  <label id="scaleWrap">
+    <input type="checkbox" id="scaleToggle">
+    <span>True-scale distances</span>
+  </label>
+</footer>
+
+<script>
+(function(){
+'use strict';
+
+/* ================= constants ================= */
+const TAU      = Math.PI * 2;
+const DEG      = Math.PI / 180;
+const MS_DAY   = 86400000;
+const T0       = Date.UTC(2000, 0, 1);   // 1 Jan 2000, 00:00 UTC
+const MONTHS   = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* ================= planetary data (J2000 elements) =================
+   a      : semi-major axis, AU
+   e      : eccentricity
+   period : sidereal period, years
+   L      : mean longitude at J2000, degrees
+   peri   : longitude of perihelion at J2000, degrees
+---------------------------------------------------- */
+const PLANETS = [
+  { name:'Mercury', a:0.38709927, e:0.20563593, period:0.2408,  L:252.25032350, peri: 77.45779628, color:'#b9a68f', size:2.6 },
+  { name:'Venus',   a:0.72333566, e:0.00677672, period:0.6152,  L:181.97909950, peri:131.60246718, color:'#e9c98a', size:3.7 },
+  { name:'Earth',   a:1.00000261, e:0.01671123, period:1.0000,  L:100.46457166, peri:102.93768193, color:'#6fa8dc', size:3.9 },
+  { name:'Mars',    a:1.52371034, e:0.09339410, period:1.8808,  L:-4.55343205,  peri:-23.94362959, color:'#d1603d', size:3.1 },
+  { name:'Jupiter', a:5.20288700,  e:0.04838624, period:11.862,  L:34.39484804,  peri: 14.72847983, color:'#dcb98f', size:7.6 },
+  { name:'Saturn',  a:9.53667594,  e:0.05386179, period:29.457,  L:49.95424423,  peri: 92.59887831, color:'#e6d6a3', size:6.6 },
+  { name:'Uranus',  a:19.18916464, e:0.04725744, period:84.011,  L:313.23810451, peri:170.95427630, color:'#9ad9d9', size:5.3 },
+  { name:'Neptune', a:30.06992276, e:0.00859048, period:164.79,  L:-55.12002969, peri: 44.96476227, color:'#6a8ee8', size:5.1 }
+];
+
+const planets = PLANETS.map(function(p){
+  return {
+    name:p.name, a:p.a, e:p.e, period:p.period, color:p.color, size:p.size,
+    M0:    (p.L - p.peri) * DEG,      // mean anomaly at J2000, radians
+    n:     TAU / p.period,            // mean motion, rad / year
+    periRad: p.peri * DEG
+  };
+});
+
+/* ================= DOM ================= */
+const canvas     = document.getElementById('sky');
+const ctx        = canvas.getContext('2d');
+const dateEl     = document.getElementById('date');
+const panel      = document.getElementById('panel');
+const pDot       = document.getElementById('pDot');
+const pName      = document.getElementById('pName');
+const pPeriod    = document.getElementById('pPeriod');
+const pAxis      = document.getElementById('pAxis');
+const pEcc       = document.getElementById('pEcc');
+const pDist      = document.getElementById('pDist');
+const playBtn    = document.getElementById('playBtn');
+const slider     = document.getElementById('speed');
+const speedLabel = document.getElementById('speedLabel');
+const scaleToggle= document.getElementById('scaleToggle');
+
+/* ================= state ================= */
+let W = 1, H = 1, DPR = 1;
+let starCanvas = null;
+let tDays = 0;                 // simulated days since 1 Jan 2000
+let playing = true;
+let speedDps = 26;             // simulated days per real second
+let scaleMode = 'readable';    // 'readable' | 'true'
+let selectedIndex = -1;
+let needsRender = true;
+let lastDateStr = '';
+const cam = { x:0, y:0, zoom:1 };
+const bodies = [];             // screen-space positions for hit testing
+let orbitPaths = [];
+let orbitMode = null;
+
+/* ================= display scale =================
+   "readable"  : radius in AU is compressed with a power law so all
+                 planets fit on screen.
+   "true"      : linear scale, 1 AU = a fixed number of pixels.
+-------------------------------------------------------- */
+const FIT_AU = 30;            // AU that should span FIT_PX pixels at zoom 1
+const FIT_PX = 420;
+const READ_P = 0.45;
+const READ_K = FIT_PX / Math.pow(FIT_AU, READ_P);
+const TRUE_K = FIT_PX / FIT_AU;
+
+function mapR(r){
+  return scaleMode === 'readable' ? READ_K * Math.pow(r, READ_P) : TRUE_K * r;
+}
+
+/* ================= small helpers ================= */
+function clamp(v, a, b){ return v < a ? a : v > b ? b : v; }
+
+function hexA(hex, a){
+  const n = parseInt(hex.slice(1), 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
+
+function reduceAngle(M){
+  M = M % TAU;
+  if (M >  Math.PI) M -= TAU;
+  if (M < -Math.PI) M += TAU;
+  return M;
+}
+
+/* Newton-Raphson solve of  M = E - e*sin(E)  (Kepler's equation) */
+function solveKepler(M, e){
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 12; i++){
+    const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    E -= d;
+    if (Math.abs(d) < 1e-12) break;
+  }
+  return E;
+}
+
+/* Position of a planet at tYears past J2000.
+   Solving Kepler's equation (rather than using a constant angular rate)
+   is what makes a planet speed up near perihelion and slow at aphelion,
+   i.e. Kepler's second law. */
+function planetState(p, tYears){
+  const M  = reduceAngle(p.M0 + p.n * tYears);
+  const E  = solveKepler(M, p.e);
+  const r  = p.a * (1 - p.e * Math.cos(E));
+  const nu = 2 * Math.atan2(
+    Math.sqrt(1 + p.e) * Math.sin(E / 2),
+    Math.sqrt(1 - p.e) * Math.cos(E / 2)
+  );
+  return { r: r, lon: nu + p.periRad };
+}
+
+/* ================= formatting ================= */
+function fmtDate(t){
+  const d = new Date(T0 + t * MS_DAY);
+  return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+}
+function fmtAU(r){
+  return (r < 10 ? r.toFixed(4) : r.toFixed(3)) + ' AU';
+}
+function fmtPeriod(y){
+  const ys = y < 1 ? y.toFixed(3) : (y < 10 ? y.toFixed(2) : y.toFixed(1));
+  if (y < 4) return ys + ' years · ' + Math.round(y * 365.25) + ' days';
+  return ys + ' years';
+}
+
+/* ================= orbit path cache ================= */
+function buildOrbits(){
+  orbitMode = scaleMode;
+  orbitPaths = planets.map(function(p){
+    const N = 240;
+    const arr = new Float32Array((N + 1) * 2);
+    for (let i = 0; i <= N; i++){
+      const E   = i / N * TAU;
+      const r   = p.a * (1 - p.e * Math.cos(E));
+      const nu  = 2 * Math.atan2(
+        Math.sqrt(1 + p.e) * Math.sin(E / 2),
+        Math.sqrt(1 - p.e) * Math.cos(E / 2)
+      );
+      const lon = nu + p.periRad;
+      const mr  = mapR(r);
+      arr[i * 2]     = mr * Math.cos(lon);
+      arr[i * 2 + 1] = mr * Math.sin(lon);
+    }
+    return arr;
+  });
+}
+
+/* ================= starfield ================= */
+function buildStarfield(){
+  starCanvas = document.createElement('canvas');
+  starCanvas.width  = Math.max(1, Math.round(W * DPR));
+  starCanvas.height = Math.max(1, Math.round(H * DPR));
+  const c = starCanvas.getContext('2d');
+  c.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  c.fillStyle = '#04050b';
+  c.fillRect(0, 0, W, H);
+
+  const rg = c.createRadialGradient(W * 0.5, H * 0.48, 0, W * 0.5, H * 0.48, Math.max(W, H) * 0.72);
+  rg.addColorStop(0,    'rgba(22,30,56,0.55)');
+  rg.addColorStop(0.55, 'rgba(10,14,28,0.25)');
+  rg.addColorStop(1,    'rgba(4,5,11,0)');
+  c.fillStyle = rg;
+  c.fillRect(0, 0, W, H);
+
+  const n = Math.round(W * H / 6500);
+  for (let i = 0; i < n; i++){
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    const bright = Math.random();
+    const r = bright > 0.94 ? 1.1 + Math.random() * 0.9 : 0.35 + Math.random() * 0.65;
+    const a = 0.12 + Math.random() * 0.60;
+    const t = Math.random();
+    const col = t < 0.12 ? '255,214,170' : (t < 0.26 ? '180,205,255' : '255,255,255');
+    if (bright > 0.97){
+      c.fillStyle = 'rgba(' + col + ',0.10)';
+      c.beginPath(); c.arc(x, y, r * 4, 0, TAU); c.fill();
+    }
+    c.fillStyle = 'rgba(' + col + ',' + a + ')';
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  }
+}
+
+/* ================= resize ================= */
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width  = Math.max(1, Math.round(W * DPR));
+  canvas.height = Math.max(1, Math.round(H * DPR));
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+  buildStarfield();
+  needsRender = true;
+}
+
+/* ================= render ================= */
+function render(){
+  const tYears = tDays / 365.25;
+
+  /* background (device pixels, no transform) */
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (starCanvas) ctx.drawImage(starCanvas, 0, 0);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  if (orbitMode !== scaleMode) buildOrbits();
+
+  /* ---- faint orbit paths ---- */
+  for (let i = 0; i < planets.length; i++){
+    const pts = orbitPaths[i];
+    ctx.beginPath();
+    for (let j = 0; j < pts.length; j += 2){
+      const x = (pts[j] - cam.x) * cam.zoom + W * 0.5;
+      const y = H * 0.5 - (pts[j + 1] - cam.y) * cam.zoom;
+      if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    if (i === selectedIndex){
+      ctx.strokeStyle = 'rgba(255,205,110,0.55)';
+      ctx.lineWidth   = 1.6;
+    } else {
+      ctx.strokeStyle = 'rgba(126,158,214,0.15)';
+      ctx.lineWidth   = 1;
+    }
+    ctx.stroke();
+  }
+
+  /* ---- the Sun ---- */
+  const sunX = -cam.x * cam.zoom + W * 0.5;
+  const sunY =  H * 0.5 + cam.y * cam.zoom;
+  const isTrue = scaleMode === 'true';
+  const sunR   = clamp((isTrue ? 3 : 13) * Math.pow(cam.zoom, 0.35), 2, 600);
+  const glowR  = sunR * (isTrue ? 2.0 : 3.4);
+
+  let g = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, glowR);
+  g.addColorStop(0,    'rgba(255,238,180,0.55)');
+  g.addColorStop(0.2,  'rgba(255,196,96,0.20)');
+  g.addColorStop(0.5,  'rgba(255,150,60,0.06)');
+  g.addColorStop(1,    'rgba(255,120,40,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(sunX, sunY, glowR, 0, TAU); ctx.fill();
+
+  g = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunR);
+  g.addColorStop(0,   '#fffdf3');
+  g.addColorStop(0.5, '#ffeaa8');
+  g.addColorStop(1,   '#ffc45e');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, TAU); ctx.fill();
+
+  /* ---- planets ---- */
+  bodies.length = 0;
+  for (let i = 0; i < planets.length; i++){
+    const p  = planets[i];
+    const st = planetState(p, tYears);
+    const mr = mapR(st.r);
+    const wx = mr * Math.cos(st.lon);
+    const wy = mr * Math.sin(st.lon);
+    const sx = (wx - cam.x) * cam.zoom + W * 0.5;
+    const sy = H * 0.5 - (wy - cam.y) * cam.zoom;
+    const rad = clamp(p.size * Math.pow(cam.zoom, 0.28), 2.2, 80);
+
+    bodies.push({ i:i, sx:sx, sy:sy, rad:rad });
+
+    if (sx < -90 || sx > W + 90 || sy < -90 || sy > H + 90) continue;
+
+    ctx.beginPath(); ctx.arc(sx, sy, rad * 2.4, 0, TAU);
+    ctx.fillStyle = hexA(p.color, 0.13); ctx.fill();
+
+    ctx.beginPath(); ctx.arc(sx, sy, rad, 0, TAU);
+    ctx.fillStyle = p.color; ctx.fill();
+
+    ctx.beginPath(); ctx.arc(sx - rad * 0.3, sy - rad * 0.3, rad * 0.42, 0, TAU);
+    ctx.fillStyle = 'rgba(255,255,255,0.32)'; ctx.fill();
+
+    if (i === selectedIndex){
+      ctx.beginPath(); ctx.arc(sx, sy, rad + 5, 0, TAU);
+      ctx.strokeStyle = 'rgba(255,220,140,0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    const dSun = Math.hypot(sx - sunX, sy - sunY);
+    if (dSun > 52){
+      ctx.font = '600 11px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = (i === selectedIndex) ? 'rgba(255,225,160,0.95)' : 'rgba(178,196,228,0.62)';
+      ctx.fillText(p.name, sx + rad + 6, sy);
+    }
+  }
+
+  /* ---- the Moon (27.3 day orbit around Earth) ---- */
+  const earth = bodies[2];
+  if (earth){
+    const mAng = TAU * (tDays / 27.3) + 0.6;
+    const mOrb = clamp(11 * Math.pow(cam.zoom, 0.3), 7, 320);
+    const mx = earth.sx + Math.cos(mAng) * mOrb;
+    const my = earth.sy - Math.sin(mAng) * mOrb;
+
+    ctx.beginPath(); ctx.arc(earth.sx, earth.sy, mOrb, 0, TAU);
+    ctx.strokeStyle = 'rgba(160,182,225,0.14)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const mRad = clamp(2.2 * Math.pow(cam.zoom, 0.25), 1.6, 16);
+    ctx.beginPath(); ctx.arc(mx, my, mRad, 0, TAU);
+    ctx.fillStyle = '#cfd7e6'; ctx.fill();
+  }
+
+  /* ---- date readout ---- */
+  const ds = fmtDate(tDays);
+  if (ds !== lastDateStr){ dateEl.textContent = ds; lastDateStr = ds; }
+
+  /* ---- live distance in the info panel ---- */
+  if (selectedIndex >= 0){
+    const st = planetState(planets[selectedIndex], tYears);
+    pDist.textContent = fmtAU(st.r);
+  }
+}
+
+/* ================= planet selection panel ================= */
+function selectPlanet(i){
+  selectedIndex = i;
+  const p = planets[i];
+  pName.textContent   = p.name;
+  pDot.style.background = p.color;
+  pDot.style.color      = p.color;
+  pPeriod.textContent = fmtPeriod(p.period);
+  pAxis.textContent   = p.a.toFixed(4) + ' AU';
+  pEcc.textContent    = p.e.toFixed(5);
+  pDist.textContent   = fmtAU(planetState(p, tDays / 365.25).r);
+  panel.classList.add('show');
+  needsRender = true;
+}
+
+document.getElementById('pClose').addEventListener('click', function(){
+  selectedIndex = -1;
+  panel.classList.remove('show');
+  needsRender = true;
+});
+
+/* ================= pointer interaction ================= */
+let dragging = false, dragMoved = 0, lastMX = 0, lastMY = 0;
+
+canvas.addEventListener('pointerdown', function(e){
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  dragging = true;
+  dragMoved = 0;
+  lastMX = e.clientX;
+  lastMY = e.clientY;
+  canvas.classList.add('dragging');
+  try { canvas.setPointerCapture(e.pointerId); } catch(err){}
+});
+
+canvas.addEventListener('pointermove', function(e){
+  if (!dragging) return;
+  const dx = e.clientX - lastMX;
+  const dy = e.clientY - lastMY;
+  lastMX = e.clientX;
+  lastMY = e.clientY;
+  dragMoved += Math.abs(dx) + Math.abs(dy);
+  cam.x -= dx / cam.zoom;
+  cam.y += dy / cam.zoom;
+  needsRender = true;
+});
+
+function endDrag(e){
+  if (!dragging) return;
+  dragging = false;
+  canvas.classList.remove('dragging');
+  try { canvas.releasePointerCapture(e.pointerId); } catch(err){}
+
+  if (dragMoved < 6){                       // treat as a click
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    let best = -1, bestD = Infinity;
+    for (let k = 0; k < bodies.length; k++){
+      const b = bodies[k];
+      const d  = Math.hypot(b.sx - sx, b.sy - sy);
+      const th = Math.max(b.rad + 7, 14);
+      if (d < th && d < bestD){ bestD = d; best = b.i; }
+    }
+    if (best >= 0) selectPlanet(best);
+  }
+}
+
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', function(){
+  dragging = false;
+  canvas.classList.remove('dragging');
+});
+
+/* ---- zoom with the mouse wheel, anchored under the cursor ---- */
+canvas.addEventListener('wheel', function(e){
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  const wx = (mx - W * 0.5) / cam.zoom + cam.x;
+  const wy = cam.y + (H * 0.5 - my) / cam.zoom;
+
+  const factor = Math.exp(-e.deltaY * 0.002);
+  cam.zoom = clamp(cam.zoom * factor, 0.08, 6000);
+
+  cam.x = wx - (mx - W * 0.5) / cam.zoom;
+  cam.y = wy - (H * 0.5 - my) / cam.zoom;
+  needsRender = true;
+}, { passive: false });
+
+/* ================= time controls ================= */
+const ICON_PAUSE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/></svg>';
+const ICON_PLAY  = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 4.6 20 12 7.5 19.4z"/></svg>';
+
+const SPEED_MAX = 365.25 * 10;                 // 10 years per second
+function sliderToDps(v){ return Math.pow(10, (v / 1000) * Math.log10(SPEED_MAX)); }
+
+function fmtSpeed(d){
+  if (d < 1.5) return '1 day / sec';
+  if (d < 365.25){
+    return (d < 10 ? d.toFixed(1) : String(Math.round(d))) + ' days / sec';
+  }
+  const y = d / 365.25;
+  return (y < 10 ? y.toFixed(1) : String(Math.round(y))) + ' years / sec';
+}
+
+function updateSlider(){
+  const v = +slider.value;
+  speedDps = sliderToDps(v);
+  slider.style.setProperty('--pct', (v / 10) + '%');
+  speedLabel.textContent = fmtSpeed(speedDps);
+}
+
+slider.addEventListener('input', function(){
+  updateSlider();
+  needsRender = true;
+});
+
+playBtn.addEventListener('click', function(){
+  playing = !playing;
+  playBtn.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+  playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  needsRender = true;
+});
+
+scaleToggle.addEventListener('change', function(){
+  scaleMode = scaleToggle.checked ? 'true' : 'readable';
+  cam.x = 0; cam.y = 0; cam.zoom = 1;        // refit the view for the new scale
+  buildOrbits();
+  needsRender = true;
+});
+
+/* ================= main loop ================= */
+let lastTime = 0;
+function loop(now){
+  if (!lastTime) lastTime = now;
+  let dt = (now - lastTime) / 1000;
+  lastTime = now;
+  if (!(dt > 0)) dt = 0;
+  if (dt > 0.25) dt = 0.25;
+
+  if (playing){
+    tDays += dt * speedDps;
+    needsRender = true;
+  }
+
+  if (needsRender){
+    render();
+    needsRender = false;
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ================= init ================= */
+window.addEventListener('resize', resize);
+resize();
+buildOrbits();
+updateSlider();
+playBtn.innerHTML = ICON_PAUSE;
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

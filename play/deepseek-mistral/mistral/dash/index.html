@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2025 Sales Dashboard</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #f1f5f9;
+    color: #0f172a;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  svg text { font-family: inherit; }
+
+  .wrap {
+    max-width: 1872px;
+    margin: 0 auto;
+    padding: 16px 24px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .hdr h1 { font-size: 22px; margin: 0; letter-spacing: -0.015em; font-weight: 700; }
+  .hdr .sub { margin: 3px 0 0; font-size: 13px; color: #64748b; }
+
+  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .kpi {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 18px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .kpi-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+  .kpi-value {
+    margin-top: 5px;
+    font-size: 30px;
+    line-height: 1.1;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-value .unit {
+    font-size: 14px;
+    font-weight: 600;
+    color: #64748b;
+    letter-spacing: 0;
+    margin-left: 6px;
+  }
+  .kpi-sub { margin-top: 3px; font-size: 12.5px; color: #64748b; }
+
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .controls-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #475569; margin-right: 2px;
+  }
+  .chk {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px 6px 10px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    font-size: 13px; font-weight: 600;
+    cursor: pointer; user-select: none;
+    transition: opacity 0.15s ease, border-color 0.15s ease;
+  }
+  .chk:hover { border-color: #cbd5e1; }
+  .chk.off { opacity: 0.45; }
+  .chk input {
+    width: 15px; height: 15px; margin: 0;
+    accent-color: var(--c);
+    cursor: pointer;
+  }
+  .chk .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+
+  .card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .card-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 10px; margin-bottom: 6px;
+  }
+  .card-head h2 { font-size: 14px; margin: 0; font-weight: 700; }
+  .card-head .hint { font-size: 11.5px; color: #94a3b8; }
+
+  .chart-host { width: 100%; }
+  .chart-host svg { display: block; }
+
+  .bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+
+  .table-wrap { flex: 1 1 auto; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    position: sticky; top: 0;
+    background: #ffffff;
+    text-align: right;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: #475569;
+    border-bottom: 1px solid #e2e8f0;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  thead th:first-child { text-align: left; }
+  thead th:hover { color: #0f172a; }
+  thead th.sorted { color: #2563eb; }
+  thead th .arrow { font-size: 9px; margin-left: 4px; }
+  tbody td {
+    padding: 4px 10px;
+    text-align: right;
+    border-bottom: 1px solid #f1f5f9;
+    font-variant-numeric: tabular-nums;
+  }
+  tbody td:first-child { text-align: left; font-weight: 600; }
+  tbody tr:hover { background: #f8fafc; }
+  tbody tr:last-child td { border-bottom: none; }
+  .na { color: #cbd5e1; }
+
+  .foot { font-size: 11.5px; color: #94a3b8; }
+
+  .tooltip {
+    position: fixed;
+    left: 0; top: 0;
+    z-index: 1000;
+    pointer-events: none;
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12px;
+    line-height: 1.35;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28);
+    opacity: 0;
+    transition: opacity 0.1s ease;
+    white-space: nowrap;
+  }
+  .tooltip.show { opacity: 1; }
+  .tooltip .tt-region { display: block; font-weight: 700; font-size: 12px; }
+  .tooltip .tt-detail { display: block; color: #cbd5e1; margin-top: 1px; }
+  .tooltip .tt-detail b { color: #ffffff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hdr">
+    <h1>2025 Sales Dashboard</h1>
+    <p class="sub">Monthly revenue by region · all values in thousands of USD (K USD)</p>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi">
+      <div class="kpi-label">Total annual revenue</div>
+      <div class="kpi-value"><span id="kpi-total-value">—</span><span class="unit" id="kpi-total-unit">K USD</span></div>
+      <div class="kpi-sub" id="kpi-total-sub">—</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Best month (combined)</div>
+      <div class="kpi-value" id="kpi-best-month-value">—</div>
+      <div class="kpi-sub" id="kpi-best-month-sub">—</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Highest growth · Jan → Dec</div>
+      <div class="kpi-value" id="kpi-growth-value">—</div>
+      <div class="kpi-sub" id="kpi-growth-sub">—</div>
+    </div>
+  </section>
+
+  <section class="controls">
+    <span class="controls-label">Regions</span>
+    <label class="chk" style="--c:#2563eb">
+      <input type="checkbox" data-region="North" checked>
+      <span class="dot"></span>North
+    </label>
+    <label class="chk" style="--c:#10b981">
+      <input type="checkbox" data-region="South" checked>
+      <span class="dot"></span>South
+    </label>
+    <label class="chk" style="--c:#f59e0b">
+      <input type="checkbox" data-region="West" checked>
+      <span class="dot"></span>West
+    </label>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Monthly revenue by region</h2>
+      <span class="hint">Hover a point for details</span>
+    </div>
+    <div id="lineChart" class="chart-host"></div>
+  </section>
+
+  <section class="bottom">
+    <div class="card">
+      <div class="card-head">
+        <h2>Quarterly revenue by region</h2>
+        <span class="hint">Stacked</span>
+      </div>
+      <div id="barChart" class="chart-host"></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Monthly detail</h2>
+        <span class="hint">Click a column header to sort</span>
+      </div>
+      <div class="table-wrap">
+        <table id="dataTable">
+          <thead>
+            <tr>
+              <th data-key="month">Month<span class="arrow"></span></th>
+              <th data-key="North">North<span class="arrow"></span></th>
+              <th data-key="South">South<span class="arrow"></span></th>
+              <th data-key="West">West<span class="arrow"></span></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">West · Mar was not reported (null). Totals and quarterly sums use reported values only.</footer>
+
+</div>
+
+<div id="tooltip" class="tooltip" role="tooltip"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
+
+  var DATA = {
+    months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    regions: ['North', 'South', 'West'],
+    colors: { North: '#2563eb', South: '#10b981', West: '#f59e0b' },
+    values: {
+      North: [120, 132, 128, 141, 150, 158, 163, 171, 169, 180, 192, 210],
+      South: [95, 90, 98, 104, 99, 110, 118, 115, 121, 127, 133, 150],
+      West:  [60, 64, null, 71, 80, 86, 95, 101, 108, 117, 124, 140]
+    }
+  };
+
+  var visibility = { North: true, South: true, West: true };
+  var sortState = { key: 'month', dir: 1 };
+
+  var tooltipEl = document.getElementById('tooltip');
+
+  function fmt(n) {
+    return Number(n).toLocaleString('en-US');
+  }
+
+  function svgEl(tag, attrs) {
+    var node = document.createElementNS(SVGNS, tag);
+    if (attrs) {
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) {
+          node.setAttribute(k, attrs[k]);
+        }
+      }
+    }
+    return node;
+  }
+
+  function visibleRegions() {
+    return DATA.regions.filter(function (r) { return visibility[r]; });
+  }
+
+  function niceScale(maxValue) {
+    if (!(maxValue > 0) || !isFinite(maxValue)) {
+      return { max: 10, step: 2 };
+    }
+    var rough = maxValue * 1.05;
+    var target = rough / 5;
+    var pow = Math.pow(10, Math.floor(Math.log10(target)));
+    var mults = [1, 2, 2.5, 3, 4, 5, 10];
+    var step = pow * 10;
+    for (var i = 0; i < mults.length; i++) {
+      if (pow * mults[i] >= target) {
+        step = pow * mults[i];
+        break;
+      }
+    }
+    return { max: Math.ceil(rough / step) * step, step: step };
+  }
+
+  /* ---------------- tooltip ---------------- */
+
+  function showTooltip(ev, html) {
+    tooltipEl.innerHTML = html;
+    tooltipEl.classList.add('show');
+    moveTooltip(ev.clientX, ev.clientY);
+  }
+
+  function moveTooltip(x, y) {
+    var pad = 14;
+    var rect = tooltipEl.getBoundingClientRect();
+    var left = x + pad;
+    var top = y - rect.height - pad;
+    if (left + rect.width > window.innerWidth - 8) {
+      left = x - rect.width - pad;
+    }
+    if (left < 8) left = 8;
+    if (top < 8) top = y + pad;
+    tooltipEl.style.left = left + 'px';
+    tooltipEl.style.top = top + 'px';
+  }
+
+  function hideTooltip() {
+    tooltipEl.classList.remove('show');
+  }
+
+  /* ---------------- KPIs ---------------- */
+
+  function computeKPIs() {
+    var regions = visibleRegions();
+
+    var total = 0;
+    regions.forEach(function (r) {
+      DATA.values[r].forEach(function (v) {
+        if (v !== null) total += v;
+      });
+    });
+
+    var bestIdx = -1;
+    var bestVal = -Infinity;
+    DATA.months.forEach(function (mo, i) {
+      var sum = 0;
+      var has = false;
+      regions.forEach(function (r) {
+        var v = DATA.values[r][i];
+        if (v !== null) { sum += v; has = true; }
+      });
+      if (has && sum > bestVal) { bestVal = sum; bestIdx = i; }
+    });
+
+    var bestGrowthRegion = null;
+    var bestGrowth = -Infinity;
+    regions.forEach(function (r) {
+      var arr = DATA.values[r];
+      var jan = arr[0];
+      var dec = arr[arr.length - 1];
+      if (jan === null || dec === null || jan === 0) return;
+      var g = (dec - jan) / jan * 100;
+      if (g > bestGrowth) { bestGrowth = g; bestGrowthRegion = r; }
+    });
+
+    return {
+      regions: regions,
+      total: total,
+      bestMonth: bestIdx >= 0 ? { month: DATA.months[bestIdx], value: bestVal } : null,
+      bestGrowth: bestGrowthRegion
+        ? {
+            region: bestGrowthRegion,
+            pct: bestGrowth,
+            jan: DATA.values[bestGrowthRegion][0],
+            dec: DATA.values[bestGrowthRegion][DATA.values[bestGrowthRegion].length - 1]
+          }
+        : null
+    };
+  }
+
+  function renderKPIs() {
+    var k = computeKPIs();
+    var hasRegions = k.regions.length > 0;
+
+    var totalValue = document.getElementById('kpi-total-value');
+    var totalUnit = document.getElementById('kpi-total-unit');
+    var totalSub = document.getElementById('kpi-total-sub');
+
+    if (hasRegions) {
+      totalValue.textContent = fmt(k.total);
+      totalUnit.textContent = 'K USD';
+      totalSub.textContent = k.regions.length + (k.regions.length === 1 ? ' region' : ' regions') + ' · 12 months';
+    } else {
+      totalValue.textContent = '—';
+      totalUnit.textContent = '';
+      totalSub.textContent = 'No regions selected';
+    }
+
+    var bmValue = document.getElementById('kpi-best-month-value');
+    var bmSub = document.getElementById('kpi-best-month-sub');
+    if (k.bestMonth) {
+      bmValue.textContent = k.bestMonth.month;
+      bmSub.textContent = fmt(k.bestMonth.value) + ' K USD combined';
+    } else {
+      bmValue.textContent = '—';
+      bmSub.textContent = 'No data';
+    }
+
+    var gvValue = document.getElementById('kpi-growth-value');
+    var gvSub = document.getElementById('kpi-growth-sub');
+    if (k.bestGrowth) {
+      gvValue.textContent = k.bestGrowth.region;
+      gvSub.textContent = k.bestGrowth.pct.toFixed(1) + '% · ' +
+        fmt(k.bestGrowth.jan) + ' → ' + fmt(k.bestGrowth.dec) + ' K USD';
+    } else {
+      gvValue.textContent = '—';
+      gvSub.textContent = 'No data';
+    }
+  }
+
+  /* ---------------- line chart ---------------- */
+
+  function renderLineChart() {
+    var host = document.getElementById('lineChart');
+    host.innerHTML = '';
+
+    var width = Math.max(360, host.clientWidth || 960);
+    var height = 320;
+    var m = { top: 18, right: 24, bottom: 42, left: 58 };
+    var plotW = Math.max(50, width - m.left - m.right);
+    var plotH = height - m.top - m.bottom;
+
+    var regions = visibleRegions();
+
+    var svg = svgEl('svg', {
+      width: width,
+      height: height,
+      viewBox: '0 0 ' + width + ' ' + height,
+      role: 'img',
+      'aria-label': 'Line chart of monthly revenue by region'
+    });
+
+    if (regions.length === 0) {
+      var emptyText = svgEl('text', {
+        x: width / 2,
+        y: height / 2,
+        'text-anchor': 'middle',
+        fill: '#94a3b8',
+        'font-size': 14
+      });
+      emptyText.textContent = 'No regions selected — tick a region above';
+      svg.appendChild(emptyText);
+      host.appendChild(svg);
+      return;
+    }
+
+    var maxVal = 0;
+    regions.forEach(function (r) {
+      DATA.values[r].forEach(function (v) {
+        if (v !== null && v > maxVal) maxVal = v;
+      });
+    });
+
+    var scale = niceScale(maxVal);
+    var yMax = scale.max;
+
+    function xAt(i) {
+      return m.left + (i + 0.5) * (plotW / DATA.months.length);
+    }
+    function yAt(v) {
+      return m.top + plotH - (v / yMax) * plotH;
+    }
+
+    var tickCount = Math.round(yMax / scale.step);
+    for (var k = 0; k <= tickCount; k++) {
+      var val = k * scale.step;
+      var y = yAt(val);
+      svg.appendChild(svgEl('line', {
+        x1: m.left,
+        x2: m.left + plotW,
+        y1: y,
+        y2: y,
+        stroke: k === 0 ? '#cbd5e1' : '#e8eef5',
+        'stroke-width': 1
+      }));
+      var yLabel = svgEl('text', {
+        x: m.left - 10,
+        y: y + 4,
+        'text-anchor': 'end',
+        fill: '#94a3b8',
+        'font-size': 11
+      });
+      yLabel.textContent = fmt(val);
+      svg.appendChild(yLabel);
+    }
+
+    var unitLabel = svgEl('text', {
+      x: m.left - 10,
+      y: m.top - 4,
+      'text-anchor': 'end',
+      fill: '#94a3b8',
+      'font-size': 10
+    });
+    unitLabel.textContent = 'K USD';
+    svg.appendChild(unitLabel);
+
+    DATA.months.forEach(function (mo, i) {
+      var xLabel = svgEl('text', {
+        x: xAt(i),
+        y: m.top + plotH + 26,
+        'text-anchor': 'middle',
+        fill: '#64748b',
+        'font-size': 12
+      });
+      xLabel.textContent = mo;
+      svg.appendChild(xLabel);
+    });
+
+    regions.forEach(function (r) {
+      var color = DATA.colors[r];
+      var arr = DATA.values[r];
+
+      var segments = [];
+      var current = [];
+      arr.forEach(function (v, i) {
+        if (v === null) {
+          if (current.length) segments.push(current);
+          current = [];
+        } else {
+          current.push(i);
+        }
+      });
+      if (current.length) segments.push(current);
+
+      segments.forEach(function (seg) {
+        if (seg.length < 2) return;
+        var d = '';
+        seg.forEach(function (idx, pos) {
+          d += (pos === 0 ? 'M' : 'L') + xAt(idx).toFixed(1) + ' ' + yAt(arr[idx]).toFixed(1) + ' ';
+        });
+        svg.appendChild(svgEl('path', {
+          d: d.trim(),
+          fill: 'none',
+          stroke: color,
+          'stroke-width': 2.5,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round'
+        }));
+      });
+
+      arr.forEach(function (v, i) {
+        if (v === null) return;
+        var cx = xAt(i);
+        var cy = yAt(v);
+
+        svg.appendChild(svgEl('circle', {
+          cx: cx,
+          cy: cy,
+          r: 4,
+          fill: '#ffffff',
+          stroke: color,
+          'stroke-width': 2
+        }));
+
+        var hit = svgEl('circle', {
+          cx: cx,
+          cy: cy,
+          r: 15,
+          fill: 'transparent',
+          'pointer-events': 'all',
+          style: 'cursor: pointer'
+        });
+        hit.addEventListener('mousemove', function (ev) {
+          showTooltip(ev,
+            '<span class="tt-region" style="color:' + color + '">' + r + '</span>' +
+            '<span class="tt-detail">' + DATA.months[i] + ' · <b>' + fmt(v) + '</b> K USD</span>'
+          );
+        });
+        hit.addEventListener('mouseleave', hideTooltip);
+        svg.appendChild(hit);
+      });
+    });
+
+    host.appendChild(svg);
+  }
+
+  /* ---------------- stacked bar chart ---------------- */
+
+  function renderBarChart() {
+    var host = document.getElementById('barChart');
+    host.innerHTML = '';
+
+    var width = Math.max(360, host.clientWidth || 900);
+    var height = 300;
+    var m = { top: 30, right: 24, bottom: 42, left: 58 };
+    var plotW = Math.max(50, width - m.left - m.right);
+    var plotH = height - m.top - m.bottom;
+
+    var regions = visibleRegions();
+
+    var quarters = [
+      { label: 'Q1', months: [0, 1, 2] },
+      { label: 'Q2', months: [3, 4, 5] },
+      { label: 'Q3', months: [6, 7, 8] },
+      { label: 'Q4', months: [9, 10, 11] }
+    ];
+
+    var svg = svgEl('svg', {
+      width: width,
+      height: height,
+      viewBox: '0 0 ' + width + ' ' + height,
+      role: 'img',
+      'aria-label': 'Stacked bar chart of quarterly revenue by region'
+    });
+
+    if (regions.length === 0) {
+      var emptyText = svgEl('text', {
+        x: width / 2,
+        y: height / 2,
+        'text-anchor': 'middle',
+        fill: '#94a3b8',
+        'font-size': 14
+      });
+      emptyText.textContent = 'No regions selected — tick a region above';
+      svg.appendChild(emptyText);
+      host.appendChild(svg);
+      return;
+    }
+
+    var sums = {};
+    regions.forEach(function (r) {
+      sums[r] = quarters.map(function (q) {
+        return q.months.reduce(function (acc, idx) {
+          var v = DATA.values[r][idx];
+          return acc + (v === null ? 0 : v);
+        }, 0);
+      });
+    });
+
+    var totals = quarters.map(function (q, qi) {
+      return regions.reduce(function (acc, r) { return acc + sums[r][qi]; }, 0);
+    });
+
+    var maxVal = Math.max.apply(null, totals.concat([1]));
+    var scale = niceScale(maxVal);
+    var yMax = scale.max;
+
+    function yAt(v) {
+      return m.top + plotH - (v / yMax) * plotH;
+    }
+
+    var tickCount = Math.round(yMax / scale.step);
+    for (var k = 0; k <= tickCount; k++) {
+      var val = k * scale.step;
+      var y = yAt(val);
+      svg.appendChild(svgEl('line', {
+        x1: m.left,
+        x2: m.left + plotW,
+        y1: y,
+        y2: y,
+        stroke: k === 0 ? '#cbd5e1' : '#e8eef5',
+        'stroke-width': 1
+      }));
+      var yLabel = svgEl('text', {
+        x: m.left - 10,
+        y: y + 4,
+        'text-anchor': 'end',
+        fill: '#94a3b8',
+        'font-size': 11
+      });
+      yLabel.textContent = fmt(val);
+      svg.appendChild(yLabel);
+    }
+
+    var unitLabel = svgEl('text', {
+      x: m.left - 10,
+      y: m.top - 6,
+      'text-anchor': 'end',
+      fill: '#94a3b8',
+      'font-size': 10
+    });
+    unitLabel.textContent = 'K USD';
+    svg.appendChild(unitLabel);
+
+    var bandW = plotW / quarters.length;
+    var barW = Math.min(120, bandW * 0.55);
+
+    quarters.forEach(function (q, qi) {
+      var center = m.left + (qi + 0.5) * bandW;
+      var bottom = m.top + plotH;
+
+      regions.forEach(function (r) {
+        var value = sums[r][qi];
+        if (value <= 0) return;
+        var h = (value / yMax) * plotH;
+        var gap = h > 3 ? 1.5 : 0;
+
+        var rect = svgEl('rect', {
+          x: center - barW / 2,
+          y: bottom - h,
+          width: barW,
+          height: Math.max(1, h - gap),
+          fill: DATA.colors[r]
+        });
+        rect.addEventListener('mousemove', function (ev) {
+          showTooltip(ev,
+            '<span class="tt-region" style="color:' + DATA.colors[r] + '">' + r + '</span>' +
+            '<span class="tt-detail">' + q.label + ' · <b>' + fmt(value) + '</b> K USD</span>'
+          );
+        });
+        rect.addEventListener('mouseleave', hideTooltip);
+        svg.appendChild(rect);
+
+        bottom -= h;
+      });
+
+      var totalY = m.top + plotH - (totals[qi] / yMax) * plotH;
+      var totalLabel = svgEl('text', {
+        x: center,
+        y: totalY - 9,
+        'text-anchor': 'middle',
+        fill: '#475569',
+        'font-size': 12,
+        'font-weight': 600
+      });
+      totalLabel.textContent = fmt(totals[qi]);
+      svg.appendChild(totalLabel);
+
+      var xLabel = svgEl('text', {
+        x: center,
+        y: m.top + plotH + 26,
+        'text-anchor': 'middle',
+        fill: '#64748b',
+        'font-size': 12.5
+      });
+      xLabel.textContent = q.label;
+      svg.appendChild(xLabel);
+    });
+
+    host.appendChild(svg);
+  }
+
+  /* ---------------- sortable table ---------------- */
+
+  function cellHtml(v) {
+    if (v === null) return '<span class="na" title="not reported">—</span>';
+    return fmt(v);
+  }
+
+  function renderTable() {
+    var tbody = document.querySelector('#dataTable tbody');
+
+    var rows = DATA.months.map(function (mo, i) {
+      return {
+        month: mo,
+        idx: i,
+        North: DATA.values.North[i],
+        South: DATA.values.South[i],
+        West: DATA.values.West[i]
+      };
+    });
+
+    var key = sortState.key;
+    var dir = sortState.dir;
+
+    rows.sort(function (a, b) {
+      var av, bv;
+      if (key === 'month') { av = a.idx; bv = b.idx; }
+      else { av = a[key]; bv = b[key]; }
+      if (av === null && bv === null) return a.idx - b.idx;
+      if (av === null) return 1;
+      if (bv === null) return -1;
+      return (av - bv) * dir;
+    });
+
+    tbody.innerHTML = rows.map(function (row) {
+      return '<tr>' +
+        '<td>' + row.month + '</td>' +
+        '<td>' + cellHtml(row.North) + '</td>' +
+        '<td>' + cellHtml(row.South) + '</td>' +
+        '<td>' + cellHtml(row.West) + '</td>' +
+        '</tr>';
+    }).join('');
+
+    var ths = document.querySelectorAll('#dataTable thead th');
+    ths.forEach(function (th) {
+      var active = th.getAttribute('data-key') === key;
+      th.classList.toggle('sorted', active);
+      var arrow = th.querySelector('.arrow');
+      if (arrow) {
+        arrow.textContent = active ? (dir === 1 ? '▲' : '▼') : '';
+      }
+    });
+  }
+
+  /* ---------------- events ---------------- */
+
+  document.querySelectorAll('.chk input[type="checkbox"]').forEach(function (input) {
+    input.addEventListener('change', function () {
+      var r = input.getAttribute('data-region');
+      visibility[r] = input.checked;
+      var label = input.closest('.chk');
+      if (label) label.classList.toggle('off', !input.checked);
+      renderKPIs();
+      renderLineChart();
+      renderBarChart();
+    });
+  });
+
+  document.querySelectorAll('#dataTable thead th').forEach(function (th) {
+    th.addEventListener('click', function () {
+      var key = th.getAttribute('data-key');
+      if (sortState.key === key) {
+        sortState.dir = sortState.dir === 1 ? -1 : 1;
+      } else {
+        sortState.key = key;
+        sortState.dir = 1;
+      }
+      renderTable();
+    });
+  });
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      renderLineChart();
+      renderBarChart();
+    }, 120);
+  });
+
+  /* ---------------- init ---------------- */
+
+  renderKPIs();
+  renderLineChart();
+  renderBarChart();
+  renderTable();
+})();
+</script>
+</body>
+</html>

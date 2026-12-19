@@ -1,0 +1,2540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Lumen is a smart desk lamp whose light shifts from warm amber to cool white as your day unfolds.">
+<meta name="theme-color" content="#f6f1e8">
+<title>Lumen — Light that follows your day.</title>
+<script>
+(function () {
+  try {
+    var saved = localStorage.getItem('lumen-theme');
+    if (saved === 'dark' || saved === 'light') {
+      document.documentElement.setAttribute('data-theme', saved);
+    } else {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
+  } catch (error) {
+    document.documentElement.setAttribute('data-theme', 'light');
+  }
+})();
+</script>
+<style>
+:root {
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --bg: #f6f1e8;
+  --bg-soft: #eee7da;
+  --surface: #fffdf8;
+  --surface-2: #f8f2e8;
+  --glass: rgba(255, 253, 248, 0.64);
+  --ink: #1d1a16;
+  --muted: #6e665c;
+  --line: rgba(29, 26, 22, 0.12);
+  --line-strong: rgba(29, 26, 22, 0.2);
+  --accent: #d96a22;
+  --accent-ink: #fff8ef;
+  --shadow: 0 28px 70px -36px rgba(56, 39, 18, 0.34);
+  --nav-bg: rgba(246, 241, 232, 0.82);
+  --nav-h: 72px;
+  --max: 1240px;
+  --dot: rgba(29, 26, 22, 0.075);
+  --svg-desk: #d7c6ad;
+  --svg-desk-edge: #c3ad8e;
+  --svg-prop: #fbf5ea;
+  --svg-prop-stroke: #c2b29d;
+  --svg-steam: rgba(80, 64, 44, 0.28);
+  --orbit: rgba(29, 26, 22, 0.11);
+  --pricing-bg: #191713;
+  --pricing-ink: #fbf6ec;
+  --pricing-ink-soft: rgba(251, 246, 236, 0.82);
+  --pricing-muted: rgba(251, 246, 236, 0.58);
+  --pricing-line: rgba(251, 246, 236, 0.12);
+  --pricing-line-strong: rgba(251, 246, 236, 0.24);
+  --pricing-card: rgba(255, 255, 255, 0.045);
+  --pricing-accent: #ffb05c;
+  --pricing-accent-ink: #2a1705;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #0b0d10;
+  --bg-soft: #101318;
+  --surface: #15191f;
+  --surface-2: #1b2028;
+  --glass: rgba(21, 25, 31, 0.58);
+  --ink: #f4efe6;
+  --muted: #a7a299;
+  --line: rgba(244, 239, 230, 0.11);
+  --line-strong: rgba(244, 239, 230, 0.22);
+  --accent: #ffb05c;
+  --accent-ink: #281604;
+  --shadow: 0 32px 80px -36px rgba(0, 0, 0, 0.8);
+  --nav-bg: rgba(11, 13, 16, 0.8);
+  --dot: rgba(244, 239, 230, 0.055);
+  --svg-desk: #252a31;
+  --svg-desk-edge: #313740;
+  --svg-prop: #2b3038;
+  --svg-prop-stroke: #4b5360;
+  --svg-steam: rgba(230, 235, 245, 0.2);
+  --orbit: rgba(244, 239, 230, 0.1);
+  --pricing-bg: #080a0d;
+  --pricing-ink: #f7f2e9;
+  --pricing-ink-soft: rgba(247, 242, 233, 0.82);
+  --pricing-muted: rgba(247, 242, 233, 0.55);
+  --pricing-line: rgba(247, 242, 233, 0.12);
+  --pricing-line-strong: rgba(247, 242, 233, 0.25);
+  --pricing-card: rgba(255, 255, 255, 0.04);
+  --pricing-accent: #ffb05c;
+  --pricing-accent-ink: #281604;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  z-index: 300;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 0.86rem;
+  font-weight: 650;
+  transform: translateY(-160%);
+  transition: transform 0.2s ease;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.container {
+  width: min(var(--max), calc(100% - 48px));
+  margin: 0 auto;
+}
+
+.section {
+  position: relative;
+  padding: clamp(84px, 9vw, 132px) 0;
+}
+
+section[id] {
+  scroll-margin-top: calc(var(--nav-h) + 18px);
+}
+
+.section-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  color: var(--accent);
+  font-size: 0.73rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.section-kicker::before {
+  content: "";
+  width: 24px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+h2 {
+  max-width: 15ch;
+  margin: 0 0 20px;
+  font-family: var(--font-serif);
+  font-size: clamp(2.35rem, 4.3vw, 4.2rem);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+.section-lede {
+  max-width: 58ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 1.04rem;
+  line-height: 1.7;
+}
+
+/* Header */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: var(--nav-h);
+  background: var(--nav-bg);
+  border-bottom: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  transition: background-color 0.35s ease, border-color 0.35s ease;
+}
+
+.nav {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  width: min(calc(var(--max) + 48px), 100%);
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 9px;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 1.42rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.brand-mark {
+  width: 29px;
+  height: 29px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.brand-dot {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-links a {
+  display: inline-block;
+  padding: 9px 14px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.93rem;
+  font-weight: 550;
+  letter-spacing: 0.005em;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.nav-links a:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.nav-tools {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 8px;
+}
+
+.theme-toggle,
+.menu-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.theme-toggle:hover,
+.menu-toggle:hover {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.theme-toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.theme-toggle .icon-sun {
+  display: none;
+}
+
+.theme-toggle .icon-moon {
+  display: block;
+}
+
+[data-theme="dark"] .theme-toggle .icon-sun {
+  display: block;
+}
+
+[data-theme="dark"] .theme-toggle .icon-moon {
+  display: none;
+}
+
+.menu-toggle {
+  display: none;
+  padding: 0;
+}
+
+.menu-bars {
+  position: relative;
+  display: block;
+  width: 16px;
+  height: 12px;
+}
+
+.menu-bars span {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 1.6px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform 0.25s ease, top 0.25s ease, opacity 0.2s ease;
+}
+
+.menu-bars span:nth-child(1) {
+  top: 0;
+}
+
+.menu-bars span:nth-child(2) {
+  top: 5.2px;
+}
+
+.menu-bars span:nth-child(3) {
+  top: 10.4px;
+}
+
+.menu-toggle[aria-expanded="true"] .menu-bars span:nth-child(1) {
+  top: 5.2px;
+  transform: rotate(45deg);
+}
+
+.menu-toggle[aria-expanded="true"] .menu-bars span:nth-child(2) {
+  opacity: 0;
+}
+
+.menu-toggle[aria-expanded="true"] .menu-bars span:nth-child(3) {
+  top: 5.2px;
+  transform: rotate(-45deg);
+}
+
+/* Hero */
+.hero {
+  position: relative;
+  height: 190vh;
+  background: var(--bg);
+  --glow-rgb: 255 154 64;
+  --glow-rgb-2: 255 198 124;
+  --glow-alpha: 0.34;
+  --glow-alpha-2: 0.18;
+  --bulb-color: #ffe4b2;
+}
+
+[data-theme="dark"] .hero {
+  --glow-alpha: 0.3;
+  --glow-alpha-2: 0.18;
+}
+
+.hero-sticky {
+  position: sticky;
+  top: var(--nav-h);
+  display: flex;
+  align-items: center;
+  height: calc(100vh - var(--nav-h));
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(56% 68% at 76% 44%, rgb(var(--glow-rgb) / var(--glow-alpha)) 0%, rgba(0, 0, 0, 0) 64%),
+    radial-gradient(46% 54% at 16% 90%, rgb(var(--glow-rgb-2) / var(--glow-alpha-2)) 0%, rgba(0, 0, 0, 0) 72%),
+    var(--bg);
+}
+
+.hero-sticky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--dot) 1.2px, transparent 1.4px);
+  background-size: 34px 34px;
+  opacity: 0.9;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 75% 80% at 70% 48%, #000000 0%, transparent 72%);
+  mask-image: radial-gradient(ellipse 75% 80% at 70% 48%, #000000 0%, transparent 72%);
+}
+
+.hero-sticky::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 15%;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, var(--bg) 100%);
+  opacity: 0.82;
+  pointer-events: none;
+}
+
+.hero-inner {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 72px);
+  width: min(var(--max), calc(100% - 64px));
+  margin: 0 auto;
+}
+
+.hero-copy {
+  padding: 20px 0;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 24px;
+  padding: 7px 13px 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--glass);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.eyebrow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bulb-color);
+  box-shadow: 0 0 0 4px rgb(var(--glow-rgb) / 0.2), 0 0 18px var(--bulb-color);
+}
+
+.hero h1 {
+  max-width: 11.5ch;
+  margin: 0 0 26px;
+  font-family: var(--font-serif);
+  font-size: clamp(3.2rem, 5.8vw, 6.2rem);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.hero-lede {
+  max-width: 32rem;
+  margin: 0 0 32px;
+  color: var(--muted);
+  font-size: clamp(1.02rem, 1.25vw, 1.18rem);
+  line-height: 1.65;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 0 22px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.94rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.button:hover {
+  transform: translateY(-2px);
+}
+
+.button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.button-primary {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 12px 24px -16px rgba(0, 0, 0, 0.5);
+}
+
+.button-primary:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.button-ghost {
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--ink);
+}
+
+.button-ghost:hover {
+  background: var(--surface);
+  border-color: var(--ink);
+}
+
+.hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  max-width: 32rem;
+  margin: 0;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.meta-item {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.meta-item strong {
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta-item span {
+  color: var(--muted);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hero-art {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.lamp-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 620px);
+  aspect-ratio: 1 / 1;
+}
+
+.lamp-svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 34px 44px rgba(0, 0, 0, 0.16));
+}
+
+.lamp-svg .orbit {
+  fill: none;
+  stroke: var(--orbit);
+  stroke-width: 1.2;
+}
+
+.lamp-svg .orbit-dashed {
+  stroke-dasharray: 2 11;
+  stroke-linecap: round;
+}
+
+.lamp-svg .orbit-accent {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+
+.lamp-svg .beam--soft {
+  opacity: 0.8;
+  filter: url(#beamBlur);
+}
+
+.lamp-svg .beam--core {
+  opacity: 0.48;
+}
+
+.lamp-svg .bulb-halo {
+  fill: var(--bulb-color);
+  opacity: 0.28;
+  filter: blur(24px);
+}
+
+.lamp-svg .desk-top {
+  fill: var(--svg-desk);
+}
+
+.lamp-svg .desk-edge {
+  fill: var(--svg-desk-edge);
+  opacity: 0.7;
+}
+
+.lamp-svg .base-shadow {
+  fill: rgba(0, 0, 0, 0.3);
+  filter: blur(5px);
+}
+
+.lamp-svg .mug-shadow {
+  fill: rgba(0, 0, 0, 0.16);
+  filter: blur(4px);
+}
+
+.lamp-svg .mug-body,
+.lamp-svg .mug-top {
+  fill: var(--svg-prop);
+  stroke: var(--svg-prop-stroke);
+  stroke-width: 1.5;
+}
+
+.lamp-svg .mug-coffee {
+  fill: #6b4a31;
+}
+
+.lamp-svg .mug-handle {
+  fill: none;
+  stroke: var(--svg-prop-stroke);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+.lamp-svg .steam {
+  fill: none;
+  stroke: var(--svg-steam);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.lamp-svg .emitter {
+  fill: var(--bulb-color);
+  filter: drop-shadow(0 0 10px var(--bulb-color));
+}
+
+.lamp-svg .base-led {
+  fill: var(--bulb-color);
+  filter: drop-shadow(0 0 6px var(--bulb-color));
+}
+
+.light-readout {
+  width: min(100%, 372px);
+  margin-top: -8px;
+  padding: 13px 17px 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--glass);
+  box-shadow: 0 16px 40px -26px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.readout-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 11px;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.readout-value {
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.temp-track {
+  position: relative;
+  height: 6px;
+  margin: 0 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffb04a 0%, #ffe3bd 38%, #f8fbff 65%, #9ec9ff 100%);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.temp-marker {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  transform: translate(-50%, -50%);
+  transition: left 0.06s linear;
+}
+
+.temp-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 650;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.scroll-cue {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.scroll-line {
+  position: relative;
+  width: 1px;
+  height: 28px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--line-strong) 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+.scroll-line::after {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 0;
+  width: 1px;
+  height: 10px;
+  background: var(--accent);
+  animation: scrollDrop 2.2s ease-in-out infinite;
+}
+
+@keyframes scrollDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(38px);
+  }
+}
+
+/* Features */
+.features {
+  background: var(--bg);
+}
+
+.features .section-head {
+  margin-bottom: clamp(42px, 5vw, 64px);
+}
+
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.feature-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 30px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--surface);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.feature-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
+  transform: translateY(-6px);
+}
+
+.feature-card:nth-child(1) {
+  --card-accent: #cf641d;
+  --card-wash: rgba(255, 166, 77, 0.15);
+}
+
+.feature-card:nth-child(2) {
+  --card-accent: #3f76b8;
+  --card-wash: rgba(86, 140, 210, 0.13);
+}
+
+.feature-card:nth-child(3) {
+  --card-accent: #2e8262;
+  --card-wash: rgba(72, 153, 121, 0.13);
+}
+
+[data-theme="dark"] .feature-card:nth-child(1) {
+  --card-accent: #ffb15e;
+  --card-wash: rgba(255, 166, 77, 0.12);
+}
+
+[data-theme="dark"] .feature-card:nth-child(2) {
+  --card-accent: #8fc1ff;
+  --card-wash: rgba(86, 140, 210, 0.14);
+}
+
+[data-theme="dark"] .feature-card:nth-child(3) {
+  --card-accent: #7fd0ad;
+  --card-wash: rgba(72, 153, 121, 0.14);
+}
+
+.feature-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: clamp(36px, 5vw, 58px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card-wash);
+  color: var(--card-accent);
+}
+
+.feature-icon svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.feature-index {
+  position: absolute;
+  top: 30px;
+  right: 30px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+
+.feature-card h3 {
+  margin: 0 0 14px;
+  font-family: var(--font-serif);
+  font-size: clamp(1.55rem, 2vw, 1.82rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.feature-card p {
+  flex: 1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.97rem;
+  line-height: 1.67;
+}
+
+.feature-meta {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.feature-meta::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--card-accent);
+  box-shadow: 0 0 0 3px var(--card-wash);
+}
+
+/* Specifications */
+.specs {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-soft);
+}
+
+.specs-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+  align-items: center;
+  gap: clamp(40px, 7vw, 100px);
+}
+
+.specs-copy {
+  min-width: 0;
+}
+
+.spectrum {
+  max-width: 400px;
+  margin-top: 34px;
+}
+
+.spectrum-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.spectrum-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffb04a 0%, #ffe3bd 38%, #f8fbff 65%, #9ec9ff 100%);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.spec-card {
+  min-width: 0;
+  padding: 8px 26px;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.spec-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 2px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.spec-card-head span:last-child {
+  color: var(--accent);
+}
+
+.specs-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.specs-table tr {
+  border-bottom: 1px solid var(--line);
+}
+
+.specs-table tr:last-child {
+  border-bottom: 0;
+}
+
+.specs-table th,
+.specs-table td {
+  padding: 20px 2px;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.specs-table th {
+  width: 56%;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.specs-table td {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pricing */
+.pricing {
+  position: relative;
+  overflow: hidden;
+  background: var(--pricing-bg);
+  color: var(--pricing-ink);
+  --ink: var(--pricing-ink);
+  --muted: var(--pricing-muted);
+  --line: var(--pricing-line);
+  --line-strong: var(--pricing-line-strong);
+  --surface: var(--pricing-card);
+  --surface-2: var(--pricing-card-strong);
+  --accent: var(--pricing-accent);
+  --accent-ink: var(--pricing-accent-ink);
+}
+
+.pricing::before {
+  content: "";
+  position: absolute;
+  right: -220px;
+  bottom: -300px;
+  width: 780px;
+  height: 780px;
+  background: radial-gradient(circle, rgba(255, 176, 92, 0.1) 0%, rgba(255, 176, 92, 0) 65%);
+  pointer-events: none;
+}
+
+.pricing::after {
+  content: "";
+  position: absolute;
+  top: -330px;
+  left: -260px;
+  width: 680px;
+  height: 680px;
+  background: radial-gradient(circle, rgba(120, 180, 255, 0.08) 0%, rgba(120, 180, 255, 0) 68%);
+  pointer-events: none;
+}
+
+.pricing .container {
+  position: relative;
+  z-index: 1;
+}
+
+.pricing-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  margin-bottom: 48px;
+}
+
+.pricing-head .section-lede {
+  max-width: 48ch;
+}
+
+.pricing-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  gap: 10px;
+}
+
+.currency-caption {
+  color: var(--pricing-muted);
+  font-size: 0.66rem;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.currency-switch {
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--pricing-line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.currency-btn {
+  min-width: 68px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  color: var(--pricing-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.currency-btn:hover {
+  color: var(--pricing-ink);
+}
+
+.currency-btn[aria-pressed="true"] {
+  background: var(--pricing-accent);
+  color: var(--pricing-accent-ink);
+  box-shadow: 0 4px 14px -6px rgba(255, 176, 92, 0.55);
+}
+
+.plans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 20px;
+}
+
+.plan-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 30px;
+  border: 1px solid var(--pricing-line);
+  border-radius: 26px;
+  background: var(--pricing-card);
+  transition: transform 0.25s ease, border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.plan-card:hover {
+  border-color: rgba(251, 246, 236, 0.24);
+  background: var(--pricing-card-strong);
+  transform: translateY(-4px);
+}
+
+.plan-card--featured {
+  border-color: rgba(255, 176, 92, 0.46);
+  background: linear-gradient(180deg, rgba(255, 176, 92, 0.13) 0%, rgba(255, 255, 255, 0.048) 46%, rgba(255, 255, 255, 0.035) 100%);
+  box-shadow: 0 32px 64px -42px rgba(255, 150, 50, 0.64);
+  transform: translateY(-8px);
+}
+
+.plan-card--featured:hover {
+  border-color: rgba(255, 176, 92, 0.7);
+  transform: translateY(-12px);
+}
+
+.plan-badge {
+  position: absolute;
+  top: 27px;
+  right: 27px;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--pricing-accent);
+  color: var(--pricing-accent-ink);
+  font-size: 0.66rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.plan-name {
+  margin: 0;
+  color: var(--pricing-ink);
+  font-family: var(--font-sans);
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  line-height: 1.3;
+}
+
+.plan-for {
+  margin: 5px 0 0;
+  color: var(--pricing-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.plan-price {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  margin: 26px 0 10px;
+  line-height: 1;
+}
+
+.currency-mark {
+  align-self: flex-start;
+  margin-top: 8px;
+  margin-right: 3px;
+  color: var(--pricing-muted);
+  font-family: var(--font-sans);
+  font-size: 1.45rem;
+  font-weight: 550;
+}
+
+.price-amount {
+  font-family: var(--font-serif);
+  font-size: clamp(3.25rem, 4vw, 4.1rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-period {
+  margin-left: 8px;
+  color: var(--pricing-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
+
+.plan-desc {
+  min-height: 3.2em;
+  margin: 0 0 22px;
+  color: var(--pricing-ink-soft);
+  font-size: 0.91rem;
+  line-height: 1.6;
+}
+
+.plan-list {
+  display: grid;
+  gap: 11px;
+  margin: 0 0 28px;
+  padding: 22px 0 0;
+  border-top: 1px solid var(--pricing-line);
+  list-style: none;
+}
+
+.plan-list li {
+  position: relative;
+  padding-left: 23px;
+  color: var(--pricing-ink-soft);
+  font-size: 0.91rem;
+  line-height: 1.45;
+}
+
+.plan-list li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 2px;
+  width: 9px;
+  height: 5px;
+  border-bottom: 1.6px solid var(--pricing-accent);
+  border-left: 1.6px solid var(--pricing-accent);
+  transform: rotate(-45deg);
+}
+
+.plan-cta {
+  width: 100%;
+  min-height: 48px;
+  margin-top: auto;
+  padding: 0 18px;
+  border: 1px solid var(--pricing-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pricing-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.plan-cta:hover {
+  border-color: rgba(251, 246, 236, 0.36);
+  background: rgba(255, 255, 255, 0.07);
+  transform: translateY(-2px);
+}
+
+.plan-card--featured .plan-cta {
+  border-color: transparent;
+  background: var(--pricing-accent);
+  color: var(--pricing-accent-ink);
+}
+
+.plan-card--featured .plan-cta:hover {
+  background: #ffc078;
+}
+
+.plan-cta[aria-pressed="true"],
+.plan-card--featured .plan-cta[aria-pressed="true"] {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: var(--pricing-ink);
+  color: var(--pricing-bg);
+}
+
+.pricing-note {
+  margin: 30px 0 0;
+  color: var(--pricing-muted);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* FAQ */
+.faq {
+  background: var(--bg);
+}
+
+.faq-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+  align-items: start;
+  gap: clamp(40px, 7vw, 100px);
+}
+
+.faq-intro {
+  min-width: 0;
+}
+
+.faq-list {
+  min-width: 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.faq-item {
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.faq-heading {
+  margin: 0;
+}
+
+.faq-question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  padding: 24px 4px;
+  color: var(--ink);
+  font-size: clamp(1.04rem, 1.4vw, 1.2rem);
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: left;
+  transition: color 0.2s ease;
+}
+
+.faq-question:hover {
+  color: var(--accent);
+}
+
+.faq-icon {
+  position: relative;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--ink);
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+}
+
+.faq-icon::before,
+.faq-icon::after {
+  content: "";
+  position: absolute;
+  width: 11px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform 0.25s ease, opacity 0.2s ease;
+}
+
+.faq-icon::after {
+  transform: rotate(90deg);
+}
+
+.faq-item.is-open .faq-icon {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.faq-item.is-open .faq-icon::after {
+  opacity: 0;
+  transform: rotate(0deg);
+}
+
+.faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.35s ease;
+}
+
+.faq-item.is-open .faq-panel {
+  grid-template-rows: 1fr;
+}
+
+.faq-panel-inner {
+  overflow: hidden;
+}
+
+.faq-answer {
+  max-width: 65ch;
+  margin: 0;
+  padding: 0 54px 24px 4px;
+  color: var(--muted);
+  font-size: 0.96rem;
+  line-height: 1.72;
+}
+
+/* Footer */
+.site-footer {
+  padding: 34px 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.site-footer p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  letter-spacing: 0.035em;
+  text-align: center;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .feature-grid {
+    grid-template-columns: 1fr;
+    max-width: 640px;
+    margin-right: auto;
+    margin-left: auto;
+  }
+
+  .feature-icon {
+    margin-bottom: 34px;
+  }
+
+  .specs-layout,
+  .faq-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .specs-layout {
+    gap: 42px;
+  }
+
+  .faq-layout {
+    gap: 36px;
+  }
+
+  .specs-copy {
+    max-width: 640px;
+  }
+
+  .pricing-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pricing-controls {
+    align-items: flex-start;
+  }
+
+  .plans {
+    grid-template-columns: 1fr;
+    max-width: 560px;
+    margin-right: auto;
+    margin-left: auto;
+  }
+
+  .plan-card--featured {
+    transform: none;
+  }
+
+  .plan-card--featured:hover {
+    transform: translateY(-4px);
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    height: auto;
+  }
+
+  .hero-sticky {
+    position: relative;
+    top: 0;
+    height: auto;
+    min-height: 0;
+    padding: 56px 0 64px;
+  }
+
+  .hero-sticky::after {
+    display: none;
+  }
+
+  .hero-sticky::before {
+    -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 60%, #000000 0%, transparent 78%);
+    mask-image: radial-gradient(ellipse 90% 80% at 50% 60%, #000000 0%, transparent 78%);
+  }
+
+  .hero-inner {
+    grid-template-columns: 1fr;
+    gap: 30px;
+    width: min(calc(100% - 40px), 560px);
+    text-align: center;
+  }
+
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0;
+  }
+
+  .hero h1 {
+    max-width: 12ch;
+    margin-bottom: 22px;
+    font-size: clamp(2.7rem, 12.5vw, 4.4rem);
+  }
+
+  .hero-lede {
+    margin-right: auto;
+    margin-left: auto;
+  }
+
+  .hero-actions,
+  .hero-meta {
+    justify-content: center;
+  }
+
+  .hero-art {
+    width: 100%;
+  }
+
+  .lamp-wrap {
+    width: min(100%, 380px);
+  }
+
+  .light-readout {
+    margin-top: 0;
+  }
+
+  .scroll-cue {
+    display: none;
+  }
+}
+
+@media (max-width: 599.98px) {
+  :root {
+    --nav-h: 64px;
+  }
+
+  .container {
+    width: calc(100% - 32px);
+  }
+
+  .section {
+    padding: 76px 0;
+  }
+
+  .nav {
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+    padding: 0 16px;
+  }
+
+  .brand {
+    font-size: 1.3rem;
+  }
+
+  .brand-mark {
+    width: 26px;
+    height: 26px;
+  }
+
+  .menu-toggle {
+    display: inline-grid;
+  }
+
+  .nav-links {
+    position: absolute;
+    top: calc(var(--nav-h) + 8px);
+    right: 12px;
+    left: 12px;
+    z-index: 110;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 8px;
+    visibility: hidden;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+    transform-origin: top right;
+    transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+  }
+
+  .nav-links.is-open {
+    visibility: visible;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .nav-links a {
+    padding: 13px 14px;
+    border-radius: 12px;
+    color: var(--ink);
+    font-size: 1rem;
+  }
+
+  .spec-card {
+    padding: 6px 18px;
+    border-radius: 24px;
+  }
+
+  .specs-table th,
+  .specs-table td {
+    padding: 17px 2px;
+  }
+
+  .spec-card-head {
+    padding: 16px 2px 14px;
+  }
+
+  .plan-card {
+    padding: 25px;
+    border-radius: 24px;
+  }
+
+  .plan-badge {
+    top: 23px;
+    right: 23px;
+  }
+
+  .faq-question {
+    gap: 16px;
+    padding: 21px 2px;
+  }
+
+  .faq-answer {
+    padding: 0 40px 22px 2px;
+  }
+}
+
+@media (max-width: 420px) {
+  .feature-card {
+    padding: 25px;
+  }
+
+  .feature-index {
+    top: 25px;
+    right: 25px;
+  }
+
+  .specs-table th {
+    width: 53%;
+    font-size: 0.9rem;
+  }
+
+  .specs-table td {
+    font-size: 0.94rem;
+  }
+
+  .plan-list li {
+    font-size: 0.88rem;
+  }
+}
+
+@media (min-width: 761px) and (max-height: 760px) {
+  .hero h1 {
+    font-size: clamp(2.5rem, 5.2vw, 4.3rem);
+  }
+
+  .eyebrow {
+    margin-bottom: 16px;
+  }
+
+  .hero-lede {
+    margin-bottom: 22px;
+    font-size: 0.95rem;
+  }
+
+  .hero-actions {
+    margin-bottom: 0;
+  }
+
+  .hero-meta {
+    display: none;
+  }
+
+  .lamp-wrap {
+    width: min(100%, 56vh);
+  }
+
+  .light-readout {
+    padding: 10px 14px;
+  }
+
+  .scroll-cue {
+    display: none;
+  }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <nav class="nav" aria-label="Primary navigation">
+    <div class="brand" aria-label="Lumen">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="12.5"></circle>
+        <path d="M16 6.5v5M16 20.5v5M6.5 16h5M20.5 16h5M9.3 9.3l3.5 3.5M19.2 19.2l3.5 3.5M22.7 9.3l-3.5 3.5M12.8 19.2l-3.5 3.5"></path>
+        <circle class="brand-dot" cx="16" cy="16" r="3"></circle>
+      </svg>
+      <span>Lumen</span>
+    </div>
+
+    <div class="nav-links" id="nav-menu">
+      <a href="#features">Features</a>
+      <a href="#specs">Specs</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </div>
+
+    <div class="nav-tools">
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20.2 14.6A8.7 8.7 0 0 1 9.4 3.8a8.8 8.8 0 1 0 10.8 10.8Z"></path>
+        </svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"></path>
+        </svg>
+      </button>
+
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-menu">
+        <span class="menu-bars" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+    </div>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" id="hero" aria-labelledby="hero-title">
+    <div class="hero-sticky">
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Smart desk lamp</p>
+          <h1 id="hero-title">Light that follows your day.</h1>
+          <p class="hero-lede">A desk lamp that tunes its warmth and brightness to the rhythm of your day. From first coffee to final edit, Lumen moves softly from amber to daylight with you.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#features">
+              Explore features
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5l4.5 4.5-4.5 4.5"></path></svg>
+            </a>
+            <a class="button button-ghost" href="#pricing">View pricing</a>
+          </div>
+          <div class="hero-meta" aria-label="Key specifications">
+            <div class="meta-item"><strong>800 lm</strong><span>Brightness</span></div>
+            <div class="meta-item"><strong>2700–6500 K</strong><span>Range</span></div>
+            <div class="meta-item"><strong>12 W</strong><span>Power</span></div>
+          </div>
+        </div>
+
+        <div class="hero-art">
+          <div class="lamp-wrap">
+            <svg class="lamp-svg" viewBox="0 0 760 760" role="img" aria-labelledby="lampTitle lampDesc">
+              <title id="lampTitle">Lumen smart desk lamp</title>
+              <desc id="lampDesc">A slim dark desk lamp on a wooden desk, casting a wide pool of light over a mug.</desc>
+              <defs>
+                <linearGradient id="beamGrad" gradientUnits="userSpaceOnUse" x1="380" y1="246" x2="380" y2="640">
+                  <stop offset="0" stop-color="#FFE4B4" stop-opacity="1" id="beamStopTop"></stop>
+                  <stop offset="0.4" stop-color="#FFAD56" stop-opacity="0.5" id="beamStopMid"></stop>
+                  <stop offset="1" stop-color="#FF7E24" stop-opacity="0" id="beamStopEnd"></stop>
+                </linearGradient>
+                <radialGradient id="poolGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0" stop-color="#FFD89A" stop-opacity="0.92" id="poolStopCore"></stop>
+                  <stop offset="0.52" stop-color="#FFA84C" stop-opacity="0.36" id="poolStopMid"></stop>
+                  <stop offset="1" stop-color="#FF7E24" stop-opacity="0" id="poolStopEdge"></stop>
+                </radialGradient>
+                <linearGradient id="baseGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#4b525c"></stop>
+                  <stop offset="0.55" stop-color="#262b31"></stop>
+                  <stop offset="1" stop-color="#0f1114"></stop>
+                </linearGradient>
+                <linearGradient id="baseTopGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#474e58"></stop>
+                  <stop offset="0.55" stop-color="#22262c"></stop>
+                  <stop offset="1" stop-color="#343a42"></stop>
+                </linearGradient>
+                <linearGradient id="stemGrad" gradientUnits="userSpaceOnUse" x1="578" y1="0" x2="602" y2="0">
+                  <stop offset="0" stop-color="#1c2025"></stop>
+                  <stop offset="0.48" stop-color="#56606c"></stop>
+                  <stop offset="0.72" stop-color="#343b45"></stop>
+                  <stop offset="1" stop-color="#1a1e23"></stop>
+                </linearGradient>
+                <linearGradient id="headGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#4d545e"></stop>
+                  <stop offset="0.45" stop-color="#24292f"></stop>
+                  <stop offset="1" stop-color="#111317"></stop>
+                </linearGradient>
+                <filter id="beamBlur" x="-30%" y="-20%" width="160%" height="150%">
+                  <feGaussianBlur stdDeviation="16"></feGaussianBlur>
+                </filter>
+              </defs>
+
+              <g class="orbits">
+                <circle class="orbit" cx="408" cy="352" r="300"></circle>
+                <circle class="orbit orbit-dashed" cx="408" cy="352" r="238"></circle>
+                <path class="orbit-accent" d="M 666 202 A 300 300 0 0 1 702 394"></path>
+              </g>
+
+              <path class="beam beam--soft" d="M 315 266 L 86 636 Q 382 676 678 636 L 441 244 Z" fill="url(#beamGrad)" filter="url(#beamBlur)"></path>
+              <path class="beam beam--core" d="M 315 266 L 86 636 Q 382 676 678 636 L 441 244 Z" fill="url(#beamGrad)"></path>
+              <ellipse class="bulb-halo" cx="378" cy="252" rx="116" ry="42" transform="rotate(-10 378 252)"></ellipse>
+
+              <rect class="desk-top" x="54" y="626" width="664" height="20" rx="10"></rect>
+              <rect class="desk-edge" x="74" y="646" width="624" height="5" rx="2.5"></rect>
+              <ellipse cx="382" cy="634" rx="300" ry="40" fill="url(#poolGrad)"></ellipse>
+
+              <g class="mug">
+                <path class="mug-handle" d="M 202 572 C 232 575 231 613 201 614"></path>
+                <ellipse class="mug-shadow" cx="172" cy="629" rx="42" ry="7"></ellipse>
+                <rect class="mug-body" x="137" y="552" width="66" height="78" rx="11"></rect>
+                <ellipse class="mug-top" cx="170" cy="553" rx="33" ry="9"></ellipse>
+                <ellipse class="mug-coffee" cx="170" cy="554" rx="25" ry="5.5"></ellipse>
+                <path class="steam" d="M 157 536 C 149 523 167 516 159 500"></path>
+                <path class="steam" d="M 181 538 C 173 525 191 518 183 502"></path>
+              </g>
+
+              <g class="lamp">
+                <ellipse class="base-shadow" cx="590" cy="628" rx="108" ry="17"></ellipse>
+                <ellipse cx="590" cy="616" rx="96" ry="19" fill="url(#baseGrad)"></ellipse>
+                <ellipse cx="590" cy="609" rx="96" ry="19" fill="url(#baseTopGrad)"></ellipse>
+                <ellipse cx="590" cy="609" rx="47" ry="9" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.4"></ellipse>
+                <ellipse cx="590" cy="609" rx="28" ry="5.4" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1.4"></ellipse>
+                <circle class="base-led" cx="652" cy="609" r="3"></circle>
+
+                <path d="M 590 604 L 590 352 C 590 266 553 212 478 214 L 444 224" fill="none" stroke="url(#stemGrad)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"></path>
+                <path d="M 585 590 L 585 354 C 585 279 552 219 490 214" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2" stroke-linecap="round"></path>
+                <circle cx="590" cy="604" r="9" fill="#2d3239"></circle>
+
+                <g transform="rotate(-10 445 226)">
+                  <rect x="286" y="198" width="172" height="48" rx="24" fill="url(#headGrad)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"></rect>
+                  <rect x="309" y="206.5" width="112" height="3" rx="1.5" fill="rgba(255,255,255,0.25)"></rect>
+                  <rect class="emitter" x="300" y="239" width="144" height="6" rx="3"></rect>
+                </g>
+                <circle cx="445" cy="226" r="9.5" fill="#343a42" stroke="rgba(255,255,255,0.12)" stroke-width="1"></circle>
+              </g>
+            </svg>
+          </div>
+
+          <div class="light-readout" aria-label="Current light temperature">
+            <div class="readout-top">
+              <span>Light temperature</span>
+              <span class="readout-value"><span id="kelvin-value">2700</span> K</span>
+            </div>
+            <div class="temp-track">
+              <span class="temp-marker" id="temp-marker"></span>
+            </div>
+            <div class="temp-labels">
+              <span>Warm</span>
+              <span>Cool</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scroll-cue" aria-hidden="true">
+        Scroll to shift the light
+        <span class="scroll-line"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section features" id="features" aria-labelledby="features-title">
+    <div class="container">
+      <div class="section-head">
+        <p class="section-kicker">Features</p>
+        <h2 id="features-title">Built to make the desk feel lighter.</h2>
+        <p class="section-lede">Three quiet systems work behind the light, handling brightness, timing and topping up your phone so you can stay with the work.</p>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32">
+              <path d="M6.5 22a9.5 9.5 0 0 1 19 0"></path>
+              <path d="M3.5 22h25"></path>
+              <path d="M16 4v3M7.2 7.2l2.1 2.1M24.8 7.2l-2.1 2.1"></path>
+              <path d="M12 26.5h8"></path>
+            </svg>
+          </div>
+          <span class="feature-index" aria-hidden="true">01</span>
+          <h3>Circadian mode</h3>
+          <p>Lumen moves gently from warm amber to cool daylight across the day, keeping your desk in step with your body clock without an app or account.</p>
+          <div class="feature-meta">2700–6500 K</div>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32">
+              <circle cx="16" cy="18" r="9.5"></circle>
+              <path d="M12.5 4.5h7"></path>
+              <path d="M16 4.5V8"></path>
+              <path d="M16 18v-5.5M16 18l4.2 2.4"></path>
+              <path d="M23.5 11.2l1.6-1.6"></path>
+            </svg>
+          </div>
+          <span class="feature-index" aria-hidden="true">02</span>
+          <h3>Focus timer</h3>
+          <p>Choose a 25, 45 or 60 minute session from the ring on the stem. When time is up, the light softens to a warm glow to signal a proper break.</p>
+          <div class="feature-meta">25 / 45 / 60 min</div>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32">
+              <rect x="11" y="4" width="10" height="17" rx="2.5"></rect>
+              <path d="M17 7.5l-3.2 4.8h2.8l-1 3.7 3.6-5h-2.8l.6-3.5Z"></path>
+              <rect x="4.5" y="24.5" width="23" height="3.5" rx="1.75"></rect>
+              <path d="M8.5 21.5c1.2-1.2 2.5-1.8 4-1.8M19.5 19.7c1.5 0 2.8.6 4 1.8"></path>
+            </svg>
+          </div>
+          <span class="feature-index" aria-hidden="true">03</span>
+          <h3>Wireless charging base</h3>
+          <p>Set your phone on the weighted base to top up while you work. One cable powers the lamp and the charging pad, keeping the desk clear.</p>
+          <div class="feature-meta">Qi compatible</div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section specs" id="specs" aria-labelledby="specs-title">
+    <div class="container specs-layout">
+      <div class="specs-copy">
+        <p class="section-kicker">Specifications</p>
+        <h2 id="specs-title">Measured in light, not noise.</h2>
+        <p class="section-lede">A compact lamp with the full range from warm evening light to crisp daytime white, built to sit quietly on your desk for years.</p>
+        <div class="spectrum" aria-hidden="true">
+          <div class="spectrum-labels">
+            <span>2700 K</span>
+            <span>6500 K</span>
+          </div>
+          <div class="spectrum-bar"></div>
+        </div>
+      </div>
+
+      <div class="spec-card">
+        <div class="spec-card-head">
+          <span>Technical sheet</span>
+          <span>Lumen / 01</span>
+        </div>
+        <table class="specs-table">
+          <caption class="sr-only">Lumen technical specifications</caption>
+          <tbody>
+            <tr>
+              <th scope="row">Brightness</th>
+              <td>800 lm</td>
+            </tr>
+            <tr>
+              <th scope="row">Colour temperature</th>
+              <td>2700–6500 K</td>
+            </tr>
+            <tr>
+              <th scope="row">Power</th>
+              <td>12 W</td>
+            </tr>
+            <tr>
+              <th scope="row">Height</th>
+              <td>45 cm</td>
+            </tr>
+            <tr>
+              <th scope="row">Weight</th>
+              <td>1.2 kg</td>
+            </tr>
+            <tr>
+              <th scope="row">Warranty</th>
+              <td>2 years</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section pricing" id="pricing" aria-labelledby="pricing-title">
+    <div class="container">
+      <div class="pricing-head">
+        <div>
+          <p class="section-kicker">Pricing</p>
+          <h2 id="pricing-title">Choose your light.</h2>
+          <p class="section-lede">Three ways to bring Lumen home. Every plan includes a 2-year warranty and a 30-day return window.</p>
+        </div>
+
+        <div class="pricing-controls">
+          <span class="currency-caption" id="currency-caption">Show prices in</span>
+          <div class="currency-switch" role="group" aria-labelledby="currency-caption">
+            <button class="currency-btn is-active" type="button" data-currency="USD" aria-pressed="true">USD</button>
+            <button class="currency-btn" type="button" data-currency="EUR" aria-pressed="false">EUR</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="plans">
+        <article class="plan-card" aria-labelledby="plan-lumen">
+          <h3 class="plan-name" id="plan-lumen">Lumen</h3>
+          <p class="plan-for">For everyday work</p>
+          <div class="plan-price"><span class="currency-mark">$</span><span class="price-amount" data-usd="49">49</span> <span class="plan-period">one-time</span></div>
+          <p class="plan-desc">The essential desk lamp, with clean light and a touch dimmer.</p>
+          <ul class="plan-list">
+            <li>Manual warm-to-cool light</li>
+            <li>Stepless touch dimmer</li>
+            <li>Slim aluminium stem</li>
+            <li>2-year warranty</li>
+          </ul>
+          <button class="plan-cta" type="button" data-label="Choose Lumen" aria-pressed="false">Choose Lumen</button>
+        </article>
+
+        <article class="plan-card plan-card--featured" aria-labelledby="plan-pro">
+          <span class="plan-badge">Most popular</span>
+          <h3 class="plan-name" id="plan-pro">Lumen Pro</h3>
+          <p class="plan-for">For long focus days</p>
+          <div class="plan-price"><span class="currency-mark">$</span><span class="price-amount" data-usd="89">89</span> <span class="plan-period">one-time</span></div>
+          <p class="plan-desc">Circadian light, focus sessions and a charging pad in one considered lamp.</p>
+          <ul class="plan-list">
+            <li>Everything in Lumen</li>
+            <li>Circadian mode</li>
+            <li>Focus timer</li>
+            <li>Wireless charging base</li>
+            <li>2-year warranty</li>
+          </ul>
+          <button class="plan-cta" type="button" data-label="Choose Lumen Pro" aria-pressed="false">Choose Lumen Pro</button>
+        </article>
+
+        <article class="plan-card" aria-labelledby="plan-studio">
+          <h3 class="plan-name" id="plan-studio">Lumen Studio</h3>
+          <p class="plan-for">For shared or larger desks</p>
+          <div class="plan-price"><span class="currency-mark">$</span><span class="price-amount" data-usd="129">129</span> <span class="plan-period">one-time</span></div>
+          <p class="plan-desc">Layered light and flexible mounting for a desk that does more.</p>
+          <ul class="plan-list">
+            <li>Everything in Lumen Pro</li>
+            <li>Dual light zones</li>
+            <li>Desk clamp mount</li>
+            <li>Priority support</li>
+            <li>2-year warranty</li>
+          </ul>
+          <button class="plan-cta" type="button" data-label="Choose Lumen Studio" aria-pressed="false">Choose Lumen Studio</button>
+        </article>
+      </div>
+
+      <p class="pricing-note">Prices are one-time. EUR amounts are converted from USD at 0.92 and rounded to the nearest euro.</p>
+    </div>
+  </section>
+
+  <section class="section faq" id="faq" aria-labelledby="faq-title">
+    <div class="container faq-layout">
+      <div class="faq-intro">
+        <p class="section-kicker">FAQ</p>
+        <h2 id="faq-title">Good to know before you choose.</h2>
+        <p class="section-lede">The short answers to the questions we hear most, from setup and charging to what happens after the timer ends.</p>
+      </div>
+
+      <div class="faq-list">
+        <div class="faq-item is-open">
+          <h3 class="faq-heading">
+            <button class="faq-question" type="button" id="faq-button-1" aria-expanded="true" aria-controls="faq-panel-1">
+              <span>How does Circadian mode work?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+          </h3>
+          <div class="faq-panel" id="faq-panel-1" role="region" aria-labelledby="faq-button-1" aria-hidden="false">
+            <div class="faq-panel-inner">
+              <p class="faq-answer">Lumen gradually shifts its colour temperature from 2700 K in the morning to 6500 K in the middle of the day, then warms again toward evening. The change is slow enough to feel natural and works without an app or account.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <h3 class="faq-heading">
+            <button class="faq-question" type="button" id="faq-button-2" aria-expanded="false" aria-controls="faq-panel-2">
+              <span>Can I use the wireless charging base with a phone case on?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+          </h3>
+          <div class="faq-panel" id="faq-panel-2" role="region" aria-labelledby="faq-button-2" aria-hidden="true" inert>
+            <div class="faq-panel-inner">
+              <p class="faq-answer">Yes. The pad works through most cases up to 3 mm thick. Remove cases with metal plates or magnetic car mounts before charging.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <h3 class="faq-heading">
+            <button class="faq-question" type="button" id="faq-button-3" aria-expanded="false" aria-controls="faq-panel-3">
+              <span>How does the focus timer work?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+          </h3>
+          <div class="faq-panel" id="faq-panel-3" role="region" aria-labelledby="faq-button-3" aria-hidden="true" inert>
+            <div class="faq-panel-inner">
+              <p class="faq-answer">Tap the timer ring on the stem to choose a 25, 45 or 60 minute session. When the session ends, Lumen softens to a warm glow to signal a break.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <h3 class="faq-heading">
+            <button class="faq-question" type="button" id="faq-button-4" aria-expanded="false" aria-controls="faq-panel-4">
+              <span>Is the light dimmable?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+          </h3>
+          <div class="faq-panel" id="faq-panel-4" role="region" aria-labelledby="faq-button-4" aria-hidden="true" inert>
+            <div class="faq-panel-inner">
+              <p class="faq-answer">Yes. Brightness runs from 5 percent to full output, and the touch slider on the stem lets you set it precisely.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <h3 class="faq-heading">
+            <button class="faq-question" type="button" id="faq-button-5" aria-expanded="false" aria-controls="faq-panel-5">
+              <span>What does the warranty cover?</span>
+              <span class="faq-icon" aria-hidden="true"></span>
+            </button>
+          </h3>
+          <div class="faq-panel" id="faq-panel-5" role="region" aria-labelledby="faq-button-5" aria-hidden="true" inert>
+            <div class="faq-panel-inner">
+              <p class="faq-answer">Every Lumen lamp includes a 2-year warranty covering parts and labour, plus a 30-day return window if the lamp is not right for your desk.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <p>© 2026 Lumen Labs</p>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var doc = document;
+  var root = doc.documentElement;
+
+  /* Theme */
+  var themeToggle = doc.getElementById('theme-toggle');
+  var themeMeta = doc.querySelector('meta[name="theme-color"]');
+
+  function applyTheme(theme) {
+    var isDark = theme === 'dark';
+    root.setAttribute('data-theme', theme);
+    themeToggle.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+    themeToggle.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isDark ? '#0b0d10' : '#f6f1e8');
+    }
+  }
+
+  applyTheme(root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+
+  themeToggle.addEventListener('click', function () {
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    try {
+      localStorage.setItem('lumen-theme', next);
+    } catch (error) {
+      /* Storage can be unavailable for local files in some browser modes. */
+    }
+  });
+
+  /* Mobile navigation */
+  var menuToggle = doc.getElementById('menu-toggle');
+  var navMenu = doc.getElementById('nav-menu');
+  var mobileQuery = window.matchMedia('(max-width: 599.98px)');
+
+  function closeMenu() {
+    navMenu.classList.remove('is-open');
+    menuToggle.setAttribute('aria-expanded', 'false');
+    menuToggle.setAttribute('aria-label', 'Open menu');
+  }
+
+  function openMenu() {
+    navMenu.classList.add('is-open');
+    menuToggle.setAttribute('aria-expanded', 'true');
+    menuToggle.setAttribute('aria-label', 'Close menu');
+  }
+
+  menuToggle.addEventListener('click', function () {
+    var isOpen = navMenu.classList.contains('is-open');
+    if (isOpen) {
+      closeMenu();
+    } else {
+      openMenu();
+    }
+  });
+
+  Array.prototype.forEach.call(navMenu.querySelectorAll('a'), function (link) {
+    link.addEventListener('click', function () {
+      if (mobileQuery.matches) {
+        closeMenu();
+      }
+    });
+  });
+
+  doc.addEventListener('click', function (event) {
+    var target = event.target;
+    if (mobileQuery.matches && navMenu.classList.contains('is-open')) {
+      if (navMenu.contains(target) === false && menuToggle.contains(target) === false) {
+        closeMenu();
+      }
+    }
+  });
+
+  doc.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && mobileQuery.matches) {
+      closeMenu();
+    }
+  });
+
+  function handleMenuBreakpoint() {
+    if (mobileQuery.matches === false) {
+      closeMenu();
+    }
+  }
+
+  if (typeof mobileQuery.addEventListener === 'function') {
+    mobileQuery.addEventListener('change', handleMenuBreakpoint);
+  } else if (typeof mobileQuery.addListener === 'function') {
+    mobileQuery.addListener(handleMenuBreakpoint);
+  }
+
+  /* FAQ accordion */
+  var faqItems = Array.prototype.slice.call(doc.querySelectorAll('.faq-item'));
+
+  function setFaqItem(item, open) {
+    var button = item.querySelector('.faq-question');
+    var panel = item.querySelector('.faq-panel');
+    if (open) {
+      item.classList.add('is-open');
+    } else {
+      item.classList.remove('is-open');
+    }
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    panel.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (open) {
+      panel.removeAttribute('inert');
+    } else {
+      panel.setAttribute('inert', '');
+    }
+  }
+
+  faqItems.forEach(function (item, index) {
+    var button = item.querySelector('.faq-question');
+    button.addEventListener('click', function () {
+      var isOpen = item.classList.contains('is-open');
+      faqItems.forEach(function (other) {
+        if (other === item) {
+          return;
+        }
+        setFaqItem(other, false);
+      });
+      if (isOpen === false) {
+        setFaqItem(item, true);
+      } else {
+        setFaqItem(item, false);
+      }
+    });
+    setFaqItem(item, index === 0);
+  });
+
+  /* Currency switch */
+  var currencyButtons = Array.prototype.slice.call(doc.querySelectorAll('.currency-btn'));
+  var priceAmounts = Array.prototype.slice.call(doc.querySelectorAll('.price-amount'));
+  var currencyMarks = Array.prototype.slice.call(doc.querySelectorAll('.currency-mark'));
+
+  function setCurrency(currency) {
+    var isEUR = currency === 'EUR';
+    var mark = isEUR ? '€' : '$';
+    priceAmounts.forEach(function (el) {
+      var usd = parseFloat(el.getAttribute('data-usd'));
+      var value = isEUR ? Math.round(usd * 0.92) : usd;
+      el.textContent = String(value);
+    });
+    currencyMarks.forEach(function (el) {
+      el.textContent = mark;
+    });
+    currencyButtons.forEach(function (btn) {
+      var active = btn.getAttribute('data-currency') === currency;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) {
+        btn.classList.add('is-active');
+      } else {
+        btn.classList.remove('is-active');
+      }
+    });
+  }
+
+  currencyButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      setCurrency(btn.getAttribute('data-currency'));
+    });
+  });
+
+  setCurrency('USD');
+
+  /* Plan selection */
+  var planButtons = Array.prototype.slice.call(doc.querySelectorAll('.plan-cta'));
+
+  planButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      planButtons.forEach(function (other) {
+        var selected = other === btn;
+        other.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        other.textContent = selected ? 'Selected' : other.getAttribute('data-label');
+      });
+    });
+  });
+
+  /* Hero light scroll */
+  var hero = doc.getElementById('hero');
+  var heroSticky = hero.querySelector('.hero-sticky');
+  var header = doc.querySelector('.site-header');
+  var kelvinValue = doc.getElementById('kelvin-value');
+  var tempMarker = doc.getElementById('temp-marker');
+  var beamStops = [
+    doc.getElementById('beamStopTop'),
+    doc.getElementById('beamStopMid'),
+    doc.getElementById('beamStopEnd')
+  ];
+  var poolStops = [
+    doc.getElementById('poolStopCore'),
+    doc.getElementById('poolStopMid'),
+    doc.getElementById('poolStopEdge')
+  ];
+  var compactHeroQuery = window.matchMedia('(max-width: 760px)');
+
+  var palettes = {
+    core: [[255, 226, 178], [255, 247, 236], [242, 250, 255]],
+    mid: [[255, 164, 74], [255, 212, 170], [177, 218, 255]],
+    edge: [[255, 112, 22], [255, 176, 108], [102, 174, 255]],
+    pool: [[255, 214, 150], [255, 236, 214], [212, 236, 255]],
+    glow: [[255, 150, 58], [255, 198, 136], [112, 178, 255]],
+    glow2: [[255, 196, 112], [255, 226, 184], [164, 210, 255]]
+  };
+
+  function mix(a, b, t) {
+    return [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t
+    ];
+  }
+
+  function sample(palette, p) {
+    var from;
+    var to;
+    var local;
+    if (p < 0.5) {
+      from = palette[0];
+      to = palette[1];
+      local = p * 2;
+    } else {
+      from = palette[1];
+      to = palette[2];
+      local = (p - 0.5) * 2;
+    }
+    return mix(from, to, local);
+  }
+
+  function toCss(rgb) {
+    return 'rgb(' + Math.round(rgb[0]) + ', ' + Math.round(rgb[1]) + ', ' + Math.round(rgb[2]) + ')';
+  }
+
+  function toChannels(rgb) {
+    return Math.round(rgb[0]) + ' ' + Math.round(rgb[1]) + ' ' + Math.round(rgb[2]);
+  }
+
+  function setStop(el, rgb) {
+    if (el) {
+      el.setAttribute('stop-color', toCss(rgb));
+    }
+  }
+
+  function updateHeroLight() {
+    var headerH = header ? header.offsetHeight : 0;
+    var rect = hero.getBoundingClientRect();
+    var p = 0;
+
+    if (compactHeroQuery.matches) {
+      p = (headerH - rect.top) / Math.max(1, window.innerHeight * 0.62);
+    } else {
+      var range = hero.offsetHeight - heroSticky.offsetHeight;
+      if (range > 10) {
+        p = (headerH - rect.top) / range;
+      }
+    }
+
+    if (p < 0) {
+      p = 0;
+    }
+    if (p > 1) {
+      p = 1;
+    }
+
+    var core = sample(palettes.core, p);
+    var mid = sample(palettes.mid, p);
+    var edge = sample(palettes.edge, p);
+    var pool = sample(palettes.pool, p);
+    var glow = sample(palettes.glow, p);
+    var glow2 = sample(palettes.glow2, p);
+
+    setStop(beamStops[0], core);
+    setStop(beamStops[1], mid);
+    setStop(beamStops[2], edge);
+    setStop(poolStops[0], pool);
+    setStop(poolStops[1], mid);
+    setStop(poolStops[2], edge);
+
+    hero.style.setProperty('--bulb-color', toCss(core));
+    hero.style.setProperty('--glow-rgb', toChannels(glow));
+    hero.style.setProperty('--glow-rgb-2', toChannels(glow2));
+
+    if (kelvinValue) {
+      kelvinValue.textContent = String(Math.round(2700 + 3800 * p));
+    }
+    if (tempMarker) {
+      tempMarker.style.left = (p * 100).toFixed(2) + '%';
+    }
+  }
+
+  var heroTicking = false;
+
+  function requestHeroUpdate() {
+    if (heroTicking) {
+      return;
+    }
+    heroTicking = true;
+    window.requestAnimationFrame(function () {
+      heroTicking = false;
+      updateHeroLight();
+    });
+  }
+
+  window.addEventListener('scroll', requestHeroUpdate, { passive: true });
+  window.addEventListener('resize', requestHeroUpdate);
+  updateHeroLight();
+})();
+</script>
+</body>
+</html>

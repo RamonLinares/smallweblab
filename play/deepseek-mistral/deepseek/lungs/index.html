@@ -1,0 +1,2137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smoke &amp; the Lung — Interactive Explainer</title>
+<style>
+  :root {
+    --bg: #061116;
+    --text: #eaf6f4;
+    --muted: #8eaaa8;
+    --line: rgba(160, 220, 208, 0.13);
+    --mint: #6ee7c8;
+    --amber: #ffc857;
+    --orange: #ff9364;
+    --coral: #ff6b77;
+    --lilac: #b9a6ff;
+    --serif: Georgia, "Times New Roman", "Palatino Linotype", serif;
+    --sans: "Avenir Next", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    color: var(--text);
+    background:
+      radial-gradient(900px 650px at 12% 8%, rgba(54, 177, 155, 0.18), transparent 65%),
+      radial-gradient(800px 600px at 92% 92%, rgba(255, 86, 102, 0.12), transparent 62%),
+      linear-gradient(135deg, #041013 0%, #07171c 52%, #08191e 100%);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image: radial-gradient(rgba(195, 238, 229, 0.13) 1px, transparent 1.15px);
+    background-size: 30px 30px;
+    opacity: 0.22;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    height: 100vh;
+    padding: 16px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    height: 60px;
+    flex: 0 0 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .logo {
+    width: 50px;
+    height: 50px;
+    flex: 0 0 50px;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+  }
+  .logo svg { display: block; width: 100%; height: 100%; }
+  .kicker {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.17em;
+    color: var(--mint);
+    text-transform: uppercase;
+  }
+  .brand .kicker { margin-bottom: 3px; }
+  .brand-title {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 34px;
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #f4fcfb;
+  }
+  .brand-title .amp { color: var(--orange); font-style: italic; }
+
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex: 0 0 auto;
+  }
+  .model-pill {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: #b9d3cf;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.025);
+    padding: 7px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .swatch.healthy { background: #6ee7c8; }
+  .swatch.mucus { background: #c9e36b; }
+  .swatch.tar { background: #8b5638; }
+  .swatch.damage { background: #ff6b77; }
+
+  /* ---------- Main layout ---------- */
+  .layout {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 604px;
+    gap: 16px;
+  }
+  .panel {
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: linear-gradient(180deg, rgba(13, 35, 43, 0.94), rgba(8, 22, 28, 0.96));
+    box-shadow: 0 26px 70px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  }
+
+  .left-card {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    background: linear-gradient(180deg, rgba(9, 26, 32, 0.82), rgba(6, 18, 23, 0.92));
+  }
+  .viz-head {
+    flex: 0 0 50px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 4px;
+    min-width: 0;
+  }
+  .viz-head .kicker { margin-bottom: 4px; }
+  .viz-head h2 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 24px;
+    line-height: 1.05;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #eff9f7;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mode-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 13px;
+    border: 1px solid rgba(157, 219, 207, 0.14);
+    background: rgba(255, 255, 255, 0.025);
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.11em;
+    color: #c7dfda;
+    white-space: nowrap;
+  }
+  .mode-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ff8a5b;
+    flex: 0 0 7px;
+    transition: background 0.25s ease, box-shadow 0.25s ease;
+  }
+  .viz-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+  }
+  #lungSvg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  /* ---------- SVG typography ---------- */
+  #lungSvg text { user-select: none; }
+  .svg-num {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    fill: #6ee7c8;
+  }
+  .svg-h {
+    font-family: var(--sans);
+    font-size: 16.5px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    fill: #eff9f7;
+  }
+  .svg-sub {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    fill: #86a5a2;
+  }
+  .svg-chip {
+    font-family: var(--sans);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.11em;
+    fill: #def3ee;
+  }
+  .svg-label {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.11em;
+    fill: #f2fbf9;
+  }
+  .svg-small {
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 600;
+    fill: #b9d1cd;
+  }
+  .svg-foot {
+    font-family: var(--sans);
+    font-size: 13.2px;
+    font-weight: 600;
+    fill: #c2d8d5;
+  }
+  .svg-foot-sub {
+    font-family: var(--sans);
+    font-size: 12.6px;
+    font-weight: 500;
+    fill: #88a5a2;
+  }
+
+  /* ---------- Right column ---------- */
+  .right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .control-card {
+    flex: 0 0 auto;
+    padding: 14px 20px;
+  }
+  .control-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+  }
+  .control-top .kicker { margin-bottom: 4px; }
+  .control-title {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #edf8f6;
+    line-height: 1.1;
+  }
+  .years-readout {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    line-height: 1;
+  }
+  #yearsValue {
+    font-family: var(--mono);
+    font-size: 46px;
+    font-weight: 700;
+    letter-spacing: -0.06em;
+    color: var(--mint);
+    line-height: 0.85;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.25s ease;
+  }
+  #yearsUnit {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 24px;
+    margin: 8px 0 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    display: block;
+  }
+  .slider::-webkit-slider-runnable-track {
+    height: 10px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #3fc7ae 0%, #a8d661 28%, #ffc857 52%, #ff9364 74%, #ff5b6e 100%);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    margin-top: -7px;
+    border-radius: 50%;
+    background: #f6fffd;
+    border: 3px solid #0a2027;
+    box-shadow: 0 0 0 2px rgba(110, 231, 200, 0.55), 0 7px 15px rgba(0, 0, 0, 0.55);
+    transition: transform 0.14s ease, box-shadow 0.18s ease;
+  }
+  .slider:hover::-webkit-slider-thumb { transform: scale(1.06); }
+  .slider:active::-webkit-slider-thumb { transform: scale(1.13); }
+  .slider:focus-visible { outline: none; }
+  .slider:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px rgba(110, 231, 200, 0.95), 0 7px 15px rgba(0, 0, 0, 0.55);
+  }
+  .ticks {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 2px;
+    padding: 0 2px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: #7e9c99;
+  }
+
+  .quit-row {
+    width: 100%;
+    margin-top: 10px;
+    padding: 10px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .quit-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .quit-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #e9f6f3;
+    letter-spacing: -0.005em;
+  }
+  .quit-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .quit-row:hover .quit-title { color: #ffffff; }
+  .quit-row.is-on .quit-sub { color: var(--mint); }
+  .switch {
+    position: relative;
+    width: 46px;
+    height: 26px;
+    flex: 0 0 46px;
+    border-radius: 999px;
+    background: #243b42;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
+    transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+  }
+  .knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #e7f3f0;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+    transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.22s ease;
+  }
+  .quit-row.is-on .switch {
+    background: linear-gradient(90deg, #2fbfa6, #6ee7c8);
+    border-color: rgba(110, 231, 200, 0.6);
+    box-shadow: 0 0 0 3px rgba(110, 231, 200, 0.12), inset 0 1px 2px rgba(0, 0, 0, 0.2);
+  }
+  .quit-row.is-on .knob {
+    transform: translateX(20px);
+    background: #ffffff;
+  }
+  .quit-row:focus-visible { outline: none; }
+  .quit-row:focus-visible .switch { box-shadow: 0 0 0 3px rgba(110, 231, 200, 0.45); }
+
+  /* ---------- Stage card ---------- */
+  .stage-card {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 18px 20px 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  }
+  .stage-card.quit-mode {
+    border-color: rgba(110, 231, 200, 0.26);
+    box-shadow: 0 26px 70px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(110, 231, 200, 0.04);
+  }
+  .stage-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .stage-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 23px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--mint);
+    color: #06171a;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transition: background 0.25s ease;
+  }
+  .stage-range {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #86a3a0;
+    white-space: nowrap;
+  }
+  .stage-title {
+    margin: 0 0 7px;
+    font-family: var(--serif);
+    font-size: 28px;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    color: #f4fbfa;
+    font-weight: 700;
+  }
+  .stage-caption {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: #c6d9d6;
+  }
+  .stage-view {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .stage-view.hidden { display: none !important; }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 14px;
+    margin-top: 16px;
+  }
+  .metric {
+    padding: 11px 13px 12px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.028);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .metric-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    color: #8fadaa;
+  }
+  .metric-top strong {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #f0fbf9;
+  }
+  .bar {
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    transition: width 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.3s ease;
+  }
+
+  .stage-note {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 12.2px;
+    line-height: 1.38;
+    color: #98b2af;
+  }
+  .note-icon {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--mint);
+    background: rgba(110, 231, 200, 0.12);
+  }
+  .stage-note.danger .note-icon {
+    color: #ff9aa2;
+    background: rgba(255, 107, 119, 0.14);
+  }
+
+  .recovery-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .recovery-item {
+    padding: 9px 11px 10px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.028);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 66px;
+  }
+  .r-time {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--mint);
+  }
+  .r-text {
+    font-size: 12.1px;
+    line-height: 1.32;
+    color: #bad0cd;
+  }
+
+  /* ---------- Roadmap card ---------- */
+  .roadmap-card {
+    flex: 0 0 auto;
+    padding: 12px 18px;
+  }
+  .roadmap-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .roadmap-head h3 {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: #e9f6f3;
+  }
+  .roadmap-head span {
+    font-size: 9.8px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #7e9c99;
+  }
+  .roadmap-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .stage-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 9px;
+    border-radius: 11px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  .stage-row:hover { background: rgba(255, 255, 255, 0.035); }
+  .stage-row .s-dot {
+    flex: 0 0 7px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--mint);
+    opacity: 0.55;
+    transition: opacity 0.18s ease, box-shadow 0.18s ease;
+  }
+  .stage-row .s-name {
+    flex: 0 0 auto;
+    font-size: 12.2px;
+    font-weight: 700;
+    color: #d5e6e3;
+    white-space: nowrap;
+  }
+  .stage-row .s-cap {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 11.2px;
+    color: #829f9c;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stage-row .s-range {
+    flex: 0 0 auto;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #76928f;
+    letter-spacing: 0.01em;
+  }
+  .stage-row.active .s-dot {
+    opacity: 1;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
+  }
+  .stage-row.active .s-name { color: #ffffff; }
+  .stage-row.active .s-cap { color: #b7cfcc; }
+  .stage-row:focus-visible {
+    outline: none;
+    border-color: rgba(110, 231, 200, 0.55);
+  }
+
+  /* ---------- Takeaway card ---------- */
+  .takeaway-card {
+    flex: 0 0 148px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+    background: linear-gradient(120deg, rgba(255, 107, 119, 0.105), rgba(255, 147, 100, 0.035) 44%, rgba(110, 231, 200, 0.055));
+    border-color: rgba(255, 107, 119, 0.22);
+  }
+  .takeaway-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 4px;
+  }
+  .takeaway-icon {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: rgba(255, 107, 119, 0.16);
+    color: #ff9a92;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .takeaway-kicker {
+    font-size: 9.4px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #ffb0a8;
+  }
+  .takeaway-big {
+    font-family: var(--serif);
+    font-size: 22px;
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #fff4f2;
+    margin-bottom: 5px;
+  }
+  .takeaway-big span { color: #ff9b93; }
+  .takeaway-text {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.38;
+    color: #b7cbc8;
+  }
+
+  /* ---------- Responsive fallback ---------- */
+  @media (max-width: 1500px), (max-height: 900px) {
+    html, body { height: auto; min-height: 100%; overflow: auto; }
+    body::before { display: none; }
+    .app { height: auto; min-height: 100vh; padding: 16px; }
+    .topbar { height: auto; flex-wrap: wrap; gap: 12px; }
+    .layout { grid-template-columns: 1fr; }
+    .left-card { min-height: 760px; }
+    .right-col { min-height: auto; }
+    .stage-card { min-height: 430px; }
+    .takeaway-card { flex: 0 0 auto; min-height: 140px; }
+  }
+  @media (max-width: 780px) {
+    .top-right { display: none; }
+    .metrics, .recovery-grid { grid-template-columns: 1fr; }
+    .left-card { min-height: 620px; }
+    .mode-chip { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 56 56">
+          <rect width="56" height="56" rx="16" fill="rgba(110,231,200,.10)" stroke="rgba(110,231,200,.25)"/>
+          <path d="M28 13v14" stroke="#eafff9" stroke-width="3" stroke-linecap="round" fill="none"/>
+          <path d="M28 24c-2.5-4.5-9.5-5.5-14-1.5-4.5 4-4.2 13 .5 17 5 4.2 13.5 1.5 13.5-7" fill="none" stroke="#6ee7c8" stroke-width="3" stroke-linecap="round"/>
+          <path d="M28 24c2.5-4.5 9.5-5.5 14-1.5 4.5 4 4.2 13-.5 17-5 4.2-13.5 1.5-13.5-7" fill="none" stroke="#ff8a6b" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="28" cy="24" r="2.6" fill="#ffc857"/>
+        </svg>
+      </div>
+      <div>
+        <div class="kicker">Grade 9 Biology · Interactive Lab</div>
+        <h1 class="brand-title">Smoke <span class="amp">&amp;</span> the Lung</h1>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="model-pill">40-YEAR MODEL</span>
+      <div class="legend" aria-label="Colour legend">
+        <span class="legend-item"><i class="swatch healthy"></i>Healthy tissue</span>
+        <span class="legend-item"><i class="swatch mucus"></i>Mucus</span>
+        <span class="legend-item"><i class="swatch tar"></i>Tar</span>
+        <span class="legend-item"><i class="swatch damage"></i>Damage</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel left-card" aria-label="Lung anatomy visualisation">
+      <div class="viz-head">
+        <div>
+          <div class="kicker">Live cross-section</div>
+          <h2>Inside the airway &amp; alveoli</h2>
+        </div>
+        <div class="mode-chip" id="modeChip">
+          <span class="mode-dot" id="modeDot"></span>
+          <span id="modeText">SMOKING · DAMAGE PROGRESSING</span>
+        </div>
+      </div>
+
+      <div class="viz-body">
+        <svg id="lungSvg" viewBox="0 0 1214 886" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="svgTitle svgDesc">
+          <title id="svgTitle">Interactive cross-section of an airway and alveoli</title>
+          <desc id="svgDesc">Drag the years-of-smoking slider to see cilia loss, mucus and tar build-up, and alveoli merging into emphysema. Turn on the quitting view to see what recovers and what does not.</desc>
+          <defs>
+            <linearGradient id="cardGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#112c35"/>
+              <stop offset="0.55" stop-color="#0d242c"/>
+              <stop offset="1" stop-color="#0a1c23"/>
+            </linearGradient>
+            <linearGradient id="wallTopGrad" gradientUnits="userSpaceOnUse" x1="0" y1="122" x2="0" y2="322">
+              <stop id="wallTopOuter" offset="0" stop-color="#a64b59"/>
+              <stop id="wallTopInner" offset="1" stop-color="#f2a4a4"/>
+            </linearGradient>
+            <linearGradient id="wallBottomGrad" gradientUnits="userSpaceOnUse" x1="0" y1="522" x2="0" y2="722">
+              <stop id="wallBottomInner" offset="0" stop-color="#f2a4a4"/>
+              <stop id="wallBottomOuter" offset="1" stop-color="#a64b59"/>
+            </linearGradient>
+            <linearGradient id="lumenGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#081a20"/>
+              <stop offset="0.5" stop-color="#0c252d"/>
+              <stop offset="1" stop-color="#081a20"/>
+            </linearGradient>
+            <linearGradient id="mucusGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#effbc9"/>
+              <stop offset="0.5" stop-color="#c4df7c"/>
+              <stop offset="1" stop-color="#86ad58"/>
+            </linearGradient>
+            <radialGradient id="alvGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0" stop-color="#2d8d88" stop-opacity=".28"/>
+              <stop offset="0.62" stop-color="#1c595d" stop-opacity=".12"/>
+              <stop offset="1" stop-color="#0a1c23" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+
+          <!-- Card backgrounds -->
+          <rect x="0" y="0" width="652" height="886" rx="26" fill="url(#cardGrad)" stroke="#21414a" stroke-width="1.2"/>
+          <rect x="670" y="0" width="544" height="886" rx="26" fill="url(#cardGrad)" stroke="#21414a" stroke-width="1.2"/>
+
+          <!-- ==================== AIRWAY ==================== -->
+          <g id="airwayGroup">
+            <text x="24" y="34" class="svg-num">01</text>
+            <text x="52" y="34" class="svg-h">AIRWAY</text>
+            <text x="24" y="56" class="svg-sub">Bronchiole · longitudinal cutaway</text>
+            <g transform="translate(430 18)">
+              <rect id="airwayChipBg" width="198" height="28" rx="14" fill="rgba(110,231,200,.09)" stroke="rgba(110,231,200,.25)"/>
+              <circle id="airwayChipDot" cx="16" cy="14" r="4" fill="#6ee7c8"/>
+              <text id="airwayChipText" x="28" y="18.2" class="svg-chip">CLEAN AIRWAY</text>
+            </g>
+            <line x1="24" y1="76" x2="628" y2="76" stroke="#1f3d45" stroke-width="1"/>
+
+            <rect id="lumenRect" x="38" y="322" width="576" height="200" fill="url(#lumenGrad)"/>
+            <path id="topWall" d="M 94 122 H 558 A 56 56 0 0 1 614 178 V 322 H 38 V 178 A 56 56 0 0 1 94 122 Z" fill="url(#wallTopGrad)" stroke="rgba(255,213,205,.35)" stroke-width="1.5"/>
+            <path id="bottomWall" d="M 38 522 H 614 V 666 A 56 56 0 0 1 558 722 H 94 A 56 56 0 0 1 38 666 Z" fill="url(#wallBottomGrad)" stroke="rgba(255,213,205,.35)" stroke-width="1.5"/>
+
+            <g fill="none" stroke="rgba(255,205,198,.11)" stroke-width="2.4" stroke-linecap="round">
+              <path d="M 44 176 C 140 158, 220 198, 320 178 S 520 196, 608 174"/>
+              <path d="M 38 216 C 130 198, 230 238, 330 218 S 520 236, 614 214"/>
+              <path d="M 38 256 C 140 236, 220 278, 330 258 S 520 276, 614 254"/>
+              <path d="M 38 582 C 140 562, 230 602, 330 582 S 520 600, 614 578"/>
+              <path d="M 38 622 C 130 604, 230 644, 330 624 S 520 642, 614 620"/>
+              <path d="M 44 662 C 140 644, 220 684, 320 664 S 520 682, 608 660"/>
+            </g>
+
+            <rect id="epiTop" x="38" y="296" width="576" height="26" fill="#f7b7ad" opacity=".39"/>
+            <rect id="epiBottom" x="38" y="522" width="576" height="26" fill="#f7b7ad" opacity=".39"/>
+            <g id="epiNuclei"></g>
+
+            <line id="innerEdgeTop" x1="38" y1="322" x2="614" y2="322" stroke="rgba(255,238,230,.45)" stroke-width="1.5"/>
+            <line id="innerEdgeBottom" x1="38" y1="522" x2="614" y2="522" stroke="rgba(255,238,230,.45)" stroke-width="1.5"/>
+
+            <path id="ciliaPath" d="" fill="none" stroke="#6ee7c8" stroke-width="3.2" stroke-linecap="round" opacity=".95"/>
+            <g id="tarLayer"></g>
+            <g id="mucusLayer"></g>
+            <g id="smokeLayer"></g>
+
+            <!-- Airway callouts -->
+            <g>
+              <line x1="122" y1="165" x2="182" y2="312" stroke="rgba(110,231,200,.55)" stroke-width="1.3" stroke-dasharray="3 3.5"/>
+              <circle cx="182" cy="312" r="3" fill="#6ee7c8"/>
+              <rect x="28" y="150" width="94" height="30" rx="15" fill="rgba(4,15,19,.82)" stroke="rgba(110,231,200,.25)"/>
+              <circle cx="42" cy="165" r="3.5" fill="#6ee7c8"/>
+              <text x="52" y="169.4" class="svg-label">CILIA</text>
+            </g>
+            <g>
+              <line x1="458" y1="396" x2="424" y2="369" stroke="rgba(201,227,107,.55)" stroke-width="1.3" stroke-dasharray="3 3.5"/>
+              <circle cx="424" cy="369" r="3" fill="#c9e36b"/>
+              <rect x="458" y="382" width="112" height="30" rx="15" fill="rgba(4,15,19,.82)" stroke="rgba(201,227,107,.25)"/>
+              <circle cx="472" cy="397" r="3.5" fill="#c9e36b"/>
+              <text x="482" y="401.4" class="svg-label">MUCUS</text>
+            </g>
+            <g>
+              <line x1="110" y1="619" x2="166" y2="526" stroke="rgba(176,120,78,.65)" stroke-width="1.3" stroke-dasharray="3 3.5"/>
+              <circle cx="166" cy="526" r="3" fill="#b0784e"/>
+              <rect x="28" y="604" width="82" height="30" rx="15" fill="rgba(4,15,19,.82)" stroke="rgba(176,120,78,.35)"/>
+              <circle cx="42" cy="619" r="3.5" fill="#b0784e"/>
+              <text x="52" y="623.4" class="svg-label">TAR</text>
+            </g>
+            <g>
+              <line x1="520" y1="642" x2="552" y2="684" stroke="rgba(242,164,164,.55)" stroke-width="1.3" stroke-dasharray="3 3.5"/>
+              <circle cx="552" cy="684" r="3" fill="#f2a4a4"/>
+              <rect x="430" y="612" width="152" height="30" rx="15" fill="rgba(4,15,19,.82)" stroke="rgba(242,164,164,.25)"/>
+              <circle cx="444" cy="627" r="3.5" fill="#f2a4a4"/>
+              <text x="454" y="631.4" class="svg-label">AIRWAY WALL</text>
+            </g>
+            <g id="smokeLabel" opacity="0" style="transition: opacity .25s ease">
+              <line x1="126" y1="435" x2="166" y2="428" stroke="rgba(255,200,87,.55)" stroke-width="1.3" stroke-dasharray="3 3.5"/>
+              <circle cx="166" cy="428" r="3" fill="#ffc857"/>
+              <rect x="28" y="420" width="98" height="30" rx="15" fill="rgba(4,15,19,.82)" stroke="rgba(255,200,87,.25)"/>
+              <circle cx="42" cy="435" r="3.5" fill="#ffc857"/>
+              <text x="52" y="439.4" class="svg-label">SMOKE</text>
+            </g>
+
+            <line x1="24" y1="752" x2="628" y2="752" stroke="#1d3a42" stroke-width="1"/>
+            <text id="airwayFoot1" x="326" y="790" text-anchor="middle" class="svg-foot">A thin mucus blanket and beating cilia keep the airway clear.</text>
+            <text id="airwayFoot2" x="326" y="816" text-anchor="middle" class="svg-foot-sub">Clean air passes freely toward the alveoli.</text>
+          </g>
+
+          <!-- ==================== ALVEOLI ==================== -->
+          <g id="alveoliGroup" transform="translate(670 0)">
+            <text x="24" y="34" class="svg-num">02</text>
+            <text x="52" y="34" class="svg-h">ALVEOLI</text>
+            <text x="24" y="56" class="svg-sub">Alveolar sacs · gas-exchange surface</text>
+            <g transform="translate(350 18)">
+              <rect id="alvChipBg" width="170" height="28" rx="14" fill="rgba(110,231,200,.09)" stroke="rgba(110,231,200,.25)"/>
+              <circle id="alvChipDot" cx="16" cy="14" r="4" fill="#6ee7c8"/>
+              <text id="alvChipText" x="28" y="18.2" class="svg-chip">SACS INTACT</text>
+            </g>
+            <line x1="24" y1="76" x2="520" y2="76" stroke="#1f3d45" stroke-width="1"/>
+
+            <ellipse cx="272" cy="448" rx="210" ry="180" fill="url(#alvGlow)"/>
+
+            <!-- Bronchiole entering the cluster -->
+            <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M 14 90 C 62 105, 88 165, 136 207 C 172 238, 214 255, 252 279" stroke="#7c3b48" stroke-width="27"/>
+              <path d="M 14 90 C 62 105, 88 165, 136 207 C 172 238, 214 255, 252 279" stroke="#e79a9c" stroke-width="18"/>
+              <path d="M 14 90 C 62 105, 88 165, 136 207 C 172 238, 214 255, 252 279" stroke="#ffd1c8" stroke-width="4" opacity=".55"/>
+              <path d="M 136 207 C 124 230, 112 250, 104 270" stroke="#7c3b48" stroke-width="17"/>
+              <path d="M 136 207 C 124 230, 112 250, 104 270" stroke="#e79a9c" stroke-width="10"/>
+              <path d="M 190 244 C 240 250, 290 262, 326 282" stroke="#7c3b48" stroke-width="17"/>
+              <path d="M 190 244 C 240 250, 290 262, 326 282" stroke="#e79a9c" stroke-width="10"/>
+            </g>
+
+            <!-- Dynamic alveoli are built here -->
+            <g id="alvFills"></g>
+            <g id="alvWalls"></g>
+
+            <!-- Alveoli callouts -->
+            <g>
+              <line x1="132" y1="131" x2="102" y2="168" stroke="rgba(243,180,165,.55)" stroke-width="1.3" stroke-dasharray="3 3.5"/>
+              <circle cx="102" cy="168" r="3" fill="#f3b4a5"/>
+              <rect x="24" y="104" width="120" height="28" rx="14" fill="rgba(4,15,19,.82)" stroke="rgba(243,180,165,.25)"/>
+              <circle cx="38" cy="118" r="3.5" fill="#f3b4a5"/>
+              <text x="48" y="122.4" class="svg-label">BRONCHIOLE</text>
+            </g>
+            <g>
+              <line x1="410" y1="260" x2="384" y2="324" stroke="rgba(110,231,200,.55)" stroke-width="1.3" stroke-dasharray="3 3.5"/>
+              <circle cx="384" cy="324" r="3" fill="#6ee7c8"/>
+              <rect x="398" y="232" width="120" height="28" rx="14" fill="rgba(4,15,19,.82)" stroke="rgba(110,231,200,.25)"/>
+              <circle cx="412" cy="246" r="3.5" fill="#6ee7c8"/>
+              <text x="422" y="250.4" class="svg-label">ALVEOLI</text>
+            </g>
+
+            <line id="emphPointer" x1="300" y1="672" x2="300" y2="612" stroke="#ff6b77" stroke-width="1.5" stroke-dasharray="3 3.5" opacity="0"/>
+            <circle id="emphDot" cx="300" cy="612" r="3.2" fill="#ff6b77" opacity="0"/>
+            <g id="emphLabel" transform="translate(132 672)" opacity="0" style="transition: opacity .25s ease">
+              <rect width="280" height="58" rx="16" fill="rgba(34,8,13,.86)" stroke="rgba(255,107,119,.45)"/>
+              <circle cx="18" cy="20" r="4" fill="#ff6b77"/>
+              <text x="30" y="24" class="svg-label">EMPHYSEMA</text>
+              <text id="emphSub" x="18" y="45" class="svg-small" fill="#ffc6c2">Walls destroyed — permanent damage</text>
+            </g>
+
+            <line x1="24" y1="752" x2="520" y2="752" stroke="#1d3a42" stroke-width="1"/>
+            <text id="alvFoot1" x="272" y="790" text-anchor="middle" class="svg-foot">Roughly 480 million tiny sacs give a huge surface for gas exchange.</text>
+            <text id="alvFoot2" x="272" y="816" text-anchor="middle" class="svg-foot-sub">Thin walls let oxygen enter the blood and carbon dioxide leave.</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <aside class="right-col">
+      <!-- Controls -->
+      <section class="panel control-card" aria-label="Smoking timeline controls">
+        <div class="control-top">
+          <div>
+            <div class="kicker">Your timeline</div>
+            <div class="control-title">Years of smoking</div>
+          </div>
+          <div class="years-readout">
+            <span id="yearsValue">0</span>
+            <span id="yearsUnit">yrs</span>
+          </div>
+        </div>
+
+        <input id="yearsSlider" class="slider" type="range" min="0" max="40" step="1" value="0" aria-label="Years of smoking, from 0 to 40">
+        <div class="ticks" aria-hidden="true">
+          <span>0</span><span>10</span><span>20</span><span>30</span><span>40</span>
+        </div>
+
+        <button id="quitToggle" class="quit-row" type="button" role="switch" aria-checked="false">
+          <span class="quit-copy">
+            <span class="quit-title">What happens after quitting?</span>
+            <span class="quit-sub" id="quitSub">Show the recovery view</span>
+          </span>
+          <span class="switch" aria-hidden="true"><span class="knob"></span></span>
+        </button>
+      </section>
+
+      <!-- Current stage -->
+      <section class="panel stage-card" id="stageCard" aria-label="Current stage details">
+        <div class="stage-head">
+          <span class="stage-badge" id="stageBadge">STAGE 1 / 5</span>
+          <span class="stage-range" id="stageRange">0 years</span>
+        </div>
+        <h2 class="stage-title" id="stageTitle">A healthy airway</h2>
+        <p class="stage-caption" id="stageCaption">Cilia beat in coordinated waves and sweep a thin mucus blanket up and out of the lungs. About 480 million tiny alveoli give the lungs a huge surface for gas exchange.</p>
+
+        <div class="stage-view" id="smokeView">
+          <div class="metrics" aria-label="Damage indicators">
+            <div class="metric">
+              <div class="metric-top"><span>Cilia sweep</span><strong id="mCiliaVal">100%</strong></div>
+              <div class="bar"><i id="mCiliaBar"></i></div>
+            </div>
+            <div class="metric">
+              <div class="metric-top"><span>Mucus buildup</span><strong id="mMucusVal">0%</strong></div>
+              <div class="bar"><i id="mMucusBar"></i></div>
+            </div>
+            <div class="metric">
+              <div class="metric-top"><span>Tar burden</span><strong id="mTarVal">0%</strong></div>
+              <div class="bar"><i id="mTarBar"></i></div>
+            </div>
+            <div class="metric">
+              <div class="metric-top"><span>Alveoli intact</span><strong id="mAlvVal">100%</strong></div>
+              <div class="bar"><i id="mAlvBar"></i></div>
+            </div>
+          </div>
+          <div class="stage-note">
+            <span class="note-icon">i</span>
+            <span id="stageNote">Healthy lungs: clear airways, intact alveolar walls.</span>
+          </div>
+        </div>
+
+        <div class="stage-view hidden" id="recoveryView">
+          <div class="recovery-grid" aria-label="Recovery timeline after quitting">
+            <div class="recovery-item">
+              <span class="r-time">20 min–12 h</span>
+              <span class="r-text">Carbon monoxide leaves the blood; heart rate settles.</span>
+            </div>
+            <div class="recovery-item">
+              <span class="r-time">1–9 months</span>
+              <span class="r-text">Cilia regrow and clear mucus from the airways.</span>
+            </div>
+            <div class="recovery-item">
+              <span class="r-time">1 year</span>
+              <span class="r-text">Coronary heart disease risk falls by about half.</span>
+            </div>
+            <div class="recovery-item">
+              <span class="r-time">10 years</span>
+              <span class="r-text">Lung-cancer risk falls to about half that of a continuing smoker.</span>
+            </div>
+          </div>
+          <div class="stage-note danger">
+            <span class="note-icon">!</span>
+            <span id="quitNote">Emphysema is permanent. Quitting still slows further damage and lowers heart and cancer risks.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Roadmap -->
+      <section class="panel roadmap-card" aria-label="Stages of damage">
+        <div class="roadmap-head">
+          <h3>Progression at a glance</h3>
+          <span>Click a stage to jump</span>
+        </div>
+        <div class="roadmap-list" id="roadmapList"></div>
+      </section>
+
+      <!-- Takeaway -->
+      <section class="panel takeaway-card" aria-label="Key idea">
+        <div class="takeaway-head">
+          <span class="takeaway-icon">!</span>
+          <span class="takeaway-kicker">The key idea</span>
+        </div>
+        <div class="takeaway-big">Cilia can regrow.<br><span>Alveolar walls cannot.</span></div>
+        <p class="takeaway-text">Quitting clears mucus and lowers heart and cancer risks — but emphysema is permanent.</p>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const $ = function (id) { return document.getElementById(id); };
+
+  function clamp(v, a, b) {
+    if (a === undefined) a = 0;
+    if (b === undefined) b = 1;
+    return Math.min(b, Math.max(a, v));
+  }
+  function smooth(t) {
+    t = clamp(t);
+    return t * t * (3 - 2 * t);
+  }
+  function fract(x) { return x - Math.floor(x); }
+  function hash(n) { return fract(Math.sin(n * 127.1 + 311.7) * 43758.5453123); }
+  function hash2(a, b) { return fract(Math.sin(a * 127.1 + b * 311.7 + 74.7) * 43758.5453123); }
+
+  function hexToRgb(hex) {
+    var h = hex.replace('#', '');
+    if (h.length === 3) {
+      h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    }
+    return [
+      parseInt(h.slice(0, 2), 16),
+      parseInt(h.slice(2, 4), 16),
+      parseInt(h.slice(4, 6), 16)
+    ];
+  }
+  function rgbToHex(r, g, b) {
+    function part(v) {
+      var n = Math.round(Math.max(0, Math.min(255, v)));
+      return n.toString(16).padStart(2, '0');
+    }
+    return '#' + part(r) + part(g) + part(b);
+  }
+  function mix(a, b, t) {
+    t = clamp(t);
+    var A = hexToRgb(a);
+    var B = hexToRgb(b);
+    return rgbToHex(
+      A[0] + (B[0] - A[0]) * t,
+      A[1] + (B[1] - A[1]) * t,
+      A[2] + (B[2] - A[2]) * t
+    );
+  }
+  function rgba(hex, alpha) {
+    var c = hexToRgb(hex);
+    return 'rgba(' + c[0] + ', ' + c[1] + ', ' + c[2] + ', ' + alpha + ')';
+  }
+  function svg(tag, attrs) {
+    var el = document.createElementNS(NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        el.setAttribute(k, attrs[k]);
+      });
+    }
+    return el;
+  }
+  function clearEl(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  const COLORS = {
+    mint: '#6ee7c8',
+    amber: '#ffc857',
+    orange: '#ff9364',
+    coral: '#ff6b77'
+  };
+
+  const STAGES = [
+    {
+      min: 0, max: 0, range: '0 years', roadRange: '0', jump: 0,
+      roadName: 'Healthy', roadCap: 'Cilia sweep a thin mucus blanket.',
+      title: 'A healthy airway',
+      caption: 'Cilia beat in coordinated waves and sweep a thin mucus blanket up and out of the lungs. About 480 million tiny alveoli give the lungs a huge surface for gas exchange.',
+      note: 'Healthy lungs: clear airways, intact alveolar walls.',
+      accent: '#6ee7c8'
+    },
+    {
+      min: 1, max: 9, range: '1–9 years', roadRange: '1–9', jump: 5,
+      roadName: 'Irritation', roadCap: 'Cilia slow; mucus production rises.',
+      title: 'Irritation begins',
+      caption: 'Smoke irritates the airway lining. Cilia begin to slow and mucus production rises, so more smoke particles stick in the airways instead of being cleared.',
+      note: 'Early changes: mucus starts to collect in the airways.',
+      accent: '#ffc857'
+    },
+    {
+      min: 10, max: 19, range: '10–19 years', roadRange: '10–19', jump: 15,
+      roadName: 'Tar & cilia damage', roadCap: 'Tar coats airways; cilia are lost.',
+      title: 'Cilia damaged & tar builds',
+      caption: 'Tar coats the airway wall and poisons cilia. Thick, sticky mucus traps particles and triggers the “smoker’s cough” as the body tries to clear it.',
+      note: 'Cilia are sparse and stubby; tar keeps accumulating.',
+      accent: '#ff9a62'
+    },
+    {
+      min: 20, max: 29, range: '20–29 years', roadRange: '20–29', jump: 25,
+      roadName: 'Early emphysema', roadCap: 'Alveoli begin to break down.',
+      title: 'Chronic bronchitis & early emphysema',
+      caption: 'Swollen, mucus-clogged airways narrow. In the alveoli, inflammation begins to destroy the delicate walls between neighbouring air sacs.',
+      note: 'Airflow is limited; alveolar damage has started.',
+      accent: '#ff7a72'
+    },
+    {
+      min: 30, max: 40, range: '30–40 years', roadRange: '30–40', jump: 35,
+      roadName: 'Severe emphysema', roadCap: 'Walls merge; air spaces enlarge.',
+      title: 'Severe COPD: emphysema',
+      caption: 'With continued smoking, many alveolar walls are destroyed and small sacs merge into large, floppy air spaces. Less surface area means less oxygen reaches the blood — and the damage is permanent.',
+      note: 'COPD = chronic obstructive pulmonary disease. Emphysema cannot be undone.',
+      accent: '#ff5d73'
+    }
+  ];
+
+  const QUIT_NOTE = 'Emphysema is permanent. Quitting still slows further damage and lowers heart and cancer risks.';
+
+  const state = {
+    years: 0,
+    quit: false,
+    stage: 0,
+    ciliaHealth: 1,
+    mucusLevel: 0,
+    tarLevel: 0,
+    alvDamage: 0,
+    inflam: 0,
+    topInner: 322,
+    bottomInner: 522,
+    smokeDensity: 0,
+    metrics: { cilia: 100, mucus: 0, tar: 0, alv: 100 }
+  };
+
+  const slider = $('yearsSlider');
+  const quitToggle = $('quitToggle');
+  const stageCard = $('stageCard');
+  const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  let animTime = 0;
+  let lastTs = 0;
+  let alv = null;
+  const nuclei = [];
+  const smokeParticles = [];
+  const CILIA_ANCHORS = [];
+  const TAR_ANCHORS = [];
+
+  for (let i = 0; i < 59; i++) {
+    CILIA_ANCHORS.push({
+      x: 60 + i * 9.1,
+      r1: hash(i * 3.1 + 1.7),
+      r2: hash(i * 4.7 + 9.2),
+      r3: hash(i * 6.3 + 3.3)
+    });
+  }
+
+  for (let i = 0; i < 13; i++) {
+    const x = 62 + i * 43.4;
+    for (let j = 0; j < 2; j++) {
+      const top = j === 0;
+      TAR_ANCHORS.push({
+        x: x,
+        top: top,
+        r1: hash(i * 9.1 + (top ? 1.3 : 7.7)),
+        r2: hash(i * 5.3 + (top ? 2.1 : 8.8)),
+        r3: hash(i * 7.7 + (top ? 4.2 : 9.4)),
+        r4: hash(i * 3.9 + (top ? 6.1 : 2.6))
+      });
+    }
+  }
+
+  function stageIndexForYears(y) {
+    for (let i = 0; i < STAGES.length; i++) {
+      if (y >= STAGES[i].min && y <= STAGES[i].max) return i;
+    }
+    return STAGES.length - 1;
+  }
+
+  function healthColor(v) {
+    v = clamp(v, 0, 100);
+    if (v >= 65) return mix('#ffc857', '#6ee7c8', (v - 65) / 35);
+    if (v >= 30) return mix('#ff6b77', '#ffc857', (v - 30) / 35);
+    return mix('#ff4059', '#ff6b77', v / 30);
+  }
+
+  function setChip(prefix, text, color) {
+    var txt = $(prefix + 'ChipText');
+    var dot = $(prefix + 'ChipDot');
+    var bg = $(prefix + 'ChipBg');
+    txt.textContent = text;
+    txt.setAttribute('fill', mix(color, '#ffffff', 0.18));
+    dot.setAttribute('fill', color);
+    bg.setAttribute('fill', rgba(color, 0.10));
+    bg.setAttribute('stroke', rgba(color, 0.30));
+  }
+
+  /* ---------- Build static geometry ---------- */
+  function initNuclei() {
+    var g = $('epiNuclei');
+    clearEl(g);
+    nuclei.length = 0;
+    var xs = [82, 118, 154, 190, 226, 262, 298, 334, 370, 406, 442, 478, 514, 550, 586];
+    xs.forEach(function (x) {
+      [true, false].forEach(function (top) {
+        var c = svg('circle', {
+          cx: x,
+          cy: 300,
+          r: 2.1,
+          fill: 'rgba(96,29,43,.34)'
+        });
+        g.appendChild(c);
+        nuclei.push({ el: c, top: top });
+      });
+    });
+  }
+
+  function initAlveoli() {
+    var R = 23.2;
+    var bx = Math.sqrt(3) / 2 * R;
+    var by = 0.5 * R;
+    var CX = 272;
+    var CY = 448;
+    var RX = 195;
+    var RY = 163;
+    var ELL = 0.90;
+
+    var seeds = [
+      [158, 332], [282, 312], [402, 342],
+      [104, 446], [238, 446], [374, 444],
+      [160, 552], [292, 566], [408, 566]
+    ];
+    var thresholds = [0.31, 0.57, 0.82, 0.42, 0.69, 0.92, 0.27, 0.50, 0.76];
+
+    var vertices = new Map();
+
+    function getVertex(u, v) {
+      var key = u + ',' + v;
+      var p = vertices.get(key);
+      if (!p) {
+        var jx = (hash2(u * 1.3 + 11.7, v * 2.1 + 3.4) - 0.5) * 5.6;
+        var jy = (hash2(u * 2.7 + 5.1, v * 1.9 + 17.2) - 0.5) * 5.6;
+        p = { x: CX + u * bx + jx, y: CY + v * by + jy };
+        vertices.set(key, p);
+      }
+      return p;
+    }
+
+    var offs = [[1, 1], [0, 2], [-1, 1], [-1, -1], [0, -2], [1, -1]];
+    var cells = [];
+
+    for (var r = -8; r <= 8; r++) {
+      for (var q = -8; q <= 8; q++) {
+        var u0 = 2 * q + r;
+        var v0 = 3 * r;
+        var px = CX + u0 * bx;
+        var py = CY + v0 * by;
+        var dx = (px - CX) / RX;
+        var dy = (py - CY) / RY;
+        if (dx * dx + dy * dy > ELL) continue;
+
+        var pts = [];
+        var vkeys = [];
+        for (var k = 0; k < 6; k++) {
+          var uu = u0 + offs[k][0];
+          var vv = v0 + offs[k][1];
+          vkeys.push(uu + ',' + vv);
+          pts.push(getVertex(uu, vv));
+        }
+        var sx = 0, sy = 0;
+        for (var m = 0; m < 6; m++) {
+          sx += pts[m].x;
+          sy += pts[m].y;
+        }
+        var cx = sx / 6;
+        var cy = sy / 6;
+        cells.push({ vkeys: vkeys, pts: pts, cx: cx, cy: cy, group: 0 });
+      }
+    }
+
+    cells.forEach(function (c) {
+      var best = 0;
+      var bestD = Infinity;
+      for (var i = 0; i < seeds.length; i++) {
+        var ddx = c.cx - seeds[i][0];
+        var ddy = c.cy - seeds[i][1];
+        var d2 = ddx * ddx + ddy * ddy;
+        if (d2 < bestD) {
+          bestD = d2;
+          best = i;
+        }
+      }
+      c.group = best;
+    });
+
+    var edgeMap = new Map();
+    cells.forEach(function (c, ci) {
+      for (var j = 0; j < 6; j++) {
+        var k1 = c.vkeys[j];
+        var k2 = c.vkeys[(j + 1) % 6];
+        var key = k1 < k2 ? k1 + '|' + k2 : k2 + '|' + k1;
+        var e = edgeMap.get(key);
+        if (!e) {
+          e = { p1: c.pts[j], p2: c.pts[(j + 1) % 6], cells: [] };
+          edgeMap.set(key, e);
+        }
+        e.cells.push(ci);
+      }
+    });
+    var edges = Array.from(edgeMap.values());
+
+    var fills = $('alvFills');
+    var walls = $('alvWalls');
+    clearEl(fills);
+    clearEl(walls);
+
+    cells.forEach(function (c) {
+      var points = c.pts.map(function (p) {
+        return p.x.toFixed(1) + ',' + p.y.toFixed(1);
+      }).join(' ');
+      fills.appendChild(svg('polygon', {
+        points: points,
+        fill: '#07171c',
+        'fill-opacity': '0.82'
+      }));
+    });
+
+    edges.forEach(function (e) {
+      var el = svg('path', {
+        d: 'M ' + e.p1.x.toFixed(1) + ' ' + e.p1.y.toFixed(1) + ' L ' + e.p2.x.toFixed(1) + ' ' + e.p2.y.toFixed(1),
+        fill: 'none',
+        'stroke-linecap': 'round'
+      });
+      el.style.transition = 'stroke-opacity .32s ease, stroke-width .32s ease, stroke .32s ease';
+      walls.appendChild(el);
+      e.el = el;
+    });
+
+    alv = { cells: cells, edges: edges, thresholds: thresholds };
+  }
+
+  function initSmoke() {
+    var layer = $('smokeLayer');
+    clearEl(layer);
+    smokeParticles.length = 0;
+    var N = 56;
+    for (var i = 0; i < N; i++) {
+      var r = 1.3 + hash(i * 4.1 + 2.8) * 2.3;
+      var color = mix('#ffd27a', '#c7d6d1', hash(i * 7.3 + 5.2));
+      var el = svg('circle', {
+        r: r.toFixed(2),
+        fill: color,
+        opacity: '0'
+      });
+      layer.appendChild(el);
+      smokeParticles.push({
+        el: el,
+        id: i + 1,
+        x: 48 + hash(i * 3.3 + 1.1) * 556,
+        baseY: 0.06 + hash(i * 5.7 + 8.1) * 0.88,
+        speed: 16 + hash(i * 6.1 + 2.2) * 34,
+        phase: hash(i * 2.9 + 7.4) * 6.283,
+        wob: 5 + hash(i * 8.3 + 3.3) * 13,
+        threshold: 0.02 + hash(i * 3.7 + 4.4) * 0.88,
+        opacity: 0.40 + hash(i * 4.9 + 6.6) * 0.34,
+        resets: 0
+      });
+    }
+  }
+
+  /* ---------- Dynamic airway ---------- */
+  function buildTar(level, topInner, bottomInner) {
+    var g = $('tarLayer');
+    clearEl(g);
+    if (level <= 0.005) return;
+
+    var bandW = 4 + 15 * level;
+    g.appendChild(svg('line', {
+      x1: 48, x2: 604,
+      y1: topInner.toFixed(1), y2: topInner.toFixed(1),
+      stroke: '#2a130d',
+      'stroke-width': bandW.toFixed(1),
+      'stroke-linecap': 'round',
+      opacity: (0.26 + 0.48 * level).toFixed(2)
+    }));
+    g.appendChild(svg('line', {
+      x1: 48, x2: 604,
+      y1: bottomInner.toFixed(1), y2: bottomInner.toFixed(1),
+      stroke: '#2a130d',
+      'stroke-width': bandW.toFixed(1),
+      'stroke-linecap': 'round',
+      opacity: (0.26 + 0.48 * level).toFixed(2)
+    }));
+
+    for (var i = 0; i < TAR_ANCHORS.length; i++) {
+      var a = TAR_ANCHORS[i];
+      var vis = smooth(clamp((level * 1.32 - a.r1 * 0.95) / 0.30, 0, 1));
+      if (vis <= 0.015) continue;
+
+      var s = (0.32 + 0.68 * level) * (0.52 + 0.62 * a.r2) * vis;
+      var rx = (8 + 30 * s) * (0.8 + 0.4 * a.r3);
+      var ry = (3.5 + 21 * s) * (0.75 + 0.4 * a.r4);
+      var dir = a.top ? 1 : -1;
+      var cy = a.top ? topInner + ry * 0.18 : bottomInner - ry * 0.18;
+      var fill = a.r3 > 0.55 ? '#31170e' : '#24110b';
+
+      g.appendChild(svg('ellipse', {
+        cx: a.x.toFixed(1), cy: cy.toFixed(1),
+        rx: rx.toFixed(1), ry: ry.toFixed(1),
+        fill: fill, opacity: (0.88 * vis).toFixed(2)
+      }));
+      g.appendChild(svg('ellipse', {
+        cx: (a.x + (a.r4 - 0.5) * rx * 0.9).toFixed(1),
+        cy: (cy + dir * ry * 0.35).toFixed(1),
+        rx: (rx * 0.52).toFixed(1), ry: (ry * 0.62).toFixed(1),
+        fill: fill, opacity: (0.75 * vis).toFixed(2)
+      }));
+      g.appendChild(svg('ellipse', {
+        cx: (a.x - rx * 0.24).toFixed(1),
+        cy: (cy - dir * ry * 0.24).toFixed(1),
+        rx: (rx * 0.34).toFixed(1), ry: (ry * 0.24).toFixed(1),
+        fill: '#7a4427', opacity: (0.22 * vis).toFixed(2)
+      }));
+    }
+  }
+
+  function buildMucus(level, topInner, bottomInner, ciliaHealth, tarLevel) {
+    var g = $('mucusLayer');
+    clearEl(g);
+
+    var cover = 34 * Math.pow(ciliaHealth, 0.55) * 0.52;
+    var startTop = topInner + cover;
+    var startBottom = bottomInner - cover;
+    var desiredTop = 2 + 50 * Math.pow(level, 1.05);
+    var desiredBottom = 2 + 46 * Math.pow(level, 1.05);
+    var budget = Math.max(18, (startBottom - startTop) - 28);
+    var scale = 1;
+    var sumMax = desiredTop * 1.1 + desiredBottom * 1.1;
+    if (sumMax > budget) scale = budget / sumMax;
+
+    function waveTop(x) {
+      return 0.70 + 0.22 * Math.sin(x * 0.033 + 0.6) + 0.14 * Math.sin(x * 0.071 + 2.2) + 0.10 * Math.sin(x * 0.119 + 1.1);
+    }
+    function waveBottom(x) {
+      return 0.70 + 0.22 * Math.sin(x * 0.036 + 2.4) + 0.14 * Math.sin(x * 0.067 + 0.3) + 0.10 * Math.sin(x * 0.111 + 4.0);
+    }
+    function topThickAt(x) {
+      return desiredTop * scale * clamp(waveTop(x), 0.42, 1.2);
+    }
+    function bottomThickAt(x) {
+      return desiredBottom * scale * clamp(waveBottom(x), 0.42, 1.2);
+    }
+
+    var xs = [];
+    for (var x = 48; x <= 600; x += 8) xs.push(x);
+    xs.push(604);
+
+    var topYs = xs.map(function (xx) { return startTop + topThickAt(xx); });
+    var botYs = xs.map(function (xx) { return startBottom - bottomThickAt(xx); });
+
+    var dTop = 'M ' + xs[0] + ' ' + startTop.toFixed(1) + ' ';
+    for (var i = 0; i < xs.length; i++) {
+      dTop += 'L ' + xs[i] + ' ' + topYs[i].toFixed(1) + ' ';
+    }
+    dTop += 'L ' + xs[xs.length - 1] + ' ' + startTop.toFixed(1) + ' Z';
+
+    var dBottom = 'M ' + xs[0] + ' ' + startBottom.toFixed(1) + ' L ' + xs[0] + ' ' + botYs[0].toFixed(1) + ' ';
+    for (var j = 1; j < xs.length; j++) {
+      dBottom += 'L ' + xs[j] + ' ' + botYs[j].toFixed(1) + ' ';
+    }
+    dBottom += 'L ' + xs[xs.length - 1] + ' ' + startBottom.toFixed(1) + ' Z';
+
+    var fillOp = Math.min(0.82, 0.38 + 0.40 * Math.sqrt(level));
+
+    [dTop, dBottom].forEach(function (d) {
+      g.appendChild(svg('path', {
+        d: d,
+        fill: 'url(#mucusGrad)',
+        'fill-opacity': fillOp.toFixed(2),
+        stroke: 'rgba(236,252,204,.32)',
+        'stroke-width': '1.1',
+        'stroke-linejoin': 'round'
+      }));
+    });
+
+    var bubbles = Math.round(level * 12);
+    for (var b = 0; b < bubbles; b++) {
+      var top = b % 2 === 0;
+      var bx = 78 + hash(b * 7.13 + 2.7) * 470;
+      var th = top ? topThickAt(bx) : bottomThickAt(bx);
+      if (th < 7) continue;
+      var frac = 0.22 + 0.58 * hash(b * 4.31 + 8.3);
+      var by = top ? startTop + th * frac : startBottom - th * frac;
+      var br = 2.1 + 5.2 * hash(b * 5.37 + 1.9) * Math.min(1, level * 1.5);
+      g.appendChild(svg('circle', {
+        cx: bx.toFixed(1), cy: by.toFixed(1), r: br.toFixed(2),
+        fill: 'rgba(247,255,222,.12)',
+        stroke: 'rgba(248,255,226,.35)',
+        'stroke-width': '1'
+      }));
+    }
+
+    var specks = Math.round(level * Math.max(0, tarLevel) * 14);
+    for (var sp = 0; sp < specks; sp++) {
+      var sTop = sp % 2 === 1;
+      var sx = 70 + hash(sp * 9.13 + 3.7) * 480;
+      var sth = sTop ? topThickAt(sx) : bottomThickAt(sx);
+      if (sth < 6) continue;
+      var sfrac = 0.2 + 0.6 * hash(sp * 6.73 + 5.1);
+      var sy = sTop ? startTop + sth * sfrac : startBottom - sth * sfrac;
+      var sr = 1.2 + 2.2 * hash(sp * 2.97 + 7.7);
+      g.appendChild(svg('circle', {
+        cx: sx.toFixed(1), cy: sy.toFixed(1), r: sr.toFixed(2),
+        fill: '#2c160e',
+        opacity: (0.35 + 0.35 * hash(sp * 4.43 + 1.3)).toFixed(2)
+      }));
+    }
+  }
+
+  function updateAirwayText() {
+    var a, b;
+    var y = state.years;
+    var si = state.stage;
+    var q = state.quit;
+
+    if (q) {
+      if (y === 0) {
+        a = 'A smoke-free airway stays clear: cilia sweep a thin mucus blanket.';
+        b = 'With no smoke exposure there is nothing to repair.';
+      } else {
+        a = 'Cilia regrow over weeks to months and start clearing mucus.';
+        b = 'Tar fades slowly; some remains in the airway.';
+      }
+    } else if (y === 0) {
+      a = 'A thin mucus blanket and beating cilia keep the airway clear.';
+      b = 'Clean air passes freely toward the alveoli.';
+    } else if (si === 1) {
+      a = 'Cilia slow and shorten; mucus production starts to rise.';
+      b = 'Some smoke particles stay in the airways longer.';
+    } else if (si === 2) {
+      a = 'Tar coats the airway and poisons cilia; sticky mucus collects.';
+      b = 'The “smoker’s cough” is the body trying to clear it.';
+    } else {
+      a = 'Damaged cilia cannot sweep mucus out, so it clogs the narrowed airway.';
+      b = 'Tar and mucus trap smoke particles against the wall.';
+    }
+
+    $('airwayFoot1').textContent = a;
+    $('airwayFoot2').textContent = b;
+  }
+
+  function updateAirway() {
+    var st = state;
+    var topInner = st.topInner;
+    var bottomInner = st.bottomInner;
+    var inflam = clamp(st.inflam);
+
+    $('topWall').setAttribute(
+      'd',
+      'M 94 122 H 558 A 56 56 0 0 1 614 178 V ' + topInner.toFixed(1) +
+      ' H 38 V 178 A 56 56 0 0 1 94 122 Z'
+    );
+    $('bottomWall').setAttribute(
+      'd',
+      'M 38 ' + bottomInner.toFixed(1) +
+      ' H 614 V 666 A 56 56 0 0 1 558 722 H 94 A 56 56 0 0 1 38 666 Z'
+    );
+
+    var outer = mix('#a64b59', '#6f2e3c', inflam);
+    var inner = mix('#f2a4a4', '#d05b66', inflam);
+
+    $('wallTopOuter').setAttribute('stop-color', outer);
+    $('wallTopInner').setAttribute('stop-color', inner);
+    $('wallBottomInner').setAttribute('stop-color', inner);
+    $('wallBottomOuter').setAttribute('stop-color', outer);
+    $('wallTopGrad').setAttribute('y2', topInner.toFixed(1));
+    $('wallBottomGrad').setAttribute('y1', bottomInner.toFixed(1));
+
+    var epiFill = mix('#f9c0b4', '#e58b8e', inflam);
+    var epiOpacity = (0.43 - 0.08 * inflam).toFixed(2);
+
+    var et = $('epiTop');
+    var eb = $('epiBottom');
+    et.setAttribute('y', (topInner - 26).toFixed(1));
+    et.setAttribute('fill', epiFill);
+    et.setAttribute('opacity', epiOpacity);
+    eb.setAttribute('y', bottomInner.toFixed(1));
+    eb.setAttribute('fill', epiFill);
+    eb.setAttribute('opacity', epiOpacity);
+
+    for (var i = 0; i < nuclei.length; i++) {
+      nuclei[i].el.setAttribute('cy', (nuclei[i].top ? topInner - 13 : bottomInner + 13).toFixed(1));
+    }
+
+    $('innerEdgeTop').setAttribute('y1', topInner.toFixed(1));
+    $('innerEdgeTop').setAttribute('y2', topInner.toFixed(1));
+    $('innerEdgeBottom').setAttribute('y1', bottomInner.toFixed(1));
+    $('innerEdgeBottom').setAttribute('y2', bottomInner.toFixed(1));
+
+    var lumen = $('lumenRect');
+    lumen.setAttribute('y', topInner.toFixed(1));
+    lumen.setAttribute('height', (bottomInner - topInner).toFixed(1));
+
+    var cCol = mix('#6ee7c8', '#d6a35f', Math.pow(1 - st.ciliaHealth, 0.8));
+    $('ciliaPath').setAttribute('stroke', cCol);
+    $('ciliaPath').setAttribute('stroke-width', (2.6 + 0.7 * st.ciliaHealth).toFixed(2));
+
+    buildTar(st.tarLevel, topInner, bottomInner);
+    buildMucus(st.mucusLevel, topInner, bottomInner, st.ciliaHealth, st.tarLevel);
+
+    $('smokeLabel').setAttribute('opacity', st.smokeDensity > 0.05 ? '1' : '0');
+
+    var chipText, chipColor;
+    if (st.quit) {
+      if (st.years === 0) {
+        chipText = 'CLEAN AIRWAY';
+        chipColor = COLORS.mint;
+      } else {
+        chipText = 'RECOVERY MODE';
+        chipColor = COLORS.mint;
+      }
+    } else if (st.years === 0) {
+      chipText = 'CLEAN AIRWAY';
+      chipColor = COLORS.mint;
+    } else if (st.stage === 1) {
+      chipText = 'IRRITATED';
+      chipColor = COLORS.amber;
+    } else if (st.stage === 2) {
+      chipText = 'TAR BUILD-UP';
+      chipColor = COLORS.orange;
+    } else if (st.stage === 3) {
+      chipText = 'CHRONIC BRONCHITIS';
+      chipColor = COLORS.coral;
+    } else {
+      chipText = 'SEVERE DAMAGE';
+      chipColor = COLORS.coral;
+    }
+    setChip('airway', chipText, chipColor);
+    updateAirwayText();
+  }
+
+  /* ---------- Dynamic alveoli ---------- */
+  function updateAlveoliText() {
+    var a, b;
+    var y = state.years;
+    var si = state.stage;
+    var q = state.quit;
+    var damage = state.alvDamage;
+
+    if (q) {
+      if (y === 0) {
+        a = 'Healthy alveoli stay intact; no smoke has damaged their walls.';
+        b = 'Thin walls let oxygen enter the blood and carbon dioxide leave.';
+      } else if (damage < 0.12) {
+        a = 'Quitting now protects the alveoli; their thin walls are still largely intact.';
+        b = 'Stopping before emphysema develops preserves the gas-exchange surface.';
+      } else if (damage < 0.28) {
+        a = 'Some inflammation is present, but quitting can limit further wall damage.';
+        b = 'Most alveolar walls are still intact; protecting them matters.';
+      } else {
+        a = 'Destroyed alveolar walls do not regrow, even after quitting.';
+        b = 'Emphysema is permanent — stopping still slows further loss.';
+      }
+    } else if (y === 0) {
+      a = 'Roughly 480 million tiny sacs give a huge surface for gas exchange.';
+      b = 'Thin walls let oxygen enter the blood and carbon dioxide leave.';
+    } else if (si <= 1) {
+      a = 'At this stage the alveoli are mostly intact; most damage is in the airways.';
+      b = 'Thin walls let oxygen enter the blood and carbon dioxide leave.';
+    } else if (si === 2) {
+      a = 'Inflammation is beginning; some alveolar walls may start to weaken.';
+      b = 'The tissue still looks mostly sponge-like.';
+    } else if (si === 3) {
+      a = 'Inflammation starts to break down the walls between neighbouring sacs.';
+      b = 'Fewer walls means fewer small sacs and less surface area.';
+    } else {
+      a = 'Walls are destroyed, so small sacs merge into large, floppy air spaces.';
+      b = 'Less surface area means less oxygen reaches the blood.';
+    }
+
+    $('alvFoot1').textContent = a;
+    $('alvFoot2').textContent = b;
+  }
+
+  function updateAlveoli() {
+    if (!alv) return;
+    var st = state;
+    var damage = clamp(st.alvDamage, 0, 1);
+
+    var mergeT = alv.thresholds.map(function (t) {
+      return smooth(clamp((damage - (t - 0.045)) / 0.09, 0, 1));
+    });
+
+    var wallColor = mix('#f5b7a8', '#c3a294', Math.pow(damage, 0.65));
+    var baseW = 3.9 - 0.85 * damage;
+
+    for (var i = 0; i < alv.edges.length; i++) {
+      var e = alv.edges[i];
+      var g1 = alv.cells[e.cells[0]].group;
+      var g2 = e.cells.length > 1 ? alv.cells[e.cells[1]].group : -1;
+      var internal = g2 === g1;
+      var op, w;
+      if (internal) {
+        op = (1 - mergeT[g1]) * 0.88;
+        w = baseW - 0.5;
+      } else {
+        op = 0.93 - 0.10 * damage;
+        w = baseW;
+      }
+      e.el.style.stroke = wallColor;
+      e.el.style.strokeWidth = Math.max(1.2, w).toFixed(2);
+      e.el.style.strokeOpacity = clamp(op, 0, 1).toFixed(3);
+    }
+
+    var chipText, chipColor;
+    if (damage <= 0.12) {
+      chipText = 'SACS INTACT';
+      chipColor = COLORS.mint;
+    } else if (st.quit && damage > 0.25) {
+      chipText = 'PERMANENT DAMAGE';
+      chipColor = COLORS.coral;
+    } else if (damage <= 0.5) {
+      chipText = 'WALLS BREAKING';
+      chipColor = COLORS.amber;
+    } else if (st.quit) {
+      chipText = 'PERMANENT DAMAGE';
+      chipColor = COLORS.coral;
+    } else {
+      chipText = 'EMPHYSEMA';
+      chipColor = COLORS.coral;
+    }
+    setChip('alv', chipText, chipColor);
+
+    var showEmph = damage >= 0.28;
+    $('emphLabel').setAttribute('opacity', showEmph ? '1' : '0');
+    $('emphPointer').setAttribute('opacity', showEmph ? '1' : '0');
+    $('emphDot').setAttribute('opacity', showEmph ? '1' : '0');
+    $('emphSub').textContent = st.quit ? 'Destroyed walls do not regrow' : 'Walls destroyed — permanent damage';
+
+    updateAlveoliText();
+  }
+
+  /* ---------- Animated layers ---------- */
+  function updateCilia(t) {
+    var health = state.ciliaHealth;
+    var topInner = state.topInner;
+    var bottomInner = state.bottomInner;
+    var keepP = Math.pow(health, 0.72);
+    var baseLen = 34 * Math.pow(health, 0.55);
+    var d = '';
+
+    for (var i = 0; i < CILIA_ANCHORS.length; i++) {
+      var a = CILIA_ANCHORS[i];
+      if (a.r1 > keepP) continue;
+
+      var len = baseLen * (0.8 + 0.38 * a.r2);
+      var amp = 3.6 + 2.0 * health;
+      var bend = (a.r3 - 0.5) * 10 * (1 - health);
+
+      var ph = a.x * 0.062 + a.r3 * 6.283 + t * 2.3;
+      var sway = Math.sin(ph) * amp * (0.55 + 0.45 * a.r2);
+      var xt = a.x + sway + bend;
+      var yt = topInner + len;
+      var cx = a.x + (xt - a.x) * 0.25;
+      var cy = topInner + len * 0.58;
+      d += 'M' + a.x.toFixed(1) + ' ' + topInner.toFixed(1) +
+           ' Q' + cx.toFixed(1) + ' ' + cy.toFixed(1) +
+           ' ' + xt.toFixed(1) + ' ' + yt.toFixed(1) + ' ';
+
+      var phB = a.x * 0.055 + a.r3 * 5.2 + t * 2.15 + 1.3;
+      var swayB = Math.sin(phB) * amp * (0.55 + 0.45 * a.r2);
+      var xb = a.x + swayB + bend * 0.7;
+      var yb = bottomInner - len;
+      var cxb = a.x + (xb - a.x) * 0.25;
+      var cyb = bottomInner - len * 0.58;
+      d += 'M' + a.x.toFixed(1) + ' ' + bottomInner.toFixed(1) +
+           ' Q' + cxb.toFixed(1) + ' ' + cyb.toFixed(1) +
+           ' ' + xb.toFixed(1) + ' ' + yb.toFixed(1) + ' ';
+    }
+
+    $('ciliaPath').setAttribute('d', d);
+  }
+
+  function updateSmoke(t, dt) {
+    var density = state.smokeDensity;
+    if (density <= 0.001) {
+      for (var i = 0; i < smokeParticles.length; i++) {
+        smokeParticles[i].el.setAttribute('opacity', '0');
+      }
+      return;
+    }
+
+    var innerH = state.bottomInner - state.topInner;
+    for (var j = 0; j < smokeParticles.length; j++) {
+      var p = smokeParticles[j];
+      if (!reduceMotion) {
+        p.x += p.speed * dt;
+        if (p.x > 612) {
+          p.x = 44 + (p.phase * 3.7 % 12);
+          p.baseY = hash(p.id * 3.17 + (p.resets++) * 1.91);
+        }
+      }
+
+      var shown = smooth(clamp((density - p.threshold * 0.9) / 0.18, 0, 1));
+      if (shown <= 0.01) {
+        p.el.setAttribute('opacity', '0');
+        continue;
+      }
+
+      var y = state.topInner + 14 + p.baseY * (innerH - 28) + Math.sin(t * 1.25 + p.phase) * p.wob;
+      p.el.setAttribute('cx', clamp(p.x, 42, 606).toFixed(1));
+      p.el.setAttribute('cy', clamp(y, state.topInner + 8, state.bottomInner - 8).toFixed(1));
+      p.el.setAttribute('opacity', (shown * p.opacity * (0.88 + 0.12 * Math.sin(t * 1.8 + p.phase))).toFixed(2));
+    }
+  }
+
+  /* ---------- Text and controls ---------- */
+  function updateControls(years, stage, stageIdx, quit) {
+    var yEl = $('yearsValue');
+    yEl.textContent = String(years);
+    $('yearsUnit').textContent = years === 1 ? 'yr' : 'yrs';
+    yEl.style.color = quit ? COLORS.mint : stage.accent;
+
+    quitToggle.classList.toggle('is-on', quit);
+    quitToggle.setAttribute('aria-checked', quit ? 'true' : 'false');
+    $('quitSub').textContent = quit ? 'Showing recovery view' : 'Show the recovery view';
+
+    slider.setAttribute(
+      'aria-valuetext',
+      quit
+        ? years + ' ' + (years === 1 ? 'year' : 'years') + ' smoked; recovery view is on'
+        : years + ' ' + (years === 1 ? 'year' : 'years') + ' of smoking; stage ' + (stageIdx + 1) + ': ' + stage.title
+    );
+
+    var modeText, modeColor;
+    if (quit) {
+      if (years === 0) {
+        modeText = 'RECOVERY VIEW · NO SMOKE EXPOSURE';
+      } else {
+        modeText = 'RECOVERY VIEW · NO NEW SMOKE';
+      }
+      modeColor = COLORS.mint;
+    } else if (years === 0) {
+      modeText = 'BASELINE · HEALTHY LUNGS';
+      modeColor = COLORS.mint;
+    } else {
+      modeText = 'SMOKING · DAMAGE PROGRESSING';
+      modeColor = COLORS.orange;
+    }
+
+    $('modeText').textContent = modeText;
+    var dot = $('modeDot');
+    dot.style.background = modeColor;
+    dot.style.boxShadow = '0 0 0 4px ' + rgba(modeColor, 0.16);
+  }
+
+  function setMetric(prefix, val, color) {
+    $(prefix + 'Val').textContent = Math.round(val) + '%';
+    var bar = $(prefix + 'Bar');
+    bar.style.width = clamp(val, 0, 100).toFixed(1) + '%';
+    bar.style.background = 'linear-gradient(90deg, ' + color + ', ' + mix(color, '#ffffff', 0.2) + ')';
+  }
+
+  function updateMetrics(m) {
+    setMetric('mCilia', m.cilia, healthColor(m.cilia));
+    setMetric('mMucus', m.mucus, mix('#b8d86c', '#ff5d73', clamp(m.mucus / 100)));
+    setMetric('mTar', m.tar, mix('#c49a6c', '#c05737', clamp(m.tar / 100)));
+    setMetric('mAlv', m.alv, healthColor(m.alv));
+  }
+
+  function updateStageCard(years, stage, stageIdx, quit) {
+    var badge = $('stageBadge');
+    var range = $('stageRange');
+    var title = $('stageTitle');
+    var cap = $('stageCaption');
+
+    badge.style.background = quit ? COLORS.mint : stage.accent;
+    badge.style.color = '#06171a';
+
+    if (quit) {
+      if (years === 0) {
+        badge.textContent = 'SMOKE-FREE';
+        range.textContent = '0 years smoked';
+        title.textContent = 'A smoke-free start';
+        cap.textContent = 'There is no smoke damage to reverse. Cilia and alveoli are healthy — staying smoke-free keeps them that way.';
+      } else {
+        badge.textContent = 'AFTER QUITTING';
+        range.textContent = 'Quit after ' + years + ' ' + (years === 1 ? 'year' : 'years');
+        title.textContent = 'Repair begins — but not everywhere';
+        cap.textContent = 'After ' + years + ' ' + (years === 1 ? 'year' : 'years') +
+          ' of smoking, quitting sets repair in motion. Mucus clears as cilia regrow over weeks to months; tar fades slowly. Destroyed alveolar walls do not grow back.';
+      }
+      $('smokeView').classList.add('hidden');
+      $('recoveryView').classList.remove('hidden');
+      $('quitNote').textContent = QUIT_NOTE;
+    } else {
+      badge.textContent = 'STAGE ' + (stageIdx + 1) + ' / 5';
+      range.textContent = stage.range;
+      title.textContent = stage.title;
+      cap.textContent = stage.caption;
+      $('smokeView').classList.remove('hidden');
+      $('recoveryView').classList.add('hidden');
+      $('stageNote').textContent = stage.note;
+    }
+
+    title.style.fontSize = title.textContent.length > 34 ? '25px' : '28px';
+    stageCard.classList.toggle('quit-mode', quit);
+  }
+
+  function buildRoadmap() {
+    var list = $('roadmapList');
+    list.innerHTML = '';
+
+    STAGES.forEach(function (s, i) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'stage-row';
+      btn.dataset.stage = String(i);
+      btn.setAttribute(
+        'aria-label',
+        'Stage ' + (i + 1) + ': ' + s.roadName + ', ' + s.roadRange + ' years. ' + s.roadCap + ' Click to jump to this stage.'
+      );
+      btn.innerHTML =
+        '<span class="s-dot" style="background:' + s.accent + '"></span>' +
+        '<span class="s-name">' + s.roadName + '</span>' +
+        '<span class="s-cap">' + s.roadCap + '</span>' +
+        '<span class="s-range">' + s.roadRange + '</span>';
+
+      btn.addEventListener('click', function () {
+        slider.value = String(s.jump);
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      list.appendChild(btn);
+    });
+  }
+
+  function updateRoadmap(stageIdx) {
+    var rows = document.querySelectorAll('#roadmapList .stage-row');
+    rows.forEach(function (el, i) {
+      var active = i === stageIdx;
+      var accent = STAGES[i].accent;
+      el.classList.toggle('active', active);
+      if (active) {
+        el.setAttribute('aria-current', 'true');
+      } else {
+        el.removeAttribute('aria-current');
+      }
+      el.style.background = active ? rgba(accent, 0.085) : '';
+      el.style.borderColor = active ? rgba(accent, 0.28) : 'transparent';
+      var dot = el.querySelector('.s-dot');
+      if (dot) dot.style.opacity = active ? '1' : '.55';
+    });
+  }
+
+  /* ---------- Main update ---------- */
+  function updateAll() {
+    var years = state.years;
+    var d = clamp(years / 40, 0, 1);
+    var stageIdx = stageIndexForYears(years);
+    var quit = state.quit;
+    var stage = STAGES[stageIdx];
+
+    var alvDamage = Math.pow(d, 1.8);
+    var inflamBase = Math.pow(d, 0.75);
+    var ciliaHealth, mucusLevel, tarLevel, inflam;
+
+    if (quit) {
+      ciliaHealth = 1 - 0.16 * d;
+      mucusLevel = Math.pow(d, 0.82) * 0.22;
+      tarLevel = Math.pow(d, 0.9) * 0.52;
+      inflam = inflamBase * 0.35;
+    } else {
+      ciliaHealth = 1 - 0.95 * d;
+      mucusLevel = Math.pow(d, 0.82);
+      tarLevel = Math.pow(d, 0.9);
+      inflam = inflamBase;
+    }
+
+    state.stage = stageIdx;
+    state.alvDamage = alvDamage;
+    state.ciliaHealth = ciliaHealth;
+    state.mucusLevel = mucusLevel;
+    state.tarLevel = tarLevel;
+    state.inflam = inflam;
+    state.topInner = 322 + 18 * inflam;
+    state.bottomInner = 522 - 18 * inflam;
+    state.smokeDensity = (!quit && years > 0)
+      ? clamp(0.18 + 0.82 * Math.pow(d, 0.65), 0, 1)
+      : 0;
+    state.metrics = {
+      cilia: 100 * clamp(1 - 0.95 * d, 0, 1),
+      mucus: 100 * Math.pow(d, 0.82),
+      tar: 100 * Math.pow(d, 0.9),
+      alv: 100 * (1 - 0.86 * alvDamage)
+    };
+
+    updateControls(years, stage, stageIdx, quit);
+    updateStageCard(years, stage, stageIdx, quit);
+    updateMetrics(state.metrics);
+    updateRoadmap(stageIdx);
+    updateAirway();
+    updateAlveoli();
+    updateCilia(animTime);
+    updateSmoke(animTime, 0);
+  }
+
+  function frame(now) {
+    if (!lastTs) lastTs = now;
+    var dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    animTime += dt;
+    updateCilia(animTime);
+    updateSmoke(animTime, dt);
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- Init ---------- */
+  initNuclei();
+  initAlveoli();
+  initSmoke();
+  buildRoadmap();
+
+  slider.addEventListener('input', function () {
+    var v = parseInt(slider.value, 10);
+    state.years = Number.isFinite(v) ? clamp(v, 0, 40) : 0;
+    updateAll();
+  });
+
+  quitToggle.addEventListener('click', function () {
+    state.quit = !state.quit;
+    updateAll();
+  });
+
+  updateAll();
+  if (!reduceMotion) requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
