@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four Seasons — A Living Tree</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; margin: 0; overflow: hidden;
+    background: #e8dfcb;
+    font-family: Georgia, "Times New Roman", serif;
+  }
+  body { user-select: none; }
+  #landscape, #paper {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #paper {
+    pointer-events: none;
+    mix-blend-mode: soft-light;
+    opacity: .43;
+  }
+  .interface { position: absolute; inset: 0; pointer-events: none; }
+  .interface > * { pointer-events: auto; }
+  header {
+    position: absolute; top: 5.1%; left: 4.1%; right: 4.1%;
+    display: flex; justify-content: space-between; align-items: center;
+    color: #293d37;
+  }
+  .brand { display: flex; align-items: center; gap: 15px; }
+  .brand svg { width: 46px; height: 46px; }
+  h1 {
+    margin: 0; font-size: clamp(25px, 2.05vw, 43px);
+    font-weight: 400; letter-spacing: -.055em;
+  }
+  .controls {
+    display: flex; gap: 12px; align-items: center;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+  .seedbox, button {
+    display: flex; align-items: center; justify-content: center;
+    height: 48px; border-radius: 30px;
+  }
+  .seedbox {
+    padding: 0 15px 0 20px; gap: 10px;
+    background: rgba(255,253,241,.57);
+    border: 1px solid rgba(47,64,55,.22);
+    backdrop-filter: blur(8px);
+    transition: background .2s, border-color .2s;
+  }
+  .seedbox:focus-within {
+    background: rgba(255,253,241,.9);
+    border-color: #50665a;
+  }
+  .seedbox label {
+    font-size: 10px; font-weight: 600; letter-spacing: .17em;
+    color: #54665c;
+  }
+  input {
+    width: 84px; border: 0; padding: 0;
+    background: transparent; outline: none;
+    color: #263d34; font-size: 15px;
+    font-family: "Courier New", monospace;
+    font-weight: 600; letter-spacing: .03em;
+    user-select: text;
+  }
+  button { cursor: pointer; border: 0; font: inherit; }
+  button:focus-visible { outline: 2px solid #b8874e; outline-offset: 5px; }
+  #apply {
+    width: 23px; height: 30px; background: transparent;
+    color: #63766a; padding: 0;
+  }
+  #apply:hover { color: #192f26; }
+  #new {
+    gap: 10px; padding: 0 24px;
+    color: #f9f5e8; background: #263f36;
+    font-size: 14px; letter-spacing: .015em;
+    box-shadow: 0 3px 12px rgba(32,45,33,.08);
+    transition: background .2s, transform .2s;
+  }
+  #new:hover { background: #365747; transform: translateY(-2px); }
+  #new:active { transform: translateY(0); }
+  #new svg { transition: transform .5s; }
+  #new:hover svg { transform: rotate(65deg); }
+  .season-panel {
+    position: absolute; bottom: 6.7%; left: 4.3%;
+    color: #fff9e9;
+    text-shadow: 0 2px 15px rgba(17,29,25,.35);
+  }
+  .season-row { display: flex; align-items: center; gap: 19px; }
+  #season {
+    font-size: clamp(40px, 3.8vw, 80px);
+    font-weight: 400; font-style: italic; line-height: 1;
+    letter-spacing: -.055em;
+  }
+  #pause {
+    border: 1px solid rgba(255,250,231,.59); width: 33px; height: 33px;
+    padding: 0; background: rgba(22,39,33,.1); color: #fff9e9;
+    transition: background .2s;
+  }
+  #pause:hover { background: rgba(255,255,255,.2); }
+  .timeline { display: flex; gap: 7px; margin-top: 21px; }
+  .segment {
+    position: relative; width: clamp(42px, 3.55vw, 75px); height: 16px;
+    padding: 0; background: transparent;
+  }
+  .segment::before, .segment i {
+    position: absolute; top: 7px; left: 0; height: 2px;
+    border-radius: 2px; content: ""; width: 100%;
+    background: rgba(255,249,230,.32);
+  }
+  .segment i {
+    background: #fff9e9; transform-origin: left; transform: scaleX(0);
+  }
+  .segment:hover::before { background: rgba(255,249,230,.7); }
+  @media (max-width: 720px) {
+    header { align-items: flex-start; }
+    .brand { gap: 7px; }
+    .brand svg { width: 32px; height: 32px; }
+    .controls { gap: 7px; }
+    .seedbox, #new { height: 39px; }
+    .seedbox { padding: 0 10px; gap: 5px; }
+    .seedbox label { display: none; }
+    input { width: 72px; font-size: 13px; }
+    #new { padding: 0 13px; font-size: 12px; }
+    #new svg { display: none; }
+  }
+  @media (max-width: 470px) {
+    header { flex-direction: column; gap: 15px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="landscape" width="1920" height="1080" aria-label="A painted landscape with a procedurally growing tree and changing seasons"></canvas>
+<canvas id="paper" width="1920" height="1080" aria-hidden="true"></canvas>
+
+<div class="interface">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="24" cy="24" r="21.5"/>
+        <path d="M24 39C23 31 25 21 24 9M24 34C20 26 15 24 10 23M24 30C27 24 34 21 38 21M24 24C22 19 18 16 15 15M24 21C27 17 30 14 33 13M16 25L14 20M31 24L35 25M20 33L24 36L29 32M16 39Q24 35 32 39"/>
+        <path d="M24 15Q19 11 24 7Q28 11 24 15M18 18Q12 19 12 13Q18 13 18 18M30 17Q30 11 36 11Q36 17 30 17M15 25Q9 28 8 22Q13 20 15 25M33 23Q35 17 40 20Q39 25 33 23" fill="currentColor" stroke="none"/>
+      </svg>
+      <h1>Four Seasons</h1>
+    </div>
+    <div class="controls">
+      <form class="seedbox" id="seedForm">
+        <label for="seed">SEED</label>
+        <input id="seed" value="248731" inputmode="numeric" maxlength="9" autocomplete="off" spellcheck="false" aria-label="Tree seed">
+        <button id="apply" type="submit" title="Grow this seed" aria-label="Grow this seed">
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 4v8H4m5-5-5 5 5 5"/>
+          </svg>
+        </button>
+      </form>
+      <button id="new" type="button">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16.5 7A7 7 0 1 0 17 12M16.5 2v5h-5"/>
+        </svg>
+        New tree
+      </button>
+    </div>
+  </header>
+  <div class="season-panel">
+    <div class="season-row">
+      <span id="season">Spring</span>
+      <button id="pause" aria-label="Pause animation" title="Pause animation">
+        <svg id="pauseIcon" width="13" height="14" viewBox="0 0 14 14" fill="currentColor">
+          <path d="M3 2h2.5v10H3zM8.5 2H11v10H8.5z"/>
+        </svg>
+      </button>
+    </div>
+    <div class="timeline" aria-label="Choose a season">
+      <button class="segment" title="Spring" aria-label="Spring"><i></i></button>
+      <button class="segment" title="Summer" aria-label="Summer"><i></i></button>
+      <button class="segment" title="Autumn" aria-label="Autumn"><i></i></button>
+      <button class="segment" title="Winter" aria-label="Winter"><i></i></button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+const W = 1920, H = 1080;
+const TAU = Math.PI * 2;
+const canvas = document.getElementById("landscape");
+const ctx = canvas.getContext("2d", {alpha:false});
+const sin = Math.sin, cos = Math.cos;
+const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b,x));
+const lerp = (a,b,t) => a+(b-a)*t;
+const smooth = x => { x=clamp(x); return x*x*(3-2*x); };
+const ramp = (a,b,x) => smooth((x-a)/(b-a));
+const mod = (x,n) => ((x%n)+n)%n;
+
+function randomGenerator(seed) {
+  let a = seed|0;
+  return function() {
+    a = (a + 0x6D2B79F5)|0;
+    let t = Math.imul(a^(a>>>15),1|a);
+    t = (t + Math.imul(t^(t>>>7),61|t))^t;
+    return ((t^(t>>>14))>>>0)/4294967296;
+  };
+}
+
+function surface(w=W,h=H) {
+  const c=document.createElement("canvas");
+  c.width=w; c.height=h;
+  return c;
+}
+
+function ellipse(c,x,y,rx,ry,color,rotation=0) {
+  if(rx<=0 || ry<=0) return;
+  c.beginPath();
+  c.ellipse(x,y,rx,ry,rotation,0,TAU);
+  c.fillStyle=color;
+  c.fill();
+}
+
+function line(c,x,y,u,v,color,width=1) {
+  c.beginPath(); c.moveTo(x,y); c.lineTo(u,v);
+  c.lineWidth=width; c.strokeStyle=color; c.stroke();
+}
+
+function polygon(c,points,color) {
+  c.beginPath();
+  c.moveTo(points[0][0],points[0][1]);
+  for(let i=1;i<points.length;i++) c.lineTo(points[i][0],points[i][1]);
+  c.closePath(); c.fillStyle=color; c.fill();
+}
+
+function gradient(c,y1,y2,stops) {
+  const g=c.createLinearGradient(0,y1,0,y2);
+  stops.forEach((v,i)=>g.addColorStop(i/(stops.length-1),v));
+  return g;
+}
+
+function noise1(seed) {
+  const r=randomGenerator(seed);
+  const a=Array.from({length:1024},()=>r()*2-1);
+  return x=>{
+    const i=Math.floor(x), t=smooth(x-i);
+    return lerp(a[i&1023],a[(i+1)&1023],t);
+  };
+}
+const terrainNoise=noise1(9517);
+
+function ground(x) {
+  return 878 + 15*sin(x*.006+1.5) + 10*sin(x*.003-1)
+    + terrainNoise(x*.018)*5 + terrainNoise(x*.045)*2
+    - 45*Math.pow(Math.abs(x-940)/960,2);
+}
+
+// The paper is a separate, fixed layer, so its fibers never move with the wind.
+function makePaper() {
+  const c=document.getElementById("paper").getContext("2d");
+  const image=c.createImageData(W,H);
+  const d=image.data, r=randomGenerator(6310);
+  for(let y=0;y<H;y++) {
+    for(let x=0;x<W;x++) {
+      const i=(y*W+x)*4;
+      const n=128+(r()+r()+r()-1.5)*79
+        +6*sin(x*.62+y*.03)+4*sin(y*.83);
+      d[i]=n+3; d[i+1]=n; d[i+2]=n-4; d[i+3]=255;
+    }
+  }
+  c.putImageData(image,0,0);
+  c.globalAlpha=.13;
+  for(let i=0;i<16500;i++){
+    const x=r()*W,y=r()*H;
+    line(c,x,y,x+2+r()*13,y+r()*2-1,r()>.5?"#fff7dd":"#6d624c",.35+r()*.55);
+  }
+  c.globalAlpha=1;
+}
+makePaper();
+
+const palettes=[
+  {
+    sky:["#aec9c9","#d0ddd1","#f6e1c4","#f6d2b1"],
+    sun:"#fff3cf", glow:"255,221,173", cloud:"#fff4df",
+    ranges:["#c2bbb0","#a4b4af","#7f9b99","#587d79"],
+    ridge:"#426e65", water:["#b5cbc0","#cad2ba","#8daea5"],
+    bank:"#779681", meadow:["#9fa864","#697c46","#364f36","#233e31"],
+    grass:["#a8b86d","#859450","#536b3c","#d3c376","#708447"],
+    flower:["#f8e6bf","#fff4d5","#efbdac","#d1d4a0"],
+    fog:"#f9e1c1", snow:false
+  },
+  {
+    sky:["#75b2c7","#9bc9d2","#d6e4cc","#eee1b9"],
+    sun:"#fff9d8", glow:"255,241,185", cloud:"#f9f3dd",
+    ranges:["#a3bbb5","#81a9a5","#5c9289","#3d766d"],
+    ridge:"#285c50", water:["#91c0bc","#a9cbbd","#6caaa3"],
+    bank:"#508366", meadow:["#99ad4b","#587d36","#315832","#183c2b"],
+    grass:["#baca61","#82a441","#4e762e","#ded074","#718e39"],
+    flower:["#fff5be","#efcc60","#f4e3bf","#daa24c"],
+    fog:"#f4e7c5", snow:false
+  },
+  {
+    sky:["#93aeb3","#d4c7ac","#f3d09d","#efad7b"],
+    sun:"#fff1bb", glow:"255,200,120", cloud:"#ffebc9",
+    ranges:["#c4ab93","#ac9e88","#8c9181","#6a7b6e"],
+    ridge:"#5a6950", water:["#b5b69a","#d6bc8e","#839a82"],
+    bank:"#a48a51", meadow:["#c29b4d","#9b713a","#654e30","#392f27"],
+    grass:["#dab251","#b2873c","#88642e","#e8c277","#9e7139"],
+    flower:["#f4cb70","#d8993b","#f1db9a","#c46d30"],
+    fog:"#ffdfb0", snow:false
+  },
+  {
+    sky:["#879eaf","#b6c8d1","#dce2df","#ece5d9"],
+    sun:"#fff9e9", glow:"255,244,218", cloud:"#f2f1e9",
+    ranges:["#bec7cc","#9faeb9","#8296a3","#637c8b"],
+    ridge:"#496575", water:["#acbcc5","#cfdbdd","#91a9b5"],
+    bank:"#bac9cc", meadow:["#e5e9e5","#c6d5dc","#99adbd","#607b90"],
+    grass:["#b0bfc6","#d9e3e3","#8b9da7","#e7e9e3","#9dafbb"],
+    flower:["#f7f6ec","#e3e9e8","#c7d6df","#f0f3ef"],
+    fog:"#eff1eb", snow:true
+  }
+];
+
+// Layered washes, broken brush marks, distant firs, water and meadow.
+function paintBackground(index) {
+  const out=surface(), c=out.getContext("2d");
+  const p=palettes[index], r=randomGenerator(90481);
+  const pick=a=>a[Math.floor(r()*a.length)];
+  c.fillStyle=gradient(c,0,765,p.sky);
+  c.fillRect(0,0,W,H);
+
+  const sx=1445, sy=302;
+  const halo=c.createRadialGradient(sx,sy,45,sx,sy,500);
+  halo.addColorStop(0,`rgba(${p.glow},.67)`);
+  halo.addColorStop(.45,`rgba(${p.glow},.24)`);
+  halo.addColorStop(1,`rgba(${p.glow},0)`);
+  c.fillStyle=halo; c.fillRect(0,0,W,850);
+
+  // Thin, dry horizontal strokes in the upper washes.
+  for(let i=0;i<1900;i++) {
+    const x=r()*W, y=r()*640;
+    c.globalAlpha=.008+r()*.026;
+    ellipse(c,x,y,8+r()*140,.5+r()*6,p.cloud,r()*.03-.015);
+  }
+  c.globalAlpha=1;
+  ellipse(c,sx,sy,71,71,p.sun);
+  c.globalAlpha=.22;
+  ellipse(c,sx,sy,74,74,p.sun);
+  c.globalAlpha=1;
+
+  for(let i=0;i<26;i++) {
+    const x=r()*2200-160, y=85+r()*425, w=80+r()*390;
+    const a=.022+r()*.04;
+    for(let j=0;j<39;j++) {
+      const dx=(r()-.5)*w*1.6;
+      c.globalAlpha=a*(.4+r()*.6);
+      ellipse(c,x+dx,y+sin(dx*.013)*5+(r()-.5)*24,
+              20+r()*w*.49,1+r()*12,p.cloud,-.015+r()*.025);
+    }
+  }
+  c.globalAlpha=1;
+
+  const hillFns=[];
+  for(let k=0;k<4;k++) {
+    const n=noise1(122+k*91);
+    const height=x=>{
+      const side=Math.abs((x-1030)/1050);
+      return 540+k*59-side*(125-k*7)
+        +n(x/(295-k*27))*80
+        +n(x/(92-k*8)+23)*30
+        +n(x/39+61)*12+n(x/11+24)*4+n(x/3)*1.8;
+    };
+    hillFns.push(height);
+    c.beginPath(); c.moveTo(0,790);
+    for(let x=0;x<=W+4;x+=3) c.lineTo(x,height(x));
+    c.lineTo(W,810); c.closePath();
+    c.fillStyle=p.ranges[k]; c.fill();
+
+    c.save(); c.clip();
+    for(let j=0;j<2200;j++) {
+      const x=r()*W, y=height(x)+r()*180;
+      const w=2+r()*20, len=8+r()*105;
+      c.globalAlpha=r()*.047;
+      polygon(c,[[x,y],[x+w,y+8],[x-8-len*.48,y+len],[x-w*.5,y+20]],
+              r()<.57?p.fog:p.ranges[Math.min(k+1,3)]);
+    }
+    const haze=c.createLinearGradient(0,495+k*48,0,765);
+    haze.addColorStop(0,"rgba(255,255,255,0)");
+    haze.addColorStop(1,p.fog);
+    c.globalAlpha=.39;
+    c.fillStyle=haze; c.fillRect(0,340,W,480);
+    c.restore(); c.globalAlpha=1;
+
+    if(k>1) {
+      // Hundreds of tiny broken silhouettes on the ridge.
+      for(let x=-5;x<W;x+=1.2+r()*4) {
+        const y=height(x)+1;
+        const h=(3+r()*14)*(k===3?1.15:.66);
+        c.globalAlpha=.34+r()*.4;
+        polygon(c,[[x-h*.23,y+2],[x,y-h],[x+h*.24,y+2]],p.ranges[k]);
+      }
+      c.globalAlpha=1;
+    }
+    for(let j=0;j<140;j++) {
+      c.globalAlpha=.012+r()*.033;
+      const x=r()*W;
+      ellipse(c,x,560+k*41+r()*93,30+r()*270,1+r()*9,p.fog);
+    }
+    c.globalAlpha=1;
+  }
+
+  // Lake.
+  const lakeTop=731;
+  c.fillStyle=gradient(c,lakeTop,912,p.water);
+  c.fillRect(0,lakeTop,W,220);
+
+  for(let i=0;i<5300;i++) {
+    const x=r()*W, y=lakeTop+r()*165;
+    const len=2+r()*65;
+    c.globalAlpha=.035+r()*.15;
+    line(c,x,y,x+len,y+(r()-.5)*1.5,
+      r()<.53?p.cloud:p.ranges[3],.3+r()*1.7);
+  }
+  for(let i=0;i<410;i++) {
+    const y=lakeTop+r()*145;
+    const x=sx+(r()+r()-1)*(100+(y-lakeTop)*1.6);
+    c.globalAlpha=.07+r()*.35;
+    line(c,x,y,x+3+r()*69,y,p.sun,.3+r()*1.8);
+  }
+  c.globalAlpha=1;
+
+  // A near headland and its reflection.
+  const bankY=x=>748+11*sin(x*.008)+terrainNoise(x*.009)*7;
+  for(let x=0;x<W;x+=3) {
+    const l=clamp((Math.abs(x-1030)-255)/690);
+    if(l<.05) continue;
+    const y=bankY(x);
+    const h=(35+30*terrainNoise(x*.007)+r()*32)*l;
+    c.globalAlpha=.14;
+    line(c,x,y,x+4,y+h*.54,p.ridge,4);
+    c.globalAlpha=.96;
+    polygon(c,[[x-9,y+1],[x-5,y-h*.62],[x,y-h],[x+6,y-h*.46],[x+10,y+2]],p.ridge);
+    c.globalAlpha=.32;
+    line(c,x,y,x+8,y,p.bank,2);
+  }
+  c.globalAlpha=1;
+
+  // Eroded banks around the nearer water.
+  for(let side=0;side<2;side++) {
+    const start=side?W:0, direction=side?-1:1;
+    const span=side?475:560;
+    c.beginPath(); c.moveTo(start,955);
+    for(let i=0;i<=span;i+=3) {
+      const x=start+direction*i;
+      c.lineTo(x,790+i*.125+terrainNoise(x*.022)*6);
+    }
+    c.lineTo(start+direction*span,955); c.closePath();
+    c.fillStyle=p.bank; c.fill();
+    for(let i=0;i<850;i++) {
+      const dx=r()*span,x=start+dx*direction;
+      const y=790+dx*.125+terrainNoise(x*.022)*6;
+      const h=(2+r()*27)*(1-dx/span);
+      c.globalAlpha=.22+r()*.43;
+      line(c,x,y+4,x+r()*6-3,y-h,p.ridge,.5+r()*1.8);
+    }
+  }
+  c.globalAlpha=1;
+
+  // The hill beneath the tree.
+  c.beginPath(); c.moveTo(0,H);
+  for(let x=0;x<=W+3;x+=3) c.lineTo(x,ground(x));
+  c.lineTo(W,H); c.closePath();
+  c.fillStyle=gradient(c,816,1110,p.meadow); c.fill();
+  c.save(); c.clip();
+
+  for(let i=0;i<9000;i++) {
+    const x=r()*W, y=ground(x)+r()*280;
+    c.globalAlpha=.025+r()*.09;
+    ellipse(c,x,y,2+r()*42,.5+r()*5,
+      r()>.28?pick(p.grass):p.meadow[3],-.14+r()*.24);
+  }
+  c.restore();
+
+  // Broad cast shadow, broken up like a dry brush.
+  for(let i=0;i<280;i++) {
+    const a=r();
+    c.globalAlpha=.012+r()*.028;
+    ellipse(c,937-222*a,ground(937)+16+a*36+(r()-.5)*26,
+            12+r()*167,2+r()*12,p.snow?"#516b88":"#182f25",-.11);
+  }
+  c.globalAlpha=1;
+
+  // Meadow blades and flowers at three different depths.
+  c.lineCap="round";
+  for(let i=0;i<15700;i++) {
+    const x=r()*W;
+    const z=Math.pow(r(),1.45);
+    const y=ground(x)+z*245;
+    const h=2+r()*(7+z*20);
+    const lean=(r()-.34)*h*.66;
+    const color=pick(p.grass);
+    c.globalAlpha=(.28+r()*.58)*(p.snow?.63:1);
+    c.beginPath(); c.moveTo(x,y);
+    c.quadraticCurveTo(x+lean*.2,y-h*.63,x+lean,y-h);
+    c.strokeStyle=color; c.lineWidth=.35+r()*(.65+z); c.stroke();
+    if(r()<.033) {
+      const tx=x+lean, ty=y-h;
+      const s=.45+r()*1.65;
+      c.globalAlpha=.55+r()*.4;
+      ellipse(c,tx,ty,s*1.5,s,pick(p.flower),r()*2);
+      if(r()>.55) ellipse(c,tx+1.7,ty-1.6,s,s*.8,pick(p.flower));
+    }
+  }
+  c.globalAlpha=1;
+
+  // A few foreground stones.
+  for(let i=0;i<66;i++) {
+    const x=r()*W, y=ground(x)+r()*160;
+    const a=3+r()*17;
+    c.globalAlpha=.28+r()*.27;
+    ellipse(c,x,y,a*1.2,a*.23,p.meadow[3]);
+    polygon(c,[[x-a,y],[x-a*.7,y-a*.48],[x+.1*a,y-a*.66],
+       [x+a*.8,y-a*.39],[x+a,y]],p.snow?"#8099ab":"#645e47");
+    polygon(c,[[x-a*.7,y-a*.48],[x+.1*a,y-a*.66],
+       [x+a*.8,y-a*.39],[x-a*.05,y-a*.3]],p.snow?"#f5f4ec":"#b3a17a");
+  }
+  c.globalAlpha=1;
+
+  // The low dark wash keeps the season lettering legible.
+  const low=c.createLinearGradient(0,847,0,H);
+  low.addColorStop(0,"rgba(12,27,25,0)");
+  low.addColorStop(1,p.snow?"rgba(23,43,59,.55)":"rgba(12,27,22,.45)");
+  c.fillStyle=low; c.fillRect(0,847,W,H-847);
+  const corner=c.createRadialGradient(73,1048,10,73,1048,610);
+  corner.addColorStop(0,p.snow?"rgba(23,44,55,.43)":"rgba(14,32,25,.26)");
+  corner.addColorStop(1,"rgba(14,32,25,0)");
+  c.fillStyle=corner; c.fillRect(0,710,740,370);
+
+  return out;
+}
+
+const backgrounds=palettes.map((_,i)=>paintBackground(i));
+
+// Small painted foliage stamps. Each stamp has individual marks, transparent
+// gaps and a shaded side, rather than a solid geometric canopy.
+const leafPalettes=[
+  ["#76564e","#a06c68","#bd7977","#d78d8c","#e5a19c","#f0b4ad","#f7c8be","#ffddd0","#fff0dc"],
+  ["#324e30","#416235","#557b38","#699341","#86a64a","#a7bb55","#c0c968","#d6d87c"],
+  ["#654c24","#8c6528","#ad7b25","#ca952c","#dfaa32","#eebe4b","#f4cf67","#f9d984"],
+  ["#6e3824","#954627","#b35524","#ce6526","#e07b2d","#ee913a","#f6a64c","#f8b969"],
+  ["#622e26","#813b29","#9c422b","#b6492d","#ce5731","#df663b","#e77845","#f29158"]
+];
+
+function makeFoliage(kind,variant) {
+  const out=surface(112,112), c=out.getContext("2d");
+  const r=randomGenerator(7087+variant*1369);
+  const colors=leafPalettes[kind];
+  const blossom=kind===0;
+  const count=blossom?114:86;
+  const dots=[];
+  const phase=r()*TAU;
+  for(let i=0;i<count;i++) {
+    const a=r()*TAU;
+    const radius=Math.sqrt(r())*(.78+.22*sin(a*3+phase));
+    const x=56+cos(a)*radius*46;
+    const y=56+sin(a)*radius*40;
+    const light=clamp(.47+(x-56)*.003-(y-56)*.009+(r()-.5)*.8);
+    dots.push({x,y,light,a:r()*TAU,s:.55+r()*.95});
+  }
+  dots.sort((a,b)=>a.light-b.light);
+
+  for(let i=0;i<dots.length;i++) {
+    const d=dots[i];
+    const col=colors[Math.floor(d.light*(colors.length-1))];
+    if(i<count*.57) {
+      c.globalAlpha=blossom?.17:.22;
+      ellipse(c,d.x,d.y,8*d.s,5.5*d.s,col,d.a);
+    }
+    c.globalAlpha=.76+r()*.24;
+    if(blossom) {
+      const size=d.s*(1.45+r()*1.15);
+      for(let j=0;j<5;j++) {
+        const a=d.a+j*TAU/5;
+        ellipse(c,d.x+cos(a)*size,d.y+sin(a)*size,
+          size*1.3,size*.86,col,a);
+      }
+      c.globalAlpha=.76;
+      ellipse(c,d.x,d.y,size*.59,size*.59,
+        d.light>.55?"#e9ad72":"#b66b61");
+      if(i%4===0) {
+        c.globalAlpha=.85;
+        ellipse(c,d.x+1,d.y-2,size*.65,size*.44,"#fff4e8");
+      }
+    } else {
+      const a=d.a;
+      const size=d.s*(3+r()*2.9);
+      const dx=cos(a)*size, dy=sin(a)*size;
+      c.beginPath();
+      c.moveTo(d.x-dx,d.y-dy);
+      c.quadraticCurveTo(d.x-dy*.95,d.y+dx*.95,d.x+dx,d.y+dy);
+      c.quadraticCurveTo(d.x+dy*.82,d.y-dx*.82,d.x-dx,d.y-dy);
+      c.fillStyle=col; c.fill();
+      if(i%3===0) {
+        c.globalAlpha=.39;
+        line(c,d.x-dx*.7,d.y-dy*.7,d.x+dx*.5,d.y+dy*.5,
+          colors[Math.min(colors.length-1,Math.floor(d.light*colors.length)+1)],.65);
+      }
+    }
+  }
+  return out;
+}
+const foliage=leafPalettes.map((_,k)=>Array.from({length:12},(_,i)=>makeFoliage(k,i)));
+
+// Thin twigs, supporting boughs and trunk all share the same parent-linked
+// skeleton. Growth and wind therefore never detach a child from its parent.
+let nodes=[], clusters=[], roots=[], falling=[], snowflakes=[], birds=[];
+let seed=248731;
+const baseX=932;
+const baseY=ground(baseX)+12;
+
+function buildTree(value) {
+  seed=value;
+  const r=randomGenerator(value);
+  const range=(a,b)=>a+(b-a)*r();
+  const pick=a=>a[Math.floor(r()*a.length)];
+  nodes=[]; clusters=[]; roots=[]; falling=[]; snowflakes=[]; birds=[];
+
+  function add(parent,x,y,w,birth,depth) {
+    const n={
+      parent,x,y,w,birth,depth,
+      x0:x,y0:y,px:x,py:y,
+      phase:r()*TAU, shade:r(),
+      snow:.36+r()*.64,
+      grow:0, distance:0
+    };
+    nodes.push(n);
+    return n;
+  }
+  const base=add(null,0,0,39,0,0);
+  const trunk=[base];
+  const drift=range(-.16,.16);
+  const bend=range(-1,1);
+  const trunkValues=[
+    [0,-57,34], [9,-118,30], [15,-172,26],
+    [1,-225,23], [-12,-276,20], [-1,-327,17],
+    [25,-373,14], [39,-419,11], [33,-463,8]
+  ];
+  let parent=base;
+  for(let i=0;i<trunkValues.length;i++) {
+    const [x,y,w]=trunkValues[i];
+    const n=add(parent,x+(-y)*drift+sin(i*.85)*bend*19+range(-6,6),
+      y+range(-4,4),w*range(.94,1.08),.055+i*.077,0);
+    trunk.push(n); parent=n;
+  }
+
+  function cluster(n,scale=1) {
+    clusters.push({
+      node:n,
+      dx:range(-8,8),dy:range(-8,8),
+      size:range(46,83)*scale,
+      variant:Math.floor(r()*12),
+      order:r(), phase:r()*TAU, offset:r(),
+      tint:r(), turn:r(),
+      bloom:range(.01,.13),
+      shed:range(23.8,29.3),
+      layer:r()
+    });
+  }
+
+  function grow(start,angle,length,width,depth,birth,level) {
+    const bend=range(-.28,.28);
+    const segments=depth>=4?5:depth>=2?4:3;
+    const duration=.24+length*.00255;
+    let n=start;
+    let fork=start;
+    let currentAngle=angle;
+    for(let j=1;j<=segments;j++) {
+      const t=j/segments;
+      currentAngle=angle+bend*t+range(-.14,.14);
+      const step=length/segments*range(.88,1.12);
+      const w=Math.max(.36,width*(1-.46*t));
+      n=add(n,n.x+sin(currentAngle)*step,n.y-cos(currentAngle)*step,
+        w,birth+duration*t,level);
+      if(j===Math.ceil(segments*.55)) fork=n;
+      if(depth===0 && j===segments-1 && r()<.61) cluster(n,.79);
+      if(depth===1 && j===segments && r()<.68) cluster(n,.86);
+    }
+    if(depth===0) {
+      cluster(n,1);
+      return;
+    }
+    const sign=r()<.5?-1:1;
+    const lift=angle*.12;
+    const continuation=currentAngle+sign*range(.12,.43)-lift;
+    const lateral=currentAngle-sign*range(.42,.91)-lift;
+    const next=birth+duration;
+    grow(n,continuation,length*range(.62,.75),width*range(.64,.77),
+         depth-1,next,level+1);
+    grow(fork,lateral,length*range(.54,.72),width*range(.48,.65),
+         depth-1,next-duration*.34+range(0,.12),level+1);
+    if(depth>=2 && r()<.45) {
+      const other=currentAngle+sign*range(.52,1.02)-lift;
+      grow(fork,other,length*range(.41,.6),width*range(.39,.52),
+         depth-1,next-duration*.22+range(0,.15),level+1);
+    }
+  }
+
+  const limbs=[
+    [3,-1.34,184,16,5],
+    [4,1.32,181,15.5,5],
+    [5,-.94,168,13.3,5],
+    [6,1.02,161,13.2,5],
+    [7,-.82,145,11.3,5],
+    [7,.62,139,10.5,5],
+    [8,-.34,129,9.3,5],
+    [9,.28,125,7.4,5],
+    [9,-.35,111,6.1,4]
+  ];
+  for(const [idx,a,l,w,d] of limbs) {
+    grow(trunk[idx],a+range(-.18,.18),l*range(.86,1.14),
+         w*range(.91,1.09),d,trunk[idx].birth+range(.02,.13),1);
+  }
+
+  // Normalize only the outer envelope, preserving every seeded branch.
+  let minX=0,maxX=0,minY=0,last=0;
+  for(const n of nodes) {
+    minX=Math.min(minX,n.x); maxX=Math.max(maxX,n.x);
+    minY=Math.min(minY,n.y); last=Math.max(last,n.birth);
+  }
+  const totalWidth=range(1040,1150);
+  const scaleX=totalWidth/(maxX-minX);
+  const scaleY=range(704,751)/-minY;
+  const centerAdjust=clamp(-(minX+maxX)*scaleX*.27,-97,97);
+  const timeScale=4.52/last;
+  for(const n of nodes) {
+    const h=-n.y/-minY;
+    n.x0=baseX+n.x*scaleX+centerAdjust*h;
+    n.y0=baseY+n.y*scaleY;
+    n.birth*=timeScale;
+    n.flex=h*h*(.8+n.depth*.055);
+    n.w*=.91;
+    n.px=n.x0; n.py=n.y0;
+  }
+  for(const b of clusters) {
+    b.birth=b.node.birth+b.bloom;
+    b.size*=clamp(scaleX, .88,1.16);
+  }
+  clusters.sort((a,b)=>a.layer-b.layer);
+
+  // Exposed, slowly tapering roots.
+  for(let i=0;i<14;i++) {
+    const dir=i%2===0?-1:1;
+    const len=range(41,143);
+    const start=range(-21,21);
+    const pts=[];
+    for(let j=0;j<=7;j++) {
+      const t=j/7;
+      const x=baseX+start*(1-t)+dir*len*Math.pow(t,1.28);
+      pts.push({
+        x, y:lerp(baseY-range(3,25),ground(x)+range(5,14),Math.sqrt(t)),
+        w:range(8,17)*(1-t)+.3
+      });
+    }
+    roots.push(pts);
+  }
+
+  // Each falling leaf gets its own release time, path and resting place.
+  for(let i=0;i<2700;i++) {
+    const b=pick(clusters);
+    const sourceX=b.node.x0+b.dx+range(-24,24);
+    const sourceY=b.node.y0+b.dy+range(-22,22);
+    const landingX=sourceX+range(-40,230)+80*sin(i*1.38);
+    const landY=ground(landingX)+range(1,41)-range(0,10);
+    falling.push({
+      b,sourceX,sourceY,landingX,landY,
+      start:b.shed+range(-1.16,.32),
+      duration:range(1.7,3.8)*( .62+.6*clamp((landY-sourceY)/670)),
+      phase:r()*TAU, swing:range(9,43), spin:range(4,11),
+      size:range(2.2,5.8),
+      color:pick(["#d57c2c","#eeae3e","#ab4928","#e79633","#c65c27","#e6bf5b","#bb5d31"]),
+      sink:range(30.2,34.4)
+    });
+  }
+  for(let i=0;i<720;i++) {
+    snowflakes.push({x:r()*W,y:r()*H,z:r(),phase:r()*TAU,speed:range(25,82)});
+  }
+  for(let i=0;i<7;i++) {
+    birds.push({x:range(1380,1780),y:range(385,495),
+      s:range(3.2,7.5),phase:r()*TAU});
+  }
+}
+
+function updateSkeleton(age,t) {
+  const wind=sin(t*.72)*.75+sin(t*.33+1.1)*.52+sin(t*1.17)*.18;
+  for(let i=0;i<nodes.length;i++) {
+    const n=nodes[i], p=n.parent;
+    if(!p) {
+      n.px=baseX; n.py=baseY; n.grow=1;
+      continue;
+    }
+    const g=age>=5?1:ramp(p.birth,n.birth+.035,age);
+    n.grow=g;
+    if(g===0) {
+      n.px=p.px; n.py=p.py; continue;
+    }
+    const local=sin(t*1.29+n.x0*.009+n.y0*.003)
+               +.44*sin(t*1.82+n.y0*.021);
+    const dx=n.flex*(wind*13+local*4.6);
+    const dy=n.flex*(sin(t*.85+n.x0*.007)*2.2+local*1.5);
+    n.px=lerp(p.px,n.x0+dx,g);
+    n.py=lerp(p.py,n.y0+dy,g);
+  }
+}
+
+const bark=["#483a30","#503e32","#49392f","#573f31","#42352d","#594536"];
+
+function branchShape(c,x1,y1,x2,y2,w1,w2,color) {
+  const dx=x2-x1,dy=y2-y1;
+  const len=Math.sqrt(dx*dx+dy*dy);
+  if(len<.08) return;
+  const nx=-dy/len,ny=dx/len;
+  c.beginPath();
+  c.moveTo(x1+nx*w1,y1+ny*w1);
+  c.lineTo(x2+nx*w2,y2+ny*w2);
+  c.lineTo(x2-nx*w2,y2-ny*w2);
+  c.lineTo(x1-nx*w1,y1-ny*w1);
+  c.closePath(); c.fillStyle=color; c.fill();
+}
+
+function paintBranches(age,snow) {
+  const c=ctx;
+  c.lineCap="round";
+  const thick=ramp(0,3.7,age);
+  const initial=.23+.77*thick;
+  for(const n of nodes) {
+    const p=n.parent;
+    if(!p || n.grow<=.002) continue;
+    const g=n.grow;
+    const widthScale=initial*(.48+.52*g);
+    const w2=n.w*widthScale;
+    const w1=Math.min(p.w,n.w*(n.depth===0?1.36:1.55))*widthScale;
+    const x1=p.px,y1=p.py,x2=n.px,y2=n.py;
+    if(w2<1.6) {
+      line(c,x1,y1,x2,y2,n.shade>.43?"#49392f":"#574235",
+           Math.max(.36,(w1+w2)*.87));
+      continue;
+    }
+    const color=bark[Math.floor(n.shade*bark.length)];
+    branchShape(c,x1,y1,x2,y2,w1,w2,color);
+    ellipse(c,x2,y2,w2,w2,color);
+    if(w2>2.2) {
+      const dx=x2-x1,dy=y2-y1;
+      const len=Math.hypot(dx,dy)||1;
+      const nx=-dy/len,ny=dx/len;
+      const lit=nx*.86-ny*.5;
+      const side=lit>=0?1:-1;
+      const a=x1+nx*w1*.61*side;
+      const b=y1+ny*w1*.61*side;
+      const u=x2+nx*w2*.6*side;
+      const v=y2+ny*w2*.6*side;
+      branchShape(c,a,b,u,v,w1*.22,w2*.27,
+        n.depth===0?"#836046":"#76523b");
+      if(w2>5) {
+        const count=Math.floor(w2*.65);
+        for(let j=0;j<count;j++) {
+          const s=sin(n.phase+j*4.33)*.84;
+          const q=.25+.7*(.5+.5*sin(j*9+n.phase));
+          const rad=lerp(w1,w2,q);
+          const xx=lerp(x1,x2,q)+nx*rad*s;
+          const yy=lerp(y1,y2,q)+ny*rad*s;
+          const k=Math.max(0,q-.3-.21*cos(j*2.6+n.phase));
+          c.beginPath();
+          c.moveTo(lerp(x1,x2,k)+nx*lerp(w1,w2,k)*s,
+                   lerp(y1,y2,k)+ny*lerp(w1,w2,k)*s);
+          c.quadraticCurveTo((xx+x1+nx*w1*s)*.5+cos(j)*1.5,
+                             (yy+y1+ny*w1*s)*.5,xx,yy);
+          c.lineWidth=.45+(j%3)*.51;
+          c.strokeStyle=j%3?"rgba(33,26,23,.32)":"rgba(191,142,88,.31)";
+          c.stroke();
+        }
+      }
+    }
+  }
+  if(age>.15) {
+    const g=ramp(.15,2.1,age);
+    for(const pts of roots) {
+      for(let i=1;i<pts.length;i++) {
+        const a=pts[i-1],b=pts[i];
+        const f=clamp(g*7-i+1);
+        if(f<=0) continue;
+        const x=lerp(a.x,b.x,f),y=lerp(a.y,b.y,f);
+        branchShape(c,a.x,a.y,x,y,a.w*g,b.w*g,"#49392d");
+        line(c,a.x,a.y-a.w*.65,x,y-b.w*.65,"#77573b",Math.max(.4,b.w*.25*g));
+      }
+    }
+  }
+
+  // Snow accumulates along upward-facing edges, not underneath branches.
+  if(snow>.005) {
+    for(const n of nodes) {
+      const p=n.parent;
+      if(!p || n.grow<.9) continue;
+      const dx=n.px-p.px,dy=n.py-p.py;
+      const length=Math.hypot(dx,dy)||1;
+      const horizontal=Math.abs(dx)/length;
+      const coverage=snow*n.snow*(.16+.84*horizontal);
+      if(coverage<.11 || n.w<.46) continue;
+      const width=Math.min(8.7,.8+n.w*.62)*coverage;
+      const offset=n.w*(.53+.4*horizontal);
+      const nx=dy/length*Math.sign(dx||1);
+      const ny=-Math.abs(dx)/length;
+      const x1=p.px+nx*offset,y1=p.py+ny*offset;
+      const x2=n.px+nx*offset*.8,y2=n.py+ny*offset*.8;
+      line(c,x1,y1+1,x2,y2+1,"#b6c8d0",width*1.27);
+      line(c,x1,y1,x2,y2,"#f4f3e9",width);
+      if(n.w>2 && horizontal>.4) {
+        ellipse(c,x1,y1,width*.72,width*.57,"#e9eff0");
+      }
+    }
+    for(const pts of roots) {
+      for(let i=1;i<pts.length;i++) {
+        const a=pts[i-1],b=pts[i];
+        line(c,a.x,a.y-a.w*.7,b.x,b.y-b.w*.7,"#e5e9e8",
+          snow*(1+b.w*.68));
+      }
+    }
+  }
+}
+
+function stamp(b,kind,x,y,size,alpha) {
+  if(alpha<.012 || size<.5) return;
+  ctx.globalAlpha=alpha;
+  ctx.drawImage(foliage[kind][b.variant],x-size*.5,y-size*.5,size,size);
+}
+
+function paintFoliage(age,t,cycle,layer) {
+  for(const b of clusters) {
+    if((b.layer<.33)!==layer) continue;
+    const n=b.node;
+    const grown=ramp(b.birth,b.birth+.36,age);
+    if(grown<.001) continue;
+    let scale=grown;
+    let opacity=1;
+    let kind=0, alternate=-1, mix=0;
+
+    // Spring buds appear at different times after the winter thaw.
+    if(cycle<1.9 && age>5) {
+      scale*=ramp(b.offset*.95,1.08+b.offset*.81,cycle);
+    }
+    if(cycle>=8 && cycle<12.5) {
+      mix=ramp(8.15+b.turn*1.45,10.85+b.turn*1.24,cycle);
+      alternate=1;
+    } else if(cycle>=12.5 && cycle<19) {
+      kind=1;
+    } else if(cycle>=19 && cycle<30) {
+      const a=19+b.turn*3.1;
+      const autumnColor=b.tint<.24?2:b.tint<.72?3:4;
+      if(cycle<a+1.8) {
+        kind=1; alternate=2; mix=ramp(a,a+1.8,cycle);
+      } else {
+        kind=2; alternate=autumnColor;
+        mix=ramp(a+1.7,a+3.45,cycle);
+      }
+      const loss=ramp(b.shed-1.15,b.shed+.38,cycle);
+      opacity=1-loss;
+      scale*=1-loss*.47;
+    } else if(cycle>=30) {
+      continue;
+    }
+    if(scale<.004 || opacity<.01) continue;
+
+    const flutter=sin(t*1.79+b.phase+n.x0*.014);
+    const x=n.px+b.dx+flutter*1.25;
+    const y=n.py+b.dy+cos(t*1.65+b.phase)*1.1;
+    const fullness=kind===0?1:1.07;
+    const size=b.size*scale*fullness*(1+flutter*.017);
+    let alpha=opacity*(layer?.82:1);
+    if(alternate>=0 && mix>0) {
+      stamp(b,kind,x,y,size,alpha*(1-mix));
+      stamp(b,alternate,x,y,size*1.055,alpha*mix);
+    } else stamp(b,kind,x,y,size,alpha);
+  }
+  ctx.globalAlpha=1;
+}
+
+function paintFallingLeaves(cycle,front) {
+  if(cycle<22 || cycle>34.5) return;
+  const c=ctx;
+  for(let i=0;i<falling.length;i++) {
+    const q=falling[i];
+    if((i%3===0)!==front) continue;
+    const u=(cycle-q.start)/q.duration;
+    if(u<0 || cycle>q.sink+.7) continue;
+    const p=clamp(u);
+    const a=q.phase+p*q.spin;
+    let x,y,rx,ry,angle;
+    if(u<1) {
+      x=lerp(q.sourceX,q.landingX,p)+sin(p*Math.PI)*q.swing*sin(a);
+      y=lerp(q.sourceY,q.landY,Math.pow(p,1.27))
+        +sin(p*Math.PI)*8*sin(a*1.4);
+      rx=q.size*(.28+Math.abs(cos(a))*.72);
+      ry=q.size*.54;
+      angle=a;
+    } else {
+      x=q.landingX;y=q.landY;
+      rx=q.size*1.14;ry=q.size*.47;
+      angle=sin(a)*.47;
+    }
+    c.globalAlpha=(1-ramp(q.sink,q.sink+.7,cycle))*(u<1?.94:.87);
+    ellipse(c,x,y,rx,ry,q.color,angle);
+    if(i%4===0) line(c,x-rx*.7,y,x+rx*.6,y-.5,"#f1bd65",.55);
+  }
+  c.globalAlpha=1;
+}
+
+function paintPetals(age,t,cycle) {
+  if(cycle>12.8 || age<2.8) return;
+  const alpha=ramp(2.8,5.3,age)*(1-ramp(9.6,12.8,cycle));
+  if(alpha<.01) return;
+  for(let i=0;i<165;i++) {
+    const b=clusters[(i*79+7)%clusters.length];
+    if(age<b.birth+.3) continue;
+    const phase=i*2.41;
+    const p=mod(t*(.093+.017*sin(phase))+i*.3819,1);
+    const y=lerp(b.node.py,ground(b.node.px)+17,p);
+    const x=b.node.px+p*155+sin(phase+p*12)*26*p+sin(t*.72)*13;
+    const s=1.3+1.7*(.5+.5*sin(phase*7));
+    ctx.globalAlpha=alpha*ramp(0,.1,p)*(1-ramp(.78,1,p))*.87;
+    ellipse(ctx,x,y,s*(.42+.58*Math.abs(sin(phase+t*2.3))),
+      s*.62,i%3?"#ffdccb":"#e6a49c",phase+t*1.8);
+  }
+  ctx.globalAlpha=1;
+}
+
+function paintSnow(t,cycle,front) {
+  if(cycle<29) return;
+  const amount=ramp(29,32.6,cycle)*(1-ramp(37.8,40,cycle));
+  if(amount<.01) return;
+  for(const f of snowflakes) {
+    if((f.z>.65)!==front) continue;
+    const x=mod(f.x+t*(13+f.z*17)+sin(t*.65+f.phase)*23,W+60)-30;
+    const y=mod(f.y+t*f.speed,H+30)-15;
+    const size=.5+f.z*f.z*2.45;
+    ctx.globalAlpha=amount*(.26+f.z*.62);
+    ellipse(ctx,x,y,size,size*.94,"#fffdf4");
+  }
+  ctx.globalAlpha=1;
+}
+
+function paintBirds(t,cycle) {
+  ctx.lineCap="round";
+  const amount=cycle>=29?1-ramp(29,32,cycle):1;
+  for(const b of birds) {
+    const x=b.x+sin(t*.123+b.phase)*30-t%220*.15;
+    const y=b.y+sin(t*.26+b.phase)*5;
+    const a=b.s*(.24+.32*sin(t*1.83+b.phase));
+    ctx.globalAlpha=.45*amount;
+    ctx.beginPath();
+    ctx.moveTo(x-b.s,y-a);
+    ctx.quadraticCurveTo(x-b.s*.26,y-a-1,x,y+1.6);
+    ctx.quadraticCurveTo(x+b.s*.38,y-a-1,x+b.s,y-a*.74);
+    ctx.strokeStyle="#43534d";ctx.lineWidth=1.2;ctx.stroke();
+  }
+  ctx.globalAlpha=1;
+}
+
+function paintLight(t,cycle) {
+  // A slow, almost imperceptible shift of sunlight over the landscape.
+  const a=.035+.02*sin(t*.4);
+  const g=ctx.createRadialGradient(1445,302,90,1445,302,1060);
+  const color=cycle>29?"230,239,250":"255,225,164";
+  g.addColorStop(0,`rgba(${color},${a*1.9})`);
+  g.addColorStop(1,`rgba(${color},0)`);
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+}
+
+function paintBackdrop(cycle) {
+  let first=0,second=0,mix=0;
+  if(cycle<8) {
+    first=0;
+  } else if(cycle<12) {
+    first=0;second=1;mix=ramp(8,12,cycle);
+  } else if(cycle<18) {
+    first=1;
+  } else if(cycle<22) {
+    first=1;second=2;mix=ramp(18,22,cycle);
+  } else if(cycle<28) {
+    first=2;
+  } else if(cycle<32.8) {
+    first=2;second=3;mix=ramp(28,32.8,cycle);
+  } else if(cycle<37.4) {
+    first=3;
+  } else {
+    first=3;second=0;mix=ramp(37.4,40,cycle);
+  }
+  ctx.globalAlpha=1;
+  ctx.drawImage(backgrounds[first],0,0);
+  if(mix>.001) {
+    ctx.globalAlpha=mix;
+    ctx.drawImage(backgrounds[second],0,0);
+    ctx.globalAlpha=1;
+  }
+}
+
+const seasonNames=["Spring","Summer","Autumn","Winter"];
+const seasonText=document.getElementById("season");
+const segments=[...document.querySelectorAll(".segment")];
+const bars=segments.map(el=>el.querySelector("i"));
+const input=document.getElementById("seed");
+const pauseButton=document.getElementById("pause");
+const pauseIcon=document.getElementById("pauseIcon");
+
+let elapsed=0,seasonOffset=0,paused=false;
+let lastFrame=performance.now(),lastName=-1;
+let dirty=true;
+
+function draw() {
+  const t=elapsed;
+  const cycle=mod(elapsed+seasonOffset,40);
+  const age=Math.min(elapsed,5.1);
+  const snow=ramp(29.1,33.5,cycle)*(1-ramp(37.6,40,cycle));
+  paintBackdrop(cycle);
+  paintBirds(t,cycle);
+  paintSnow(t,cycle,false);
+  updateSkeleton(age,t);
+  paintFallingLeaves(cycle,false);
+  paintFoliage(age,t,cycle,true);
+  paintBranches(age,snow);
+  paintFoliage(age,t,cycle,false);
+  paintPetals(age,t,cycle);
+  paintFallingLeaves(cycle,true);
+  paintSnow(t,cycle,true);
+  paintLight(t,cycle);
+
+  const index=Math.floor(cycle/10);
+  if(index!==lastName) {
+    seasonText.textContent=seasonNames[index];
+    lastName=index;
+    segments.forEach((el,i)=>{
+      if(i===index) el.setAttribute("aria-current","true");
+      else el.removeAttribute("aria-current");
+    });
+  }
+  for(let i=0;i<4;i++) {
+    bars[i].style.transform=`scaleX(${clamp((cycle-i*10)/10)})`;
+  }
+}
+
+function tick(now) {
+  const dt=Math.max(0,(now-lastFrame)/1000);
+  lastFrame=now;
+  if(!paused && !document.hidden) {
+    elapsed+=dt;
+    dirty=true;
+  }
+  if(dirty) {
+    draw();
+    dirty=false;
+  }
+  requestAnimationFrame(tick);
+}
+
+function setPaused(value) {
+  paused=value;
+  pauseButton.title=value?"Play animation":"Pause animation";
+  pauseButton.setAttribute("aria-label",pauseButton.title);
+  pauseIcon.innerHTML=value
+    ?'<path d="M3 1.5L12 7l-9 5.5z"/>'
+    :'<path d="M3 2h2.5v10H3zM8.5 2H11v10H8.5z"/>';
+  lastFrame=performance.now();
+  dirty=true;
+}
+
+function regrow(value) {
+  const n=Number(value);
+  if(!Number.isSafeInteger(n) || n<0 || n>999999999) {
+    input.value=String(seed);
+    return;
+  }
+  input.value=String(n);
+  buildTree(n);
+  elapsed=0;
+  seasonOffset=0;
+  setPaused(false);
+  draw();
+  lastFrame=performance.now();
+}
+
+input.addEventListener("input",()=>{
+  input.value=input.value.replace(/\D/g,"").slice(0,9);
+});
+input.addEventListener("focus",()=>input.select());
+input.addEventListener("keydown",event=>{
+  if(event.key==="Escape") {
+    input.value=String(seed);
+    input.blur();
+  }
+});
+document.getElementById("seedForm").addEventListener("submit",event=>{
+  event.preventDefault();
+  if(input.value.trim()==="") {
+    input.value=String(seed);
+    return;
+  }
+  regrow(input.value);
+  input.blur();
+});
+
+document.getElementById("new").addEventListener("click",()=>{
+  let next;
+  do {
+    const a=new Uint32Array(1);
+    crypto.getRandomValues(a);
+    next=100000+a[0]%900000;
+  } while(next===seed);
+  regrow(next);
+});
+
+pauseButton.addEventListener("click",()=>setPaused(!paused));
+segments.forEach((segment,i)=>{
+  segment.addEventListener("click",()=>{
+    if(elapsed<5.1) elapsed=5.1;
+    seasonOffset=i*10+2-elapsed;
+    dirty=true;
+  });
+});
+
+document.addEventListener("keydown",event=>{
+  if(event.code==="Space" && event.target!==input &&
+     event.target.tagName!=="BUTTON") {
+    event.preventDefault();
+    setPaused(!paused);
+  }
+});
+document.addEventListener("visibilitychange",()=>{
+  lastFrame=performance.now();
+});
+
+buildTree(seed);
+draw();
+lastFrame=performance.now();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

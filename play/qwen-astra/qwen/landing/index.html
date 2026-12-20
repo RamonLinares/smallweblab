@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen — the smart desk lamp</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10' fill='%23ffb44d'/%3E%3C/svg%3E">
+<style>
+/* ---------- tokens ---------- */
+*,*::before,*::after{box-sizing:border-box}
+html{--nav-h:66px;--max:1180px;--r:18px;--ease:cubic-bezier(.22,.61,.36,1)}
+html[data-theme="light"]{
+  --bg:#faf8f4; --bg-soft:#ffffff; --bg-alt:#f2eee6; --card:#ffffff;
+  --text:#14181e; --muted:#5d6673; --line:rgba(18,22,28,.10); --line-2:rgba(18,22,28,.06);
+  --shadow:0 20px 45px -28px rgba(18,22,28,.45);
+  --accent:#b9701f; --accent-2:#8a4f10; --accent-soft:rgba(255,180,77,.20);
+  --nav-bg:rgba(250,248,244,.78);
+  --desk:#c9a273; --desk-2:#a8814f; --shade:#2a3037; --shade-line:#454d57;
+  --metal-a:#39404a; --metal-b:#828b99; --metal-c:#2b3138; --joint:#59616d;
+  --hero-glow:.10; --pool-a:.50;
+}
+html[data-theme="dark"]{
+  --bg:#0d1014; --bg-soft:#12161c; --bg-alt:#101419; --card:#151a21;
+  --text:#eef2f7; --muted:#98a3b2; --line:rgba(255,255,255,.12); --line-2:rgba(255,255,255,.06);
+  --shadow:0 24px 50px -30px rgba(0,0,0,.9);
+  --accent:#f0a94a; --accent-2:#ffd08f; --accent-soft:rgba(255,180,77,.16);
+  --nav-bg:rgba(13,16,20,.72);
+  --desk:#3b3126; --desk-2:#2a2219; --shade:#1c2128; --shade-line:#39424e;
+  --metal-a:#2b323b; --metal-b:#6d7683; --metal-c:#20262d; --joint:#4b5460;
+  --hero-glow:.16; --pool-a:.62;
+}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.6;
+  transition:background .35s var(--ease),color .35s var(--ease);
+}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 32px}
+h1,h2,h3{line-height:1.12;letter-spacing:-.025em;margin:0}
+p{margin:0}
+img,svg{display:block}
+::selection{background:var(--accent-soft)}
+
+/* ---------- nav ---------- */
+.nav{
+  position:sticky;top:0;z-index:60;height:var(--nav-h);
+  background:var(--nav-bg);backdrop-filter:saturate(180%) blur(14px);
+  -webkit-backdrop-filter:saturate(180%) blur(14px);
+  border-bottom:1px solid transparent;transition:border-color .3s var(--ease),box-shadow .3s var(--ease);
+}
+.nav.stuck{border-bottom-color:var(--line);box-shadow:0 10px 30px -26px rgba(0,0,0,.7)}
+.nav-inner{max-width:var(--max);margin:0 auto;height:var(--nav-h);padding:0 32px;display:flex;align-items:center;gap:22px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;letter-spacing:-.02em;margin-right:auto}
+.brand-mark{width:22px;height:22px;border-radius:50%;
+  background:radial-gradient(circle at 35% 32%,#ffd79a,#ffb44d 55%,#e08a25);
+  box-shadow:0 0 0 4px var(--accent-soft)}
+.nav-links{display:flex;align-items:center;gap:6px;list-style:none;margin:0;padding:0}
+.nav-link{
+  display:block;padding:9px 14px;border-radius:10px;text-decoration:none;color:var(--muted);
+  font-size:15px;font-weight:500;transition:color .2s var(--ease),background .2s var(--ease)}
+.nav-link:hover,.nav-link:focus-visible{color:var(--text);background:var(--accent-soft);outline:none}
+.icon-btn{
+  width:40px;height:40px;display:grid;place-items:center;border-radius:12px;cursor:pointer;
+  border:1px solid var(--line);background:var(--bg-soft);color:var(--text);
+  transition:transform .2s var(--ease),border-color .2s var(--ease),background .2s var(--ease)}
+.icon-btn:hover{transform:translateY(-1px);border-color:var(--accent)}
+.icon-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.icon-btn svg{width:19px;height:19px}
+.theme-dark-only,.theme-light-only{display:none}
+html[data-theme="dark"] .theme-dark-only{display:block}
+html[data-theme="dark"] .theme-light-only{display:none}
+html[data-theme="light"] .theme-light-only{display:block}
+html[data-theme="light"] .theme-dark-only{display:none}
+.burger{display:none}
+.burger span{display:block;width:18px;height:2px;border-radius:2px;background:var(--text);transition:transform .3s var(--ease),opacity .2s var(--ease)}
+.burger span+span{margin-top:4px}
+
+/* ---------- hero ---------- */
+#hero{position:relative;overflow:hidden;min-height:92vh;display:flex;align-items:center;--lamp-light:rgb(255,180,77)}
+.hero-glow{
+  position:absolute;inset:-20% -10% auto -10%;height:140%;pointer-events:none;
+  background:radial-gradient(46% 52% at 62% 42%,var(--lamp-light),transparent 68%);
+  opacity:var(--hero-glow);transition:opacity .4s var(--ease)}
+.hero-grid{position:relative;display:grid;grid-template-columns:1.02fr .98fr;gap:56px;align-items:center;padding:70px 0}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--accent);background:var(--accent-soft);
+  padding:7px 13px;border-radius:999px}
+h1{font-size:clamp(46px,4.6vw,80px);margin:22px 0 0}
+.lede{margin-top:20px;font-size:19px;color:var(--muted);max-width:46ch}
+.hero-cta{display:flex;gap:14px;margin-top:34px;flex-wrap:wrap}
+.btn{
+  font:inherit;font-weight:600;font-size:15px;padding:14px 22px;border-radius:12px;cursor:pointer;
+  border:1px solid var(--line);background:var(--bg-soft);color:var(--text);
+  transition:transform .2s var(--ease),box-shadow .2s var(--ease),border-color .2s var(--ease)}
+.btn:hover{transform:translateY(-2px);box-shadow:var(--shadow);border-color:var(--accent)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.btn.primary{background:linear-gradient(180deg,#ffc36b,#f0a03c);border-color:#e79a33;color:#2a1c07}
+.hero-chip{
+  display:inline-flex;align-items:center;gap:14px;margin-top:38px;padding:12px 16px;border-radius:14px;
+  border:1px solid var(--line);background:var(--bg-soft);box-shadow:var(--shadow)}
+.chip-label{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.chip-value{font-variant-numeric:tabular-nums;font-weight:700;font-size:17px}
+.chip-bar{width:132px;height:6px;border-radius:999px;background:var(--line-2);overflow:hidden}
+.chip-fill{display:block;height:100%;width:12%;border-radius:999px;
+  background:linear-gradient(90deg,#ffb44d,#e9f2ff);transition:width .12s linear}
+.lamp-stage{position:relative;display:grid;place-items:center}
+.lamp{width:100%;max-width:560px;height:auto}
+
+/* lamp parts */
+.desk{fill:var(--desk)}
+.desk-face{fill:var(--desk-2)}
+.metal{fill:url(#metalGrad)}
+.metal-lite{fill:url(#metalGrad)}
+.shade{fill:var(--shade);stroke:var(--shade-line);stroke-width:2;stroke-linejoin:round}
+.joint{fill:var(--joint)}
+.emitter{fill:var(--lamp-light)}
+.cone{fill:url(#coneGrad)}
+.pool{fill:var(--lamp-light);opacity:var(--pool-a);filter:url(#soft)}
+.halo{fill:url(#haloGrad);filter:url(#soft)}
+.dot{fill:var(--lamp-light)}
+.m1{stop-color:var(--metal-a)}
+.m2{stop-color:var(--metal-b)}
+.m3{stop-color:var(--metal-c)}
+.ct{stop-color:var(--lamp-light);stop-opacity:.55}
+.cb{stop-color:var(--lamp-light);stop-opacity:0}
+.hi{stop-color:var(--lamp-light);stop-opacity:.55}
+.ho{stop-color:var(--lamp-light);stop-opacity:0}
+
+/* ---------- sections ---------- */
+section{scroll-margin-top:calc(var(--nav-h) + 14px)}
+.sec{padding:104px 0}
+.sec-alt{background:var(--bg-alt);border-block:1px solid var(--line-2)}
+.sec-head{max-width:640px;margin-bottom:52px}
+.sec-head h2{font-size:clamp(32px,2.9vw,46px)}
+.sec-head p{margin-top:14px;color:var(--muted);font-size:17px}
+
+/* features */
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:30px;
+  box-shadow:var(--shadow);transition:transform .25s var(--ease),border-color .25s var(--ease)}
+.card:hover{transform:translateY(-4px);border-color:var(--accent)}
+.card h3{font-size:21px;margin-bottom:10px}
+.card p{color:var(--muted);font-size:15.5px}
+.f-icon{
+  width:46px;height:46px;border-radius:13px;display:grid;place-items:center;margin-bottom:20px;
+  background:var(--accent-soft);color:var(--accent)}
+.f-icon svg{width:23px;height:23px}
+
+/* specs */
+.spec-shell{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;max-width:820px}
+table{width:100%;border-collapse:collapse}
+tbody tr{border-top:1px solid var(--line-2)}
+tbody tr:first-child{border-top:none}
+tbody tr:hover{background:var(--accent-soft)}
+th,td{padding:19px 26px;text-align:left;font-size:16px}
+th{color:var(--muted);font-weight:500;width:46%}
+td{font-weight:600;font-variant-numeric:tabular-nums}
+
+/* pricing */
+.price-head{display:flex;justify-content:space-between;align-items:flex-end;gap:26px;flex-wrap:wrap}
+.switch{display:inline-flex;padding:5px;gap:4px;border:1px solid var(--line);border-radius:999px;background:var(--bg-soft)}
+.cur-btn{
+  font:inherit;font-weight:600;font-size:14px;padding:9px 20px;border-radius:999px;border:0;cursor:pointer;
+  background:transparent;color:var(--muted);transition:background .2s var(--ease),color .2s var(--ease)}
+.cur-btn[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+.cur-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:46px;align-items:start}
+.tier{
+  position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  padding:34px 30px;box-shadow:var(--shadow);transition:transform .25s var(--ease)}
+.tier:hover{transform:translateY(-4px)}
+.tier.popular{border-color:var(--accent);box-shadow:0 26px 60px -34px rgba(240,160,60,.75)}
+.badge{
+  position:absolute;top:-13px;left:30px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  padding:6px 12px;border-radius:999px;color:#2a1c07;background:linear-gradient(180deg,#ffc36b,#f0a03c)}
+.tier h3{font-size:22px}
+.tier .desc{margin-top:8px;color:var(--muted);font-size:15px;min-height:48px}
+.price{margin:22px 0 6px;display:flex;align-items:baseline;gap:10px}
+.amount{font-size:44px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;transition:opacity .18s var(--ease)}
+.amount.flip{opacity:.25}
+.per{color:var(--muted);font-size:14px}
+.tier ul{list-style:none;margin:20px 0 26px;padding:0}
+.tier li{padding:9px 0 9px 26px;position:relative;font-size:15px;color:var(--muted);border-top:1px solid var(--line-2)}
+.tier li::before{content:"";position:absolute;left:2px;top:16px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.note{margin-top:26px;font-size:14px;color:var(--muted)}
+
+/* faq */
+.faq{max-width:860px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.faq-item+.faq-item{border-top:1px solid var(--line-2)}
+.faq-q{
+  width:100%;font:inherit;font-weight:600;font-size:17px;text-align:left;color:var(--text);cursor:pointer;
+  background:transparent;border:0;padding:22px 26px;display:flex;align-items:center;gap:18px}
+.faq-q:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.faq-q:hover{background:var(--accent-soft)}
+.chev{margin-left:auto;flex:none;width:20px;height:20px;transition:transform .3s var(--ease);color:var(--muted)}
+.faq-item.open .chev{transform:rotate(180deg);color:var(--accent)}
+.faq-a{max-height:0;overflow:hidden;transition:max-height .35s var(--ease)}
+.faq-a p{padding:0 26px 24px;color:var(--muted);font-size:15.5px;max-width:74ch}
+
+/* footer */
+footer{border-top:1px solid var(--line);padding:44px 0;text-align:center;color:var(--muted);font-size:15px}
+
+/* ---------- responsive ---------- */
+@media (max-width:1000px){
+  .hero-grid{grid-template-columns:1fr;gap:36px;padding:56px 0}
+  .cards,.tiers{grid-template-columns:1fr}
+  .tier .desc{min-height:0}
+}
+@media (max-width:600px){
+  .wrap,.nav-inner{padding:0 18px}
+  .burger{display:block}
+  .nav-links{
+    position:absolute;top:calc(var(--nav-h) - 6px);left:14px;right:14px;flex-direction:column;align-items:stretch;gap:2px;
+    background:var(--bg-soft);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:var(--shadow);
+    opacity:0;visibility:hidden;transform:translateY(-8px);transition:opacity .22s var(--ease),transform .22s var(--ease),visibility .22s}
+  .nav.open .nav-links{opacity:1;visibility:visible;transform:translateY(0)}
+  .nav-link{padding:12px 14px}
+  .sec{padding:72px 0}
+  th,td{padding:15px 18px;font-size:15px}
+  h1{font-size:40px}
+  .hero-chip{flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *{transition-duration:.01ms !important;animation-duration:.01ms !important}
+}
+</style>
+</head>
+<body>
+
+<header class="nav" id="nav">
+  <div class="nav-inner">
+    <div class="brand"><span class="brand-mark"></span>Lumen</div>
+    <nav aria-label="Primary">
+      <ul class="nav-links" id="navLinks">
+        <li><a class="nav-link" href="#features">Features</a></li>
+        <li><a class="nav-link" href="#specs">Specs</a></li>
+        <li><a class="nav-link" href="#pricing">Pricing</a></li>
+        <li><a class="nav-link" href="#faq">FAQ</a></li>
+      </ul>
+    </nav>
+    <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle dark mode" aria-pressed="false">
+      <svg class="theme-light-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/>
+      </svg>
+      <svg class="theme-dark-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.3 8.3 0 1 0 20 14.5z"/>
+      </svg>
+    </button>
+    <button class="icon-btn burger" id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navLinks">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section id="hero">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="wrap hero-grid">
+      <div>
+        <span class="eyebrow">Smart desk lamp</span>
+        <h1>Light that follows your day.</h1>
+        <p class="lede">Lumen watches the clock and the season, then shifts brightness and colour temperature so the room matches the hour instead of fighting it.</p>
+        <div class="hero-cta">
+          <button class="btn primary" type="button" data-goto="#features">Explore features</button>
+          <button class="btn" type="button" data-goto="#pricing">See pricing</button>
+        </div>
+        <div class="hero-chip">
+          <span class="chip-label">Colour temperature</span>
+          <span class="chip-value" id="tempReadout">2700 K</span>
+          <span class="chip-bar"><span class="chip-fill" id="tempFill"></span></span>
+        </div>
+      </div>
+
+      <div class="lamp-stage">
+        <svg class="lamp" viewBox="0 0 460 440" role="img" aria-label="A desk lamp casting a cone of light onto a desk">
+          <defs>
+            <linearGradient id="metalGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop class="m1" offset="0"/><stop class="m2" offset=".48"/><stop class="m3" offset="1"/>
+            </linearGradient>
+            <linearGradient id="coneGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop class="ct" offset="0"/><stop class="cb" offset="1"/>
+            </linearGradient>
+            <radialGradient id="haloGrad" cx="50%" cy="50%" r="50%">
+              <stop class="hi" offset="0"/><stop class="ho" offset="1"/>
+            </radialGradient>
+            <filter id="soft" x="-60%" y="-60%" width="220%" height="220%">
+              <feGaussianBlur stdDeviation="11"/>
+            </filter>
+          </defs>
+
+          <!-- desk -->
+          <rect class="desk" x="18" y="382" width="424" height="13" rx="6.5"/>
+          <rect class="desk-face" x="18" y="393" width="424" height="9" rx="4.5"/>
+
+          <!-- light pool on the desk -->
+          <ellipse class="pool" cx="285" cy="383" rx="120" ry="15"/>
+
+          <!-- light cone -->
+          <polygon class="cone" points="240,164 330,164 392,381 178,381"/>
+          <ellipse class="halo" cx="285" cy="170" rx="78" ry="38"/>
+
+          <!-- base -->
+          <ellipse cx="150" cy="384" rx="60" ry="7" opacity=".16" fill="#000"/>
+          <rect class="metal" x="96" y="357" width="108" height="25" rx="12.5"/>
+          <ellipse class="metal-lite" cx="150" cy="358" rx="51" ry="8"/>
+          <circle class="dot" cx="192" cy="371" r="4.2"/>
+
+          <!-- pole and arm -->
+          <rect class="metal" x="145.5" y="106" width="9" height="254" rx="4.5"/>
+          <circle class="joint" cx="150" cy="108" r="8.5"/>
+          <rect class="metal" x="150" y="103.5" width="135" height="9" rx="4.5"/>
+          <rect class="metal-lite" x="278" y="103" width="14" height="20" rx="5"/>
+
+          <!-- head -->
+          <path class="shade" d="M258 118 L312 118 L330 162 L240 162 Z"/>
+          <ellipse class="emitter" cx="285" cy="162" rx="45" ry="7"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section id="features" class="sec">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Three ideas, done quietly</h2>
+        <p>No menus to learn and no settings to babysit. Lumen handles the light and stays out of the way.</p>
+      </div>
+      <div class="cards">
+        <article class="card">
+          <div class="f-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.5 6.5 5 5M19 19l-1.5-1.5M6.5 17.5 5 19M19 5l-1.5 1.5"/>
+            </svg>
+          </div>
+          <h3>Circadian mode</h3>
+          <p>The LED drifts from 2700 K amber to 6500 K cool white along a slow curve that tracks sunrise and sunset, so the room stays in step with the day.</p>
+        </article>
+        <article class="card">
+          <div class="f-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="13" r="8"/><path d="M12 9.5V13l2.4 1.6M9 2h6"/>
+            </svg>
+          </div>
+          <h3>Focus timer</h3>
+          <p>A soft 25 minute cycle with dimming edges. When a session ends the light fades down gently, with no beep and no screen interruption.</p>
+        </article>
+        <article class="card">
+          <div class="f-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 3h10v18H7z"/><path d="M13.2 8.5 10 13h3l-1.4 3.6"/>
+            </svg>
+          </div>
+          <h3>Wireless charging base</h3>
+          <p>A 15 W Qi pad is built into the base and angled under the arm, so a phone rests there charging while the cable stays out of sight.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- SPECS -->
+  <section id="specs" class="sec sec-alt">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Specifications</h2>
+        <p>Measured at the emitter, with the lamp running for thirty minutes.</p>
+      </div>
+      <div class="spec-shell">
+        <table>
+          <tbody>
+            <tr><th scope="row">Brightness</th><td>800 lm</td></tr>
+            <tr><th scope="row">Colour temperature</th><td>2700–6500 K</td></tr>
+            <tr><th scope="row">Power</th><td>12 W</td></tr>
+            <tr><th scope="row">Height</th><td>45 cm</td></tr>
+            <tr><th scope="row">Weight</th><td>1.2 kg</td></tr>
+            <tr><th scope="row">Warranty</th><td>2 years</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRICING -->
+  <section id="pricing" class="sec">
+    <div class="wrap">
+      <div class="sec-head price-head">
+        <div>
+          <h2>Pricing</h2>
+          <p>Every tier includes circadian mode and the touch ring on the base.</p>
+        </div>
+        <div class="switch" role="group" aria-label="Currency">
+          <button class="cur-btn" type="button" data-cur="USD" aria-pressed="true">USD</button>
+          <button class="cur-btn" type="button" data-cur="EUR" aria-pressed="false">EUR</button>
+        </div>
+      </div>
+
+      <div class="tiers">
+        <article class="tier">
+          <h3>Lumen</h3>
+          <p class="desc">The everyday desk lamp with the full circadian schedule.</p>
+          <div class="price"><span class="amount" data-usd="49">$49</span><span class="per">one time</span></div>
+          <ul>
+            <li>800 lm, 2700–6500 K</li>
+            <li>Circadian mode</li>
+            <li>Touch dimming ring</li>
+          </ul>
+          <button class="btn" type="button">Choose Lumen</button>
+        </article>
+
+        <article class="tier popular">
+          <span class="badge">Most popular</span>
+          <h3>Lumen Pro</h3>
+          <p class="desc">Adds the focus timer and the wireless charging base.</p>
+          <div class="price"><span class="amount" data-usd="89">$89</span><span class="per">one time</span></div>
+          <ul>
+            <li>Everything in Lumen</li>
+            <li>Focus timer and scenes</li>
+            <li>15 W wireless charging base</li>
+          </ul>
+          <button class="btn primary" type="button">Choose Lumen Pro</button>
+        </article>
+
+        <article class="tier">
+          <h3>Lumen Studio</h3>
+          <p class="desc">Matte aluminium finish and a longer cable for deep desks.</p>
+          <div class="price"><span class="amount" data-usd="129">$129</span><span class="per">one time</span></div>
+          <ul>
+            <li>Everything in Lumen Pro</li>
+            <li>Matte aluminium arm</li>
+            <li>3 m braided cable and spare emitter</li>
+          </ul>
+          <button class="btn" type="button">Choose Lumen Studio</button>
+        </article>
+      </div>
+      <p class="note">Euro figures convert at 0.92 and round to the nearest whole euro.</p>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" class="sec sec-alt">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Questions</h2>
+        <p>Five things people ask before the first lamp ships.</p>
+      </div>
+      <div class="faq" id="faqList">
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false">
+            How does circadian mode decide what to do
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="faq-a"><p>Lumen keeps the schedule on the lamp itself. Colour temperature follows your local sunrise and sunset, warming in the evening and cooling through the morning, so nothing depends on a phone being nearby.</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false">
+            Can I control it from my phone
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="faq-a"><p>Yes. The Lumen app sets brightness, schedules and the focus timer over Bluetooth LE. The touch ring on the base does the same job by hand, and both stay in sync.</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false">
+            How fast is the wireless charging base
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="faq-a"><p>Up to 15 W on Qi compatible phones. The pad sits under the arm at a slight angle, so a phone charges there while the lamp does its usual work.</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false">
+            What is in the box
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="faq-a"><p>The lamp, a 12 W USB-C power supply, a 1.5 m braided cable and a quick-start card. There is nothing else to buy to get started.</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false">
+            What does the warranty cover
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="faq-a"><p>Two years on the LED engine, the driver and the charging base, parts and labour included. Send a note to the address on the base and a replacement ships if the fault is confirmed.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>© 2026 Lumen Labs</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var root = document.documentElement;
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var store = {
+    get: function (key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } },
+    set: function (key, value) { try { window.localStorage.setItem(key, value); } catch (e) { /* storage unavailable */ } }
+  };
+
+  /* ---------- theme ---------- */
+  var themeToggle = document.getElementById("themeToggle");
+  var savedTheme = store.get("lumen-theme");
+  var theme = (savedTheme === "dark" || savedTheme === "light") ? savedTheme : "light";
+
+  function applyTheme(next) {
+    theme = next;
+    root.setAttribute("data-theme", theme);
+    themeToggle.setAttribute("aria-pressed", String(theme === "dark"));
+    themeToggle.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+  }
+  applyTheme(theme);
+
+  themeToggle.addEventListener("click", function () {
+    var next = theme === "dark" ? "light" : "dark";
+    applyTheme(next);
+    store.set("lumen-theme", next);
+  });
+
+  /* ---------- sticky nav shadow ---------- */
+  var nav = document.getElementById("nav");
+  function syncNav() { nav.classList.toggle("stuck", window.scrollY > 6); }
+
+  /* ---------- mobile menu ---------- */
+  var burger = document.getElementById("burger");
+  function setMenu(open) {
+    nav.classList.toggle("open", open);
+    burger.setAttribute("aria-expanded", String(open));
+    burger.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+  }
+  burger.addEventListener("click", function (event) {
+    event.stopPropagation();
+    setMenu(!nav.classList.contains("open"));
+  });
+  document.addEventListener("click", function (event) {
+    if (nav.classList.contains("open") && !nav.contains(event.target)) { setMenu(false); }
+  });
+  window.addEventListener("resize", function () {
+    if (window.innerWidth > 600) { setMenu(false); }
+  });
+
+  /* ---------- smooth scrolling ---------- */
+  function goTo(target) {
+    if (!target) { return; }
+    target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll("a.nav-link"));
+  navLinks.forEach(function (link) {
+    link.addEventListener("click", function (event) {
+      var id = link.getAttribute("href");
+      var target = id && id.charAt(0) === "#" ? document.getElementById(id.slice(1)) : null;
+      if (!target) { return; }
+      event.preventDefault();
+      setMenu(false);
+      goTo(target);
+    });
+  });
+  Array.prototype.slice.call(document.querySelectorAll("[data-goto]")).forEach(function (button) {
+    button.addEventListener("click", function () {
+      goTo(document.getElementById(button.getAttribute("data-goto").slice(1)));
+    });
+  });
+
+  /* ---------- hero light driven by scroll ---------- */
+  var hero = document.getElementById("hero");
+  var tempReadout = document.getElementById("tempReadout");
+  var tempFill = document.getElementById("tempFill");
+  var warm = [255, 180, 77];
+  var cool = [230, 240, 255];
+
+  function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+  function smooth(t) { return t * t * (3 - 2 * t); }
+
+  function updateLight() {
+    var rect = hero.getBoundingClientRect();
+    var span = Math.max(1, rect.height - window.innerHeight * 0.35);
+    var p = clamp01(-rect.top / span);
+    var t = smooth(p);
+    var r = Math.round(warm[0] + (cool[0] - warm[0]) * t);
+    var g = Math.round(warm[1] + (cool[1] - warm[1]) * t);
+    var b = Math.round(warm[2] + (cool[2] - warm[2]) * t);
+    hero.style.setProperty("--lamp-light", "rgb(" + r + ", " + g + ", " + b + ")");
+    hero.style.setProperty("--pool-a", (0.42 + t * 0.22).toFixed(3));
+    var kelvin = Math.round((2700 + p * (6500 - 2700)) / 50) * 50;
+    tempReadout.textContent = kelvin + " K";
+    tempFill.style.width = (12 + p * 88).toFixed(1) + "%";
+  }
+
+  var ticking = false;
+  function onScroll() {
+    if (ticking) { return; }
+    ticking = true;
+    window.requestAnimationFrame(function () {
+      syncNav();
+      updateLight();
+      ticking = false;
+    });
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll);
+
+  /* ---------- currency ---------- */
+  var amounts = Array.prototype.slice.call(document.querySelectorAll(".amount"));
+  var curButtons = Array.prototype.slice.call(document.querySelectorAll(".cur-btn"));
+  var currency = store.get("lumen-currency") === "EUR" ? "EUR" : "USD";
+
+  function formatPrice(usd) {
+    if (currency === "EUR") { return "€" + Math.round(usd * 0.92); }
+    return "$" + usd;
+  }
+  function renderPrices() {
+    curButtons.forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.getAttribute("data-cur") === currency));
+    });
+    amounts.forEach(function (el) {
+      el.classList.add("flip");
+      window.setTimeout(function () {
+        el.textContent = formatPrice(parseInt(el.getAttribute("data-usd"), 10));
+        el.classList.remove("flip");
+      }, reduceMotion ? 0 : 140);
+    });
+  }
+  curButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      currency = button.getAttribute("data-cur");
+      store.set("lumen-currency", currency);
+      renderPrices();
+    });
+  });
+  renderPrices();
+
+  /* ---------- FAQ accordion ---------- */
+  var items = Array.prototype.slice.call(document.querySelectorAll(".faq-item"));
+  function setOpen(item, open) {
+    var button = item.querySelector(".faq-q");
+    var panel = item.querySelector(".faq-a");
+    item.classList.toggle("open", open);
+    button.setAttribute("aria-expanded", String(open));
+    panel.style.maxHeight = open ? panel.scrollHeight + "px" : "0px";
+  }
+  items.forEach(function (item) {
+    item.querySelector(".faq-q").addEventListener("click", function () {
+      var wasOpen = item.classList.contains("open");
+      items.forEach(function (other) { setOpen(other, false); });
+      if (!wasOpen) { setOpen(item, true); }
+    });
+  });
+  window.addEventListener("resize", function () {
+    items.forEach(function (item) {
+      if (item.classList.contains("open")) {
+        item.querySelector(".faq-a").style.maxHeight = item.querySelector(".faq-a").scrollHeight + "px";
+      }
+    });
+  });
+  if (items.length) { setOpen(items[0], true); }
+
+  syncNav();
+  updateLight();
+})();
+</script>
+</body>
+</html>

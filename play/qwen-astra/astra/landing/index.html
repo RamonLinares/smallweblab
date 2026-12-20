@@ -1,0 +1,1582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f9edbd">
+<title>Lumen — Light that follows your day.</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #24231d;
+  --muted: #68675e;
+  --paper: #faf9f5;
+  --surface: #ffffff;
+  --hero: #f9edbd;
+  --hero-ink: #252319;
+  --hero-muted: #615a41;
+  --line: #dfded6;
+  --accent: #e94d21;
+  --nav-height: 88px;
+  --card-one: #f7e9bc;
+  --card-two: #f5dcd0;
+  --card-three: #e1e6db;
+  --nav-bg: rgba(249,237,189,.94);
+  --nav-line: rgba(50,43,20,.14);
+  --dark-panel: #292a23;
+  --dark-ink: #faf9f5;
+  --radius: 25px;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #f4f1e8;
+  --muted: #b7b6ab;
+  --paper: #1b1c19;
+  --surface: #262722;
+  --hero: #292920;
+  --hero-ink: #faf4df;
+  --hero-muted: #c9c4af;
+  --line: #3e4037;
+  --accent: #ff825c;
+  --nav-bg: rgba(41,41,32,.95);
+  --nav-line: rgba(255,244,208,.16);
+  --card-one: #433c29;
+  --card-two: #49352b;
+  --card-three: #303e35;
+  --dark-panel: #eae8db;
+  --dark-ink: #24251f;
+}
+* { box-sizing: border-box; }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: var(--nav-height);
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color .3s, color .3s;
+}
+button, a {
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+button { cursor: pointer; }
+a { text-decoration: none; }
+button:focus-visible, a:focus-visible {
+  outline: 3px solid #c45128;
+  outline-offset: 6px;
+}
+button { border: 0; background: none; padding: 0; }
+svg { display: block; }
+h1,h2,h3,p { margin: 0; }
+::selection { background: #fa9b69; color: #24231d; }
+.wrap {
+  width: min(85%, 1580px);
+  margin-inline: auto;
+}
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--nav-height);
+  background: var(--nav-bg);
+  color: var(--hero-ink);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: background-color .3s;
+}
+.nav-inner {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  border-bottom: 1px solid var(--nav-line);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: start;
+  font-size: 32px;
+  font-weight: 650;
+  letter-spacing: -1.9px;
+}
+.brand svg { width: 35px; height: 35px; }
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: clamp(32px,3.3vw,64px);
+}
+.nav-links a {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -.22px;
+  padding: 12px 0;
+  position: relative;
+}
+.nav-links a::after {
+  content: "";
+  position: absolute;
+  height: 1px;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform .24s;
+}
+.nav-links a:hover::after,
+.nav-links a[aria-current="location"]::after { transform: scaleX(1); }
+.nav-actions {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.round-button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--nav-line);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transition: background-color .2s,transform .2s;
+}
+.round-button:hover { background: var(--nav-line); transform: rotate(-8deg); }
+.round-button svg { width: 21px; height: 21px; }
+.sun-icon, [data-theme="dark"] .moon-icon { display: none; }
+[data-theme="dark"] .sun-icon { display: block; }
+.menu-toggle { display: none; }
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--hero-ink);
+  background: var(--hero);
+  transition: background-color .3s;
+  --light-color: 255, 192, 75;
+  --light-core: 255, 239, 177;
+  --progress: 0%;
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 70% 70%, rgba(255,252,226,.36), transparent 49%),
+    linear-gradient(180deg, transparent 53%, rgba(215,179,93,.08) 80%, rgba(220,190,115,.16));
+}
+[data-theme="dark"] .hero::before {
+  background:
+    radial-gradient(ellipse at 70% 66%, rgba(var(--light-color),.13), transparent 49%),
+    linear-gradient(180deg, transparent 40%, rgba(0,0,0,.2));
+}
+.hero-inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: 46% 54%;
+  align-items: center;
+  min-height: clamp(740px, calc(100svh - var(--nav-height) - 36px), 970px);
+}
+.hero-copy {
+  position: relative;
+  z-index: 2;
+  padding: 75px 0 100px;
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 2.15px;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+.hero .eyebrow { margin-bottom: clamp(24px, 2.3vw, 42px); }
+.eyebrow-dot {
+  width: 9px;
+  height: 9px;
+  background: #ef592d;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}
+h1 {
+  font-size: clamp(86px, 7.65vw, 142px);
+  letter-spacing: -.079em;
+  font-weight: 500;
+  line-height: .96;
+  margin-left: -.058em;
+}
+h1 span { display: block; }
+h1 em, h2 em {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: -.071em;
+}
+h1 em {
+  display: inline-block;
+  font-size: 1.075em;
+  margin-left: .012em;
+  line-height: .99;
+}
+.hero-description {
+  max-width: 430px;
+  margin-top: clamp(25px, 2.3vw, 40px);
+  color: var(--hero-muted);
+  font-size: clamp(17px,1.18vw,21px);
+  line-height: 1.55;
+  letter-spacing: -.38px;
+}
+.hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 27px;
+  margin-top: clamp(30px,2.4vw,44px);
+}
+.primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  border-radius: 100px;
+  padding: 21px 28px;
+  background: var(--hero-ink);
+  color: var(--hero);
+  font-size: 16px;
+  line-height: 1.15;
+  letter-spacing: -.25px;
+  font-weight: 500;
+  transition: transform .25s, box-shadow .25s;
+}
+.primary-button svg {
+  width: 20px;
+  height: 20px;
+  transition: transform .25s;
+}
+.primary-button:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 18px rgba(34,30,18,.13);
+}
+.primary-button:hover svg { transform: translate(3px,3px); }
+.start-price {
+  font-size: 16px;
+  letter-spacing: -.25px;
+  color: var(--hero-muted);
+}
+.start-price strong { color: var(--hero-ink); font-weight: 600; }
+.hero-art {
+  position: absolute;
+  z-index: 1;
+  width: 61%;
+  right: -3.2%;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.lamp-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.lamp-svg .light-fill { fill: rgb(var(--light-color)); }
+.lamp-svg .core-fill { fill: rgb(var(--light-core)); }
+.lamp-svg .light-stop { stop-color: rgb(var(--light-color)); }
+.lamp-svg .core-stop { stop-color: rgb(var(--light-core)); }
+[data-theme="dark"] .lamp-svg .ground-shadow { opacity: .8; }
+[data-theme="dark"] .lamp-svg .ambient-halo { opacity: .9; }
+[data-theme="dark"] .lamp-svg .lamp-beam { opacity: .85; }
+.temperature {
+  position: absolute;
+  bottom: 6.8%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  white-space: nowrap;
+  color: var(--hero-muted);
+}
+.temp-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .3px;
+  font-variant-numeric: tabular-nums;
+}
+.temp-label svg { width: 20px; height: 20px; }
+.temperature-track {
+  position: relative;
+  width: clamp(115px, 10.1vw, 185px);
+  height: 5px;
+  border-radius: 100px;
+  background: linear-gradient(90deg, #ef9a37, #f8cb79 34%, #fff8df 65%, #d2e7ec);
+  box-shadow: inset 0 0 0 1px rgba(74,58,14,.08);
+}
+.temperature-thumb {
+  position: absolute;
+  height: 15px;
+  width: 15px;
+  background: var(--hero-ink);
+  border: 2px solid var(--hero);
+  border-radius: 50%;
+  top: 50%;
+  left: var(--progress);
+  transform: translate(-50%,-50%);
+  box-shadow: 0 0 0 1px rgba(50,40,17,.16);
+}
+.scroll-cue {
+  position: absolute;
+  left: 0;
+  bottom: 6.6%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--hero-muted);
+  font-size: 12px;
+  letter-spacing: .15px;
+}
+.scroll-cue svg { width: 15px; height: 20px; }
+.section {
+  padding: clamp(95px,8.5vw,155px) 0;
+}
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 36px;
+  margin-bottom: clamp(40px,4vw,68px);
+}
+.section .eyebrow {
+  margin-bottom: 21px;
+  color: var(--muted);
+}
+h2 {
+  font-size: clamp(54px,5.1vw,91px);
+  line-height: 1.025;
+  letter-spacing: -.065em;
+  font-weight: 500;
+}
+h2 em { font-size: 1.04em; }
+.section-description {
+  max-width: 335px;
+  font-size: 18px;
+  line-height: 1.55;
+  color: var(--muted);
+  letter-spacing: -.28px;
+  margin-bottom: 5px;
+}
+.feature-grid, .price-grid {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: clamp(18px,1.6vw,28px);
+}
+.feature-card {
+  border-radius: var(--radius);
+  overflow: hidden;
+  padding: 0 clamp(25px,2.4vw,43px) clamp(32px,2.7vw,48px);
+  display: flex;
+  flex-direction: column;
+  transition: transform .3s;
+}
+.feature-card:hover { transform: translateY(-5px); }
+.feature-card:nth-child(1) { background: var(--card-one); }
+.feature-card:nth-child(2) { background: var(--card-two); }
+.feature-card:nth-child(3) { background: var(--card-three); }
+.feature-visual {
+  width: 100%;
+  margin: 10px 0 7px;
+  aspect-ratio: 1.33;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.feature-visual svg { width: 100%; height: 100%; overflow: visible; }
+.feature-card h3 {
+  font-size: clamp(23px,1.85vw,33px);
+  font-weight: 500;
+  letter-spacing: -.055em;
+  line-height: 1.15;
+  margin-bottom: 13px;
+}
+.feature-card p {
+  color: var(--muted);
+  font-size: clamp(15px,1.04vw,18px);
+  line-height: 1.55;
+  letter-spacing: -.22px;
+  max-width: 360px;
+}
+[data-theme="dark"] .feature-card p { color: #d3d0c4; }
+.specs {
+  background: var(--surface);
+  transition: background-color .3s;
+}
+.spec-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9%;
+  align-items: center;
+}
+.spec-drawing {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  background: var(--paper);
+  min-height: 490px;
+  padding: 36px;
+  color: var(--ink);
+}
+.spec-drawing svg { width: 100%; max-height: 495px; }
+.spec-copy h2 { margin-bottom: 48px; }
+.spec-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: clamp(17px,1.22vw,21px);
+  letter-spacing: -.38px;
+}
+.spec-table tr { border-bottom: 1px solid var(--line); }
+.spec-table tr:first-child { border-top: 1px solid var(--line); }
+.spec-table th, .spec-table td { padding: 21px 0; }
+.spec-table th {
+  color: var(--muted);
+  font-weight: 400;
+  text-align: left;
+}
+.spec-table td {
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.currency-switch {
+  display: inline-flex;
+  padding: 5px;
+  border-radius: 100px;
+  border: 1px solid var(--line);
+  gap: 2px;
+  flex-shrink: 0;
+  margin-bottom: 6px;
+}
+.currency-switch button {
+  min-width: 74px;
+  padding: 12px 18px;
+  font-size: 14px;
+  border-radius: 100px;
+  font-weight: 500;
+  color: var(--muted);
+  transition: background-color .2s, color .2s;
+}
+.currency-switch button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.price-card {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: clamp(28px,2.7vw,48px);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  position: relative;
+}
+.price-card.popular {
+  background: var(--dark-panel);
+  color: var(--dark-ink);
+  border-color: var(--dark-panel);
+}
+.price-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-height: 32px;
+}
+.price-top h3 {
+  font-size: clamp(22px,1.75vw,30px);
+  font-weight: 500;
+  letter-spacing: -.05em;
+}
+.badge {
+  font-size: 11px;
+  font-weight: 600;
+  background: #f8e7ae;
+  color: #29271f;
+  border-radius: 50px;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+.price {
+  font-size: clamp(57px,5vw,86px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -.075em;
+  font-variant-numeric: tabular-nums;
+  margin-top: 9px;
+}
+.price-subtitle {
+  color: var(--muted);
+  line-height: 1.5;
+  letter-spacing: -.25px;
+  min-height: 48px;
+}
+.popular .price-subtitle { color: inherit; opacity: .75; }
+.price-card ul {
+  list-style: none;
+  padding: 25px 0 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 18px;
+}
+.price-card li {
+  display: flex;
+  align-items: baseline;
+  gap: 11px;
+  line-height: 1.4;
+  font-size: 16px;
+  letter-spacing: -.2px;
+}
+.price-card li::before {
+  content: "";
+  width: 10px;
+  height: 5px;
+  border-left: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: translateY(-3px) rotate(-45deg);
+  flex: none;
+}
+.popular ul { border-color: rgba(150,150,140,.4); }
+.faq { border-top: 1px solid var(--line); }
+.faq-layout {
+  display: grid;
+  grid-template-columns: .8fr 1.2fr;
+  gap: 8%;
+}
+.faq-item { border-bottom: 1px solid var(--line); }
+.faq-item:first-child { border-top: 1px solid var(--line); }
+.faq-question {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  text-align: left;
+  align-items: center;
+  gap: 25px;
+  padding: 29px 0;
+  font-size: clamp(19px,1.4vw,25px);
+  letter-spacing: -.65px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.faq-icon {
+  width: 31px;
+  height: 31px;
+  position: relative;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  transition: background-color .25s, color .25s;
+}
+.faq-icon::before, .faq-icon::after {
+  content: "";
+  position: absolute;
+  background: currentColor;
+  width: 13px;
+  height: 1.5px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  transition: transform .25s;
+}
+.faq-icon::after { transform: translate(-50%,-50%) rotate(90deg); }
+.faq-question[aria-expanded="true"] .faq-icon {
+  background: var(--ink);
+  color: var(--paper);
+}
+.faq-question[aria-expanded="true"] .faq-icon::after {
+  transform: translate(-50%,-50%) rotate(0deg);
+}
+.faq-answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows .3s ease, opacity .25s;
+}
+.faq-answer.open { grid-template-rows: 1fr; opacity: 1; }
+.faq-answer > div { overflow: hidden; }
+.faq-answer p {
+  padding: 0 52px 30px 0;
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--muted);
+  letter-spacing: -.2px;
+}
+footer {
+  padding: 36px 0;
+  background: var(--hero);
+  color: var(--hero-ink);
+  text-align: center;
+  font-size: 14px;
+  letter-spacing: -.2px;
+}
+@media (min-width: 1600px) {
+  .hero-copy { padding-top: 50px; }
+  .hero-art { right: -2.7%; }
+}
+@media (max-width: 1250px) {
+  .wrap { width: 88%; }
+  h1 { font-size: clamp(77px,8vw,100px); }
+  .hero-inner { min-height: clamp(680px,83svh,810px); }
+  .hero-description { max-width: 365px; }
+  .hero-art { width: 63%; right: -5%; }
+  .hero-copy { padding: 85px 0 115px; }
+  .price-card { padding: 29px; }
+  .badge { padding: 7px 10px; }
+}
+@media (max-width: 950px) {
+  :root { --nav-height: 76px; }
+  .wrap { width: 89%; }
+  .brand { font-size: 28px; }
+  .brand svg { width: 30px; height: 30px; }
+  .hero-inner { min-height: 665px; }
+  h1 { font-size: 8.5vw; }
+  .hero-description { font-size: 16px; max-width: 315px; }
+  .hero-actions { gap: 15px; }
+  .primary-button { padding: 18px 22px; gap: 15px; }
+  .start-price { font-size: 14px; }
+  .hero-art { width: 64%; right: -7%; }
+  .temperature { gap: 12px; }
+  .temp-label { font-size: 11px; gap: 5px; }
+  .temperature-track { width: 100px; }
+  .feature-card { padding-inline: 22px; }
+  .feature-card h3 { font-size: 22px; }
+  .price-grid { gap: 14px; }
+  .price-card { padding: 23px; }
+  .price-card li { font-size: 14px; }
+  .price-top { min-height: 61px; align-content: start; }
+  .price-subtitle { font-size: 15px; min-height: 68px; }
+  .spec-layout { gap: 6%; }
+  .spec-drawing { min-height: 430px; padding: 15px; }
+  .spec-copy h2 { margin-bottom: 34px; }
+  .spec-table th, .spec-table td { padding: 18px 0; }
+  .faq-layout { gap: 5%; }
+}
+@media (max-width: 760px) {
+  .hero-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: auto;
+  }
+  .hero-copy { padding: 64px 0 0; }
+  .hero .eyebrow { margin-bottom: 24px; }
+  h1 { font-size: clamp(72px,12.5vw,95px); }
+  .hero-description { max-width: 375px; margin-top: 24px; }
+  .hero-actions { gap: 23px; margin-top: 28px; }
+  .hero-art {
+    position: relative;
+    width: 113%;
+    height: auto;
+    aspect-ratio: 1.05;
+    right: auto;
+    margin: -20px -6.5% 0;
+  }
+  .lamp-svg { position: absolute; inset: 0; }
+  .temperature { bottom: 6%; }
+  .scroll-cue { display: none; }
+  .section-header { align-items: start; flex-direction: column; gap: 21px; }
+  .section-description { max-width: 445px; }
+  .feature-grid, .price-grid, .spec-layout, .faq-layout {
+    grid-template-columns: 1fr;
+  }
+  .feature-grid, .price-grid { gap: 20px; }
+  .feature-card { padding: 0 32px 38px; }
+  .feature-visual { max-width: 365px; margin: 0 auto; }
+  .feature-card h3 { font-size: 28px; }
+  .feature-card p { font-size: 17px; max-width: 435px; }
+  .spec-layout { gap: 50px; }
+  .spec-copy { grid-row: 1; }
+  .spec-drawing { padding: 25px; min-height: 0; }
+  .spec-drawing svg { max-height: 400px; }
+  .price-card { padding: 36px; }
+  .price-top { min-height: 32px; align-content: center; }
+  .price-top h3 { font-size: 28px; }
+  .price-subtitle { min-height: 0; font-size: 17px; }
+  .price-card li { font-size: 16px; }
+  .faq-layout { gap: 42px; }
+  .faq-question { padding: 24px 0; }
+  .nav-links { gap: 24px; }
+  .nav-links a { font-size: 14px; }
+}
+@media (max-width: 599px) {
+  :root { --nav-height: 71px; --radius: 21px; }
+  .wrap { width: 88%; }
+  .nav-inner { display: flex; justify-content: space-between; }
+  .nav-links {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: 12px 6% 25px;
+    flex-direction: column;
+    gap: 0;
+    align-items: stretch;
+    background: var(--hero);
+    border-bottom: 1px solid var(--nav-line);
+    box-shadow: 0 15px 20px rgba(30,25,12,.06);
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-9px);
+    pointer-events: none;
+    transition: opacity .2s, transform .2s, visibility .2s;
+  }
+  .nav-links.is-open {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  .nav-links a {
+    padding: 18px 0;
+    border-bottom: 1px solid var(--nav-line);
+    font-size: 22px;
+    letter-spacing: -.7px;
+  }
+  .nav-links a:last-child { border: 0; }
+  .nav-links a::after { display: none; }
+  .menu-toggle { display: grid; }
+  .round-button { width: 40px; height: 40px; }
+  .nav-actions { gap: 9px; }
+  .menu-toggle svg path { transition: transform .22s; transform-origin: center; }
+  .menu-toggle[aria-expanded="true"] svg path:first-child {
+    transform: translateY(3px) rotate(45deg);
+    transform-origin: 12px 9px;
+  }
+  .menu-toggle[aria-expanded="true"] svg path:last-child {
+    transform: translateY(-3px) rotate(-45deg);
+    transform-origin: 12px 15px;
+  }
+  .hero-copy { padding-top: 51px; }
+  .eyebrow { font-size: 10px; letter-spacing: 1.85px; }
+  .eyebrow-dot { width: 8px; height: 8px; }
+  h1 { font-size: clamp(60px,14.4vw,85px); }
+  .hero-description { max-width: 335px; }
+  .hero-art { width: 120%; margin-inline: -10%; margin-top: -6px; }
+  .primary-button { font-size: 15px; }
+  .hero-actions { gap: 18px; }
+  .temperature { gap: 10px; }
+  .temp-label svg { width: 17px; height: 17px; }
+  .temperature-track { width: 95px; }
+  .section { padding: 80px 0; }
+  h2 { font-size: clamp(45px,11vw,63px); }
+  .section .eyebrow { margin-bottom: 17px; }
+  .section-header { margin-bottom: 33px; }
+  .section-description { font-size: 16px; }
+  .feature-card { padding-inline: 26px; padding-bottom: 30px; }
+  .feature-card h3 { font-size: 25px; }
+  .feature-card p { font-size: 16px; }
+  .spec-table { font-size: 16px; }
+  .spec-table th, .spec-table td { padding: 17px 0; }
+  .price-card { padding: 29px; }
+  .price-top h3 { font-size: 25px; }
+  .price { font-size: 65px; }
+  .faq-question { font-size: 19px; gap: 17px; }
+  .faq-answer p { font-size: 16px; padding-right: 20px; }
+  .faq-icon { width: 28px; height: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0s; }
+}
+</style>
+<script>
+(function () {
+  var theme = "light";
+  try {
+    var saved = localStorage.getItem("lumen-theme");
+    if (saved === "dark" || saved === "light") theme = saved;
+  } catch (error) {}
+  document.documentElement.dataset.theme = theme;
+})();
+</script>
+</head>
+<body>
+<header class="navbar">
+  <div class="wrap nav-inner">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <g stroke="currentColor" stroke-width="2.65" stroke-linecap="round">
+          <path d="M20 2v10M20 28v10M2 20h10M28 20h10"/>
+          <path d="M7.27 7.27l7.07 7.07M25.66 25.66l7.07 7.07M7.27 32.73l7.07-7.07M25.66 14.34l7.07-7.07"/>
+          <path d="M13.11 3.37l3.83 9.24M23.06 27.39l3.83 9.24M3.37 26.89l9.24-3.83M27.39 16.94l9.24-3.83"/>
+          <path d="M26.89 3.37l-3.83 9.24M16.94 27.39l-3.83 9.24M3.37 13.11l9.24 3.83M27.39 23.06l9.24 3.83"/>
+        </g>
+      </svg>
+      Lumen
+    </div>
+    <nav id="navigation" class="nav-links" aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#specs">Specs</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="round-button" id="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">
+        <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/>
+        </svg>
+        <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/>
+        </svg>
+      </button>
+      <button class="round-button menu-toggle" type="button" id="menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="navigation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 9h16"/>
+          <path d="M4 15h16"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+<main>
+<section class="hero" id="hero" aria-labelledby="hero-heading">
+  <div class="wrap hero-inner">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="eyebrow-dot"></span>Smart desk lamp</p>
+      <h1 id="hero-heading"><span>Light that</span> <span>follows</span> <span><em>your day.</em></span></h1>
+      <p class="hero-description">From early mornings to late-night ideas, Lumen adapts to your rhythm with the right light at the right time.</p>
+      <div class="hero-actions">
+        <a class="primary-button" href="#pricing">
+          Explore pricing
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 5l14 14M5 19h14V5"/>
+          </svg>
+        </a>
+        <span class="start-price">From <strong data-price="49">$49</strong></span>
+      </div>
+    </div>
+    <div class="hero-art">
+      <svg class="lamp-svg" viewBox="0 0 900 900" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="lamp-title lamp-desc">
+        <title id="lamp-title">Lumen in persimmon orange</title>
+        <desc id="lamp-desc">A sculptural desk lamp with a rounded orange shade, a slender stem and a wireless charging base. Its light shifts from warm amber to cool white as you scroll.</desc>
+        <defs>
+          <linearGradient id="lampShade" x1="0" y1=".1" x2="1" y2=".35">
+            <stop offset="0" stop-color="#f16a32"/>
+            <stop offset=".07" stop-color="#ff773c"/>
+            <stop offset=".27" stop-color="#ff6a30"/>
+            <stop offset=".5" stop-color="#f95120"/>
+            <stop offset=".75" stop-color="#ed4013"/>
+            <stop offset=".91" stop-color="#d8320d"/>
+            <stop offset="1" stop-color="#a9200c"/>
+          </linearGradient>
+          <radialGradient id="shadeVolume" cx=".28" cy=".13" r=".84" gradientTransform="translate(0 -.04) scale(1 1.3)">
+            <stop offset="0" stop-color="#ffbc83" stop-opacity=".85"/>
+            <stop offset=".29" stop-color="#ff9450" stop-opacity=".4"/>
+            <stop offset=".68" stop-color="#ff7030" stop-opacity="0"/>
+            <stop offset="1" stop-color="#922007" stop-opacity=".36"/>
+          </radialGradient>
+          <linearGradient id="shadeBottom" x1="0" y1="0" x2="0" y2="1">
+            <stop offset=".52" stop-color="#b92b0e" stop-opacity="0"/>
+            <stop offset=".85" stop-color="#93210b" stop-opacity=".12"/>
+            <stop offset=".98" stop-color="#a62b0e" stop-opacity=".38"/>
+            <stop offset="1" stop-color="#f85419" stop-opacity=".15"/>
+          </linearGradient>
+          <linearGradient id="shadeRim" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#b83410"/>
+            <stop offset=".08" stop-color="#ff6725"/>
+            <stop offset=".32" stop-color="#ff7735"/>
+            <stop offset=".62" stop-color="#f54b16"/>
+            <stop offset=".92" stop-color="#ba2e0c"/>
+            <stop offset="1" stop-color="#90250c"/>
+          </linearGradient>
+          <linearGradient id="shadeGlint" x1=".1" y1=".3" x2=".95" y2=".5">
+            <stop offset="0" stop-color="#ffdfae" stop-opacity=".7"/>
+            <stop offset=".46" stop-color="#fff3d4" stop-opacity=".24"/>
+            <stop offset="1" stop-color="#ffe2c8" stop-opacity="0"/>
+          </linearGradient>
+          <radialGradient id="insideShade" cx=".5" cy=".63" r=".56">
+            <stop offset="0" class="core-stop"/>
+            <stop offset=".72" class="core-stop"/>
+            <stop offset=".93" class="light-stop"/>
+            <stop offset="1" stop-color="#f4802c"/>
+          </radialGradient>
+          <linearGradient id="stemPaint" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#a42b0d"/>
+            <stop offset=".055" stop-color="#e34a17"/>
+            <stop offset=".18" stop-color="#ff7c36"/>
+            <stop offset=".29" stop-color="#ff8d4a"/>
+            <stop offset=".39" stop-color="#ff6728"/>
+            <stop offset=".63" stop-color="#f74b18"/>
+            <stop offset=".86" stop-color="#c9340c"/>
+            <stop offset="1" stop-color="#892108"/>
+          </linearGradient>
+          <linearGradient id="stemVertical" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#62190b" stop-opacity=".68"/>
+            <stop offset=".14" class="light-stop" stop-opacity=".55"/>
+            <stop offset=".5" stop-color="#fa5e27" stop-opacity="0"/>
+            <stop offset=".92" stop-color="#9d290d" stop-opacity=".13"/>
+            <stop offset="1" stop-color="#611609" stop-opacity=".4"/>
+          </linearGradient>
+          <linearGradient id="baseSide" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#a72b0a"/>
+            <stop offset=".055" stop-color="#ec4b17"/>
+            <stop offset=".17" stop-color="#ff7031"/>
+            <stop offset=".29" stop-color="#f95b21"/>
+            <stop offset=".55" stop-color="#e74010"/>
+            <stop offset=".83" stop-color="#c3320c"/>
+            <stop offset=".965" stop-color="#a02409"/>
+            <stop offset="1" stop-color="#781e0a"/>
+          </linearGradient>
+          <linearGradient id="baseTop" x1="0" y1=".35" x2="1" y2=".57">
+            <stop offset="0" stop-color="#ff7836"/>
+            <stop offset=".22" stop-color="#ff9551"/>
+            <stop offset=".49" stop-color="#ff7535"/>
+            <stop offset=".77" stop-color="#f8591f"/>
+            <stop offset="1" stop-color="#e63c0f"/>
+          </linearGradient>
+          <linearGradient id="baseEdge" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ffa15b"/>
+            <stop offset=".46" stop-color="#ff803b"/>
+            <stop offset="1" stop-color="#e84b19"/>
+          </linearGradient>
+          <radialGradient id="baseReflection" cx=".35" cy=".38" r=".64">
+            <stop offset="0" class="core-stop" stop-opacity=".45"/>
+            <stop offset=".55" class="light-stop" stop-opacity=".15"/>
+            <stop offset="1" class="light-stop" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="ambientLight">
+            <stop offset="0" class="light-stop" stop-opacity=".95"/>
+            <stop offset=".56" class="light-stop" stop-opacity=".35"/>
+            <stop offset="1" class="light-stop" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="poolLight">
+            <stop offset="0" class="core-stop" stop-opacity=".95"/>
+            <stop offset=".4" class="light-stop" stop-opacity=".73"/>
+            <stop offset="1" class="light-stop" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="beamGradient" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" class="core-stop" stop-opacity=".9"/>
+            <stop offset=".26" class="light-stop" stop-opacity=".58"/>
+            <stop offset=".9" class="light-stop" stop-opacity=".23"/>
+            <stop offset="1" class="light-stop" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="floorShadow" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#70411a" stop-opacity=".32"/>
+            <stop offset=".39" stop-color="#865020" stop-opacity=".38"/>
+            <stop offset="1" stop-color="#96612c" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="silver" x1="0" y1="0" x2="1" y2=".2">
+            <stop offset="0" stop-color="#95806a"/>
+            <stop offset=".16" stop-color="#f5e1c4"/>
+            <stop offset=".49" stop-color="#fff7e6"/>
+            <stop offset=".83" stop-color="#cbac87"/>
+            <stop offset="1" stop-color="#74523c"/>
+          </linearGradient>
+          <filter id="largeBlur" x="-60%" y="-100%" width="220%" height="300%">
+            <feGaussianBlur stdDeviation="30"/>
+          </filter>
+          <filter id="softBlur" x="-50%" y="-150%" width="200%" height="400%">
+            <feGaussianBlur stdDeviation="13"/>
+          </filter>
+          <filter id="contactBlur" x="-50%" y="-200%" width="200%" height="500%">
+            <feGaussianBlur stdDeviation="5"/>
+          </filter>
+          <filter id="shineBlur" x="-100%" y="-100%" width="300%" height="300%">
+            <feGaussianBlur stdDeviation="8"/>
+          </filter>
+          <path id="domeShape" d="M179 351C182 211 289 100 450 100C611 100 718 211 721 351C721 371 600 390 450 390C300 390 179 371 179 351Z"/>
+          <clipPath id="domeClip"><use href="#domeShape"/></clipPath>
+        </defs>
+
+        <g class="ambient-halo" opacity=".58">
+          <ellipse cx="451" cy="488" rx="415" ry="354" fill="url(#ambientLight)"/>
+        </g>
+        <ellipse cx="442" cy="721" rx="476" ry="110" fill="url(#poolLight)" opacity=".72"/>
+        <g class="ground-shadow" opacity=".52">
+          <path d="M321 712Q446 650 653 673L1032 746Q1088 779 970 790L463 768Q295 757 321 712Z" fill="url(#floorShadow)" filter="url(#softBlur)"/>
+          <ellipse cx="473" cy="741" rx="223" ry="36" fill="#6c3314" opacity=".46" filter="url(#softBlur)"/>
+          <ellipse cx="462" cy="738" rx="194" ry="26" fill="#5c2a0a" opacity=".7" filter="url(#contactBlur)"/>
+        </g>
+
+        <g class="lamp-beam" opacity=".64">
+          <path d="M203 353Q444 319 693 353L842 711Q478 810 58 711Z" fill="url(#beamGradient)" filter="url(#largeBlur)"/>
+          <ellipse cx="450" cy="391" rx="274" ry="74" fill="url(#ambientLight)" filter="url(#softBlur)"/>
+        </g>
+
+        <g>
+          <ellipse cx="450" cy="724" rx="194" ry="39" fill="#802407"/>
+          <path d="M248 691V719C248 746 338 766 450 766C562 766 652 746 652 719V691Z" fill="url(#baseSide)"/>
+          <path d="M249 712C252 740 341 760 450 760C559 760 648 740 651 712" fill="none" stroke="#791c09" stroke-opacity=".35" stroke-width="1.3"/>
+          <path d="M248 692C248 670 332 647 450 647C568 647 652 670 652 692V697C652 723 562 743 450 743C338 743 248 723 248 697Z" fill="url(#baseEdge)"/>
+          <ellipse cx="450" cy="692" rx="201" ry="46" fill="url(#baseTop)"/>
+          <ellipse cx="450" cy="692" rx="200" ry="45" fill="url(#baseReflection)"/>
+          <path d="M253 693C257 671 337 649 450 649C531 649 596 660 627 673" fill="none" stroke="#ffb47c" stroke-opacity=".63" stroke-width="1.3"/>
+          <path d="M253 699C270 720 348 736 450 736C553 736 628 720 646 699" fill="none" stroke="#ff9a55" stroke-opacity=".66" stroke-width="1.6"/>
+          <ellipse cx="481" cy="677" rx="57" ry="13" fill="#87210a" opacity=".38" filter="url(#contactBlur)"/>
+          <ellipse cx="460" cy="673" rx="31" ry="8" fill="#9b280a"/>
+          <ellipse cx="460" cy="671" rx="30" ry="8" fill="#ee4916"/>
+          <ellipse cx="460" cy="671" rx="27" ry="6.8" fill="#ff8645"/>
+        </g>
+
+        <g>
+          <path d="M434 337H486V668Q486 676 460 676Q434 676 434 668Z" fill="url(#stemPaint)"/>
+          <path d="M434 337H486V668Q486 676 460 676Q434 676 434 668Z" fill="url(#stemVertical)"/>
+          <path d="M441 414V660" fill="none" stroke="#ffac69" stroke-width="1.25" opacity=".49"/>
+          <path d="M481 420V662" fill="none" stroke="#9e280c" stroke-width="1" opacity=".34"/>
+          <path d="M434 662C434 670 486 670 486 662" stroke="#951f09" stroke-width="1.2" fill="none" opacity=".6"/>
+          <path d="M435 665C443 670 476 670 485 665" stroke="#ff7940" stroke-width="1" fill="none" opacity=".8"/>
+        </g>
+
+        <g>
+          <ellipse cx="366" cy="698" rx="61" ry="16.5" fill="#e94a1a" fill-opacity=".08" stroke="#ba3913" stroke-opacity=".42" stroke-width="1.1"/>
+          <ellipse cx="366" cy="698.5" rx="59.5" ry="15.3" fill="none" stroke="#ffc28e" stroke-opacity=".46" stroke-width="1"/>
+          <path d="M363 694L352 699H364L360 703L380 697H367L373 694Z" fill="#ffc388" opacity=".8"/>
+          <ellipse cx="560" cy="703" rx="23" ry="8" fill="#9e2809" opacity=".5" filter="url(#contactBlur)"/>
+          <path d="M539 695H580V702Q580 708 559.5 708Q539 708 539 702Z" fill="url(#silver)"/>
+          <ellipse cx="559.5" cy="695" rx="20.5" ry="5.6" fill="#ffe4bd"/>
+          <ellipse cx="559.5" cy="695" rx="18.5" ry="4.3" fill="#f3c59c" stroke="#fff0d6" stroke-width=".8"/>
+          <path d="M559.5 691.5V695.8" stroke="#ad704b" stroke-width="1.3" stroke-linecap="round"/>
+          <ellipse cx="522" cy="705" rx="4" ry="1.8" fill="#b53611"/>
+          <ellipse cx="522" cy="704" rx="3.1" ry="1.5" class="core-fill"/>
+        </g>
+
+        <g>
+          <ellipse cx="450" cy="365" rx="273" ry="48" class="light-fill" opacity=".52" filter="url(#softBlur)"/>
+          <use href="#domeShape" fill="url(#lampShade)"/>
+          <use href="#domeShape" fill="url(#shadeVolume)"/>
+          <use href="#domeShape" fill="url(#shadeBottom)"/>
+          <g clip-path="url(#domeClip)">
+            <path d="M197 324C211 182 332 104 456 107C341 116 238 204 222 333Z" fill="url(#shadeGlint)" opacity=".52" filter="url(#shineBlur)"/>
+            <path d="M236 243C261 181 317 142 366 130" stroke="#ffe0ba" stroke-width="13" opacity=".22" stroke-linecap="round" fill="none" filter="url(#shineBlur)"/>
+            <path d="M184 338Q200 168 371 115" fill="none" stroke="#ffd19e" stroke-width="2" opacity=".53"/>
+            <path d="M549 122Q698 182 715 347" fill="none" stroke="#9b210b" stroke-width="6" opacity=".24" filter="url(#shineBlur)"/>
+            <path d="M686 246Q713 291 715 347" fill="none" stroke="#ff8c53" stroke-width="2" opacity=".3"/>
+          </g>
+          <path d="M179 345C179 367 298 383 450 383C602 383 721 367 721 345V357C721 379 600 397 450 397C300 397 179 379 179 357Z" fill="url(#shadeRim)"/>
+          <ellipse cx="450" cy="360" rx="270.5" ry="38" fill="#a82a0b"/>
+          <ellipse cx="450" cy="361" rx="267" ry="36" fill="url(#insideShade)"/>
+          <ellipse cx="450" cy="362" rx="248" ry="29" class="core-fill"/>
+          <ellipse cx="450" cy="365" rx="233" ry="26" fill="#fffdf3" opacity=".48"/>
+          <ellipse cx="450" cy="365" rx="244" ry="26" class="core-fill" opacity=".72" filter="url(#softBlur)"/>
+          <path d="M179 352C179 372 300 392 450 392C600 392 721 372 721 352V359C721 381 600 401 450 401C300 401 179 381 179 359Z" fill="url(#shadeRim)"/>
+          <path d="M181 357C191 376 308 392 450 392C592 392 709 376 719 357" fill="none" stroke="#ff9a51" stroke-width="1.6"/>
+          <path d="M183 363C196 382 315 399 450 399C585 399 704 382 717 363" fill="none" stroke="#922309" stroke-opacity=".57" stroke-width="1.4"/>
+          <path d="M182 347C184 356 197 361 217 365" fill="none" stroke="#ffad71" stroke-width="1.7" opacity=".7"/>
+        </g>
+
+        <g fill="#ffd7ad" opacity=".9" transform="translate(425 747) scale(.79 .58)">
+          <path d="M0 0h2.5v10H9v2H0ZM12 3h2.2v5.5q0 2 2 2t2-2V3h2.2v9h-2v-1.2q-1 1.5-3 1.5-3.4 0-3.4-3.9ZM23 3h2v1.2q1-1.5 3-1.5t3 1.7q1.2-1.7 3.2-1.7 3.4 0 3.4 3.9V12h-2.2V6.8q0-2.2-1.9-2.2t-1.9 2.2V12h-2.2V6.8q0-2.2-2-2.2t-2.2 2.2V12H23ZM48 8h-6.3q.2 2.5 2.6 2.5 1.6 0 2.3-1.3l1.6.9q-1.2 2.2-4 2.2-4.6 0-4.6-4.8 0-4.8 4.5-4.8 4 0 4 4.6ZM41.8 6.5h4.2q0-2-2-2t-2.2 2ZM50.5 3h2.1v1.3q1-1.6 3.2-1.6 3.7 0 3.7 4V12h-2.3V6.9q0-2.3-2-2.3-2.5 0-2.5 2.8V12h-2.2Z" fill-rule="evenodd"/>
+        </g>
+      </svg>
+      <div class="temperature" aria-hidden="true">
+        <span class="temp-label">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
+            <path d="M2 17h20M5 20h14M6 17a6 6 0 0 1 12 0M12 4v3M3.5 8.5l2 2M20.5 8.5l-2 2M2 13h2M20 13h2"/>
+          </svg>
+          2700 K
+        </span>
+        <div class="temperature-track"><span class="temperature-thumb"></span></div>
+        <span class="temp-label">
+          6500 K
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4.3"/>
+            <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>
+          </svg>
+        </span>
+      </div>
+    </div>
+    <div class="scroll-cue" aria-hidden="true">
+      <svg viewBox="0 0 16 22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 2v17M2 13l6 6 6-6"/>
+      </svg>
+      Scroll to change the light
+    </div>
+  </div>
+</section>
+
+<section class="section" id="features" aria-labelledby="features-heading">
+  <div class="wrap">
+    <div class="section-header">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-dot"></span>Features</p>
+        <h2 id="features-heading">A little more<br><em>in tune.</em></h2>
+      </div>
+      <p class="section-description">Thoughtful details for a clearer desk, a calmer mind and a better working day.</p>
+    </div>
+    <div class="feature-grid">
+      <article class="feature-card">
+        <div class="feature-visual">
+          <svg viewBox="0 0 360 265" aria-hidden="true">
+            <defs>
+              <linearGradient id="dayGradient" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#eb7537"/>
+                <stop offset=".38" stop-color="#ffa93d"/>
+                <stop offset=".67" stop-color="#ffe7a0"/>
+                <stop offset="1" stop-color="#e3f1fa"/>
+              </linearGradient>
+              <radialGradient id="daySun" cx=".3" cy=".2" r=".86">
+                <stop offset="0" stop-color="#fff1bc"/>
+                <stop offset=".55" stop-color="#ffb84d"/>
+                <stop offset="1" stop-color="#ed6428"/>
+              </radialGradient>
+              <radialGradient id="dayHalo">
+                <stop offset="0" stop-color="#ffb633" stop-opacity=".73"/>
+                <stop offset="1" stop-color="#ffb633" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <circle cx="180" cy="140" r="117" fill="url(#dayHalo)"/>
+            <path d="M45 183A135 135 0 0 1 315 183" fill="none" stroke="currentColor" stroke-opacity=".24" stroke-dasharray="2 7" stroke-width="2" stroke-linecap="round"/>
+            <path d="M45 183A135 135 0 0 1 315 183" fill="none" stroke="url(#dayGradient)" stroke-width="7" stroke-linecap="round"/>
+            <path d="M29 189H331" stroke="currentColor" stroke-width="1.2" stroke-opacity=".4"/>
+            <path d="M61 189a119 119 0 0 1 238 0" fill="#ffbc56" opacity=".12"/>
+            <circle cx="118" cy="63" r="21" fill="#ed8138" opacity=".16"/>
+            <circle cx="118" cy="63" r="13" fill="url(#daySun)" stroke="#fff1ca" stroke-width="3"/>
+            <path d="M123 189a57 57 0 0 1 114 0" fill="url(#daySun)"/>
+            <g stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".64">
+              <path d="M180 110v-13M140 123l-7-11M220 123l7-11M113 152l-11-6M247 152l11-6"/>
+            </g>
+            <path d="M136 199h88M151 209h58M165 219h30" fill="none" stroke="currentColor" opacity=".38" stroke-width="1.5" stroke-linecap="round"/>
+            <g fill="currentColor" font-family="Arial,sans-serif" font-size="12" opacity=".72" text-anchor="middle">
+              <text x="45" y="215">6 AM</text>
+              <text x="315" y="215">9 PM</text>
+            </g>
+          </svg>
+        </div>
+        <h3>Circadian mode</h3>
+        <p>Wake up to warm light, stay alert with cooler tones and ease into the evening automatically.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-visual">
+          <svg viewBox="0 0 360 265" aria-hidden="true">
+            <defs>
+              <linearGradient id="timerBody" x1="0" y1="0" x2=".8" y2="1">
+                <stop offset="0" stop-color="#ff9866"/>
+                <stop offset=".5" stop-color="#ed552a"/>
+                <stop offset="1" stop-color="#ae3217"/>
+              </linearGradient>
+              <linearGradient id="timerFace" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#fff8e8"/>
+                <stop offset="1" stop-color="#f3ddc6"/>
+              </linearGradient>
+              <filter id="timerShadow" x="-50%" y="-200%" width="200%" height="500%">
+                <feGaussianBlur stdDeviation="7"/>
+              </filter>
+            </defs>
+            <ellipse cx="189" cy="229" rx="90" ry="9" fill="#6e291d" opacity=".24" filter="url(#timerShadow)"/>
+            <circle cx="184" cy="136" r="98" fill="#b94222"/>
+            <circle cx="180" cy="131" r="98" fill="url(#timerBody)"/>
+            <circle cx="180" cy="131" r="91" fill="#c7441e" stroke="#ff9a68" stroke-width="1.5"/>
+            <circle cx="180" cy="131" r="84" fill="url(#timerFace)"/>
+            <circle cx="180" cy="131" r="71" fill="none" stroke="#654532" stroke-opacity=".52" stroke-width="4" stroke-dasharray="1.6 5.835"/>
+            <circle cx="180" cy="131" r="70" fill="none" stroke="#e95627" stroke-width="7" stroke-dasharray="183.26 439.82" stroke-linecap="round" transform="rotate(-90 180 131)"/>
+            <path d="M180 78V67M180 195v-11M116 131h11M233 131h11" stroke="#5d4031" stroke-width="1.5" stroke-linecap="round"/>
+            <text x="180" y="141" fill="#352a23" font-size="40" font-weight="500" font-family="Arial,sans-serif" letter-spacing="-2.5" text-anchor="middle">25:00</text>
+            <text x="180" y="161" fill="#9a6145" font-size="9" font-weight="600" font-family="Arial,sans-serif" letter-spacing="2.8" text-anchor="middle">FOCUS</text>
+            <circle cx="180" cy="100" r="3.5" fill="#f26432"/>
+          </svg>
+        </div>
+        <h3>Focus timer</h3>
+        <p>Set a work session and let a gentle change in light remind you when it’s time for a break.</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-visual">
+          <svg viewBox="0 0 360 265" aria-hidden="true">
+            <defs>
+              <linearGradient id="chargerBase" x1="0" y1="0" x2="1" y2=".3">
+                <stop offset="0" stop-color="#e34a1c"/>
+                <stop offset=".22" stop-color="#ff7941"/>
+                <stop offset=".73" stop-color="#e74618"/>
+                <stop offset="1" stop-color="#a32b0d"/>
+              </linearGradient>
+              <linearGradient id="chargerTop" x1="0" y1="0" x2=".9" y2="1">
+                <stop offset="0" stop-color="#ffad73"/>
+                <stop offset=".51" stop-color="#ff7b3b"/>
+                <stop offset="1" stop-color="#ef4b1f"/>
+              </linearGradient>
+              <linearGradient id="phoneScreen" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#454b42"/>
+                <stop offset="1" stop-color="#1b221e"/>
+              </linearGradient>
+              <filter id="chargerShadow" x="-50%" y="-100%" width="200%" height="300%">
+                <feGaussianBlur stdDeviation="8"/>
+              </filter>
+            </defs>
+            <ellipse cx="187" cy="205" rx="126" ry="24" fill="#37372b" opacity=".22" filter="url(#chargerShadow)"/>
+            <path d="M49 157V178C49 204 108 224 181 224C254 224 313 204 313 178V157Z" fill="url(#chargerBase)"/>
+            <ellipse cx="181" cy="157" rx="132" ry="46" fill="url(#chargerTop)"/>
+            <ellipse cx="181" cy="156" rx="130" ry="44" fill="none" stroke="#ffb678" stroke-width="1.3"/>
+            <ellipse cx="242" cy="170" rx="27" ry="9" fill="none" stroke="#ffba89" stroke-width="1.2"/>
+            <path d="M228 170h28M242 165v10" stroke="#ffba89" stroke-width="1.3" stroke-linecap="round"/>
+            <g transform="translate(164 130) rotate(-27) skewX(9) scale(1 .82)">
+              <rect x="-51" y="-89" width="102" height="185" rx="16" fill="#652e1c" opacity=".46" transform="translate(8 11)" filter="url(#chargerShadow)"/>
+              <rect x="-50" y="-85" width="100" height="179" rx="16" fill="#121713"/>
+              <rect x="-50" y="-91" width="100" height="179" rx="16" fill="#667268" stroke="#212e25" stroke-width="2"/>
+              <rect x="-46" y="-87" width="92" height="171" rx="13" fill="url(#phoneScreen)"/>
+              <rect x="-14" y="-80" width="28" height="5.5" rx="3" fill="#121713"/>
+              <circle cx="0" cy="-3" r="28" stroke="#87978c" stroke-opacity=".4" stroke-width="3.5" fill="none"/>
+              <circle cx="0" cy="-3" r="28" stroke="#bcea92" stroke-width="3.5" fill="none" stroke-dasharray="134 176" transform="rotate(-90 0 -3)" stroke-linecap="round"/>
+              <path d="M5-20L-12 0H-1L-5 15L12-6H2Z" fill="#c7eea2"/>
+              <text x="0" y="45" fill="#e9f4e3" font-family="Arial,sans-serif" font-size="13" text-anchor="middle">76%</text>
+              <path d="M-15 76h30" stroke="#dbe4db" stroke-width="2.5" stroke-linecap="round"/>
+            </g>
+          </svg>
+        </div>
+        <h3>Wireless charging base</h3>
+        <p>Rest your compatible phone on the base to power up without another cable on your desk.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section specs" id="specs" aria-labelledby="specs-heading">
+  <div class="wrap spec-layout">
+    <div class="spec-drawing">
+      <svg viewBox="0 0 540 485" role="img" aria-label="Technical outline of the 45 cm tall Lumen lamp">
+        <g stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none">
+          <path d="M92 189C92 106 164 47 249 47S406 106 406 189"/>
+          <ellipse cx="249" cy="189" rx="157" ry="21"/>
+          <path d="M92 189v6c0 12 70 22 157 22s157-10 157-22v-6"/>
+          <path d="M103 195c22-10 75-16 146-16s124 6 146 16" stroke-opacity=".45" stroke-dasharray="3 5"/>
+          <path d="M236 217v158c0 5 26 5 26 0V217"/>
+          <path d="M236 371c0 5 26 5 26 0" stroke-opacity=".55"/>
+          <path d="M236 365c-62 1-107 11-107 24 0 14 54 25 120 25s120-11 120-25c0-13-45-23-107-24"/>
+          <path d="M129 389v15c0 14 54 25 120 25s120-11 120-25v-15"/>
+          <path d="M130 400c4 13 56 24 119 24s115-11 119-24" stroke-opacity=".4"/>
+          <ellipse cx="195" cy="390" rx="34" ry="9" stroke-opacity=".5"/>
+          <path d="M196 386l-7 5h6l-2 3 8-5h-6z" stroke-width="1" stroke-opacity=".5"/>
+          <ellipse cx="312" cy="391" rx="12" ry="3.5"/>
+          <path d="M300 391v4c0 5 24 5 24 0v-4"/>
+          <path d="M248 47H457M249 429H457" stroke-width="1" stroke-opacity=".32" stroke-dasharray="4 5"/>
+          <path d="M444 48v154M444 273v155M437 47h14M437 429h14" stroke-width="1.3"/>
+          <path d="M440 56l4-9 4 9M440 420l4 9 4-9" stroke-width="1.2"/>
+        </g>
+        <text x="444" y="244" font-size="20" font-family="Arial,sans-serif" text-anchor="middle" fill="currentColor" transform="rotate(-90 444 238)">45 cm</text>
+        <g stroke="currentColor" stroke-width="1" stroke-opacity=".26" fill="none">
+          <path d="M249 17v429" stroke-dasharray="9 5 2 5"/>
+          <path d="M49 189h394" stroke-dasharray="9 5 2 5"/>
+        </g>
+        <circle cx="249" cy="47" r="4.5" fill="#ed5d30"/>
+        <circle cx="249" cy="429" r="4.5" fill="#ed5d30"/>
+      </svg>
+    </div>
+    <div class="spec-copy">
+      <p class="eyebrow"><span class="eyebrow-dot"></span>Specs</p>
+      <h2 id="specs-heading">The finer<br><em>details.</em></h2>
+      <table class="spec-table" aria-label="Lumen technical specifications">
+        <tbody>
+          <tr><th scope="row">Brightness</th><td>800 lm</td></tr>
+          <tr><th scope="row">Colour temperature</th><td>2700–6500 K</td></tr>
+          <tr><th scope="row">Power</th><td>12 W</td></tr>
+          <tr><th scope="row">Height</th><td>45 cm</td></tr>
+          <tr><th scope="row">Weight</th><td>1.2 kg</td></tr>
+          <tr><th scope="row">Warranty</th><td>2 years</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="pricing" aria-labelledby="pricing-heading">
+  <div class="wrap">
+    <div class="section-header">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-dot"></span>Pricing</p>
+        <h2 id="pricing-heading">Find your <em>light.</em></h2>
+      </div>
+      <div class="currency-switch" role="group" aria-label="Display currency">
+        <button type="button" data-currency="USD" aria-pressed="true">USD</button>
+        <button type="button" data-currency="EUR" aria-pressed="false">EUR</button>
+      </div>
+    </div>
+    <div class="price-grid" aria-live="polite">
+      <article class="price-card">
+        <div class="price-top"><h3>Lumen</h3></div>
+        <p class="price" data-price="49">$49</p>
+        <p class="price-subtitle">Everyday lighting for a simpler setup.</p>
+        <ul>
+          <li>Adjustable brightness</li>
+          <li>Full colour temperature range</li>
+          <li>Circadian mode</li>
+          <li>2-year warranty</li>
+        </ul>
+      </article>
+      <article class="price-card popular">
+        <div class="price-top">
+          <h3>Lumen Pro</h3>
+          <span class="badge">Most popular</span>
+        </div>
+        <p class="price" data-price="89">$89</p>
+        <p class="price-subtitle">A little extra focus for your workday.</p>
+        <ul>
+          <li>Everything in Lumen</li>
+          <li>Built-in focus timer</li>
+          <li>Wireless charging base</li>
+          <li>Custom light schedules</li>
+        </ul>
+      </article>
+      <article class="price-card">
+        <div class="price-top"><h3>Lumen Studio</h3></div>
+        <p class="price" data-price="129">$129</p>
+        <p class="price-subtitle">More control for creative workspaces.</p>
+        <ul>
+          <li>Everything in Lumen Pro</li>
+          <li>Precision light controls</li>
+          <li>Saved lighting scenes</li>
+          <li>Ambient light sensor</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section faq" id="faq" aria-labelledby="faq-heading">
+  <div class="wrap faq-layout">
+    <div>
+      <p class="eyebrow"><span class="eyebrow-dot"></span>FAQ</p>
+      <h2 id="faq-heading">Good to<br><em>know.</em></h2>
+    </div>
+    <div class="accordion">
+      <div class="faq-item">
+        <h3>
+          <button type="button" class="faq-question" aria-expanded="false" aria-controls="answer-1" id="question-1">
+            How does circadian mode work?
+            <span class="faq-icon" aria-hidden="true"></span>
+          </button>
+        </h3>
+        <div class="faq-answer" id="answer-1" role="region" aria-labelledby="question-1" aria-hidden="true">
+          <div><p>Lumen gradually adjusts its colour temperature throughout the day. It starts warm, moves toward cooler daylight tones during working hours and returns to a softer amber glow in the evening.</p></div>
+        </div>
+      </div>
+      <div class="faq-item">
+        <h3>
+          <button type="button" class="faq-question" aria-expanded="false" aria-controls="answer-2" id="question-2">
+            Can I use Lumen without an app?
+            <span class="faq-icon" aria-hidden="true"></span>
+          </button>
+        </h3>
+        <div class="faq-answer" id="answer-2" role="region" aria-labelledby="question-2" aria-hidden="true">
+          <div><p>Yes. The controls on the base let you switch the lamp on and off, adjust brightness and change the colour temperature without a phone or an internet connection.</p></div>
+        </div>
+      </div>
+      <div class="faq-item">
+        <h3>
+          <button type="button" class="faq-question" aria-expanded="false" aria-controls="answer-3" id="question-3">
+            Which phones can charge on the base?
+            <span class="faq-icon" aria-hidden="true"></span>
+          </button>
+        </h3>
+        <div class="faq-answer" id="answer-3" role="region" aria-labelledby="question-3" aria-hidden="true">
+          <div><p>The wireless charging base on Lumen Pro and Lumen Studio works with Qi-compatible phones. Place your phone flat on the charging mark and remove any thick or metal-backed case.</p></div>
+        </div>
+      </div>
+      <div class="faq-item">
+        <h3>
+          <button type="button" class="faq-question" aria-expanded="false" aria-controls="answer-4" id="question-4">
+            How does the focus timer remind me?
+            <span class="faq-icon" aria-hidden="true"></span>
+          </button>
+        </h3>
+        <div class="faq-answer" id="answer-4" role="region" aria-labelledby="question-4" aria-hidden="true">
+          <div><p>At the end of a focus session, Lumen gently shifts the light to signal a break. There’s no alarm or notification sound to interrupt your thoughts.</p></div>
+        </div>
+      </div>
+      <div class="faq-item">
+        <h3>
+          <button type="button" class="faq-question" aria-expanded="false" aria-controls="answer-5" id="question-5">
+            What does the warranty cover?
+            <span class="faq-icon" aria-hidden="true"></span>
+          </button>
+        </h3>
+        <div class="faq-answer" id="answer-5" role="region" aria-labelledby="question-5" aria-hidden="true">
+          <div><p>Every Lumen comes with a 2-year warranty covering defects in materials and workmanship under normal use. Accidental damage and ordinary cosmetic wear are not covered.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer>© 2026 Lumen Labs</footer>
+<script>
+(function () {
+  "use strict";
+
+  const root = document.documentElement;
+  const hero = document.getElementById("hero");
+  const header = document.querySelector(".navbar");
+  const themeToggle = document.getElementById("theme-toggle");
+  const menuToggle = document.getElementById("menu-toggle");
+  const navigation = document.getElementById("navigation");
+  const navLinks = Array.from(navigation.querySelectorAll("a"));
+  const sections = navLinks.map(function (link) {
+    return document.querySelector(link.getAttribute("href"));
+  });
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+
+  function updateThemeControl() {
+    const dark = root.dataset.theme === "dark";
+    themeToggle.setAttribute("aria-pressed", String(dark));
+    themeToggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    themeMeta.setAttribute("content", dark ? "#292920" : "#f9edbd");
+  }
+
+  updateThemeControl();
+
+  themeToggle.addEventListener("click", function () {
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try {
+      localStorage.setItem("lumen-theme", next);
+    } catch (error) {}
+    updateThemeControl();
+  });
+
+  function setMenu(open) {
+    navigation.classList.toggle("is-open", open);
+    menuToggle.setAttribute("aria-expanded", String(open));
+    menuToggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+  }
+
+  menuToggle.addEventListener("click", function () {
+    setMenu(menuToggle.getAttribute("aria-expanded") === "false");
+  });
+
+  navLinks.forEach(function (link) {
+    link.addEventListener("click", function () {
+      setMenu(false);
+    });
+  });
+
+  document.addEventListener("click", function (event) {
+    if (header.contains(event.target) === false) setMenu(false);
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && menuToggle.getAttribute("aria-expanded") === "true") {
+      setMenu(false);
+      menuToggle.focus();
+    }
+  });
+
+  const desktop = window.matchMedia("(min-width: 600px)");
+  desktop.addEventListener("change", function () {
+    setMenu(false);
+  });
+
+  const currencyButtons = Array.from(document.querySelectorAll("[data-currency]"));
+  const priceElements = Array.from(document.querySelectorAll("[data-price]"));
+
+  function setCurrency(currency) {
+    const euro = currency === "EUR";
+    currencyButtons.forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.currency === currency));
+    });
+    priceElements.forEach(function (element) {
+      const usd = Number(element.dataset.price);
+      element.textContent = euro ? "€" + Math.round(usd * 0.92) : "$" + usd;
+    });
+  }
+
+  currencyButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      setCurrency(button.dataset.currency);
+    });
+  });
+
+  const questions = Array.from(document.querySelectorAll(".faq-question"));
+
+  function setQuestion(button, open) {
+    const answer = document.getElementById(button.getAttribute("aria-controls"));
+    button.setAttribute("aria-expanded", String(open));
+    answer.setAttribute("aria-hidden", String(open === false));
+    answer.classList.toggle("open", open);
+  }
+
+  questions.forEach(function (question) {
+    question.addEventListener("click", function () {
+      const open = question.getAttribute("aria-expanded") === "false";
+      questions.forEach(function (other) {
+        setQuestion(other, other === question && open);
+      });
+    });
+  });
+
+  function mixColor(start, end, amount) {
+    return start.map(function (channel, index) {
+      return Math.round(channel + (end[index] - channel) * amount);
+    }).join(", ");
+  }
+
+  let pending = false;
+  let previousProgress = -1;
+  let activeSection = -2;
+
+  function updateScroll() {
+    pending = false;
+
+    const heroRect = hero.getBoundingClientRect();
+    const navHeight = header.offsetHeight;
+    const distance = Math.max(1, heroRect.height * .68);
+    const rawProgress = Math.min(1, Math.max(0, (navHeight - heroRect.top) / distance));
+    const progress = Math.round(rawProgress * 1000) / 1000;
+
+    if (previousProgress === progress) {
+    } else {
+      previousProgress = progress;
+      const light = mixColor([255, 192, 75], [202, 231, 255], progress);
+      const core = mixColor([255, 239, 177], [246, 251, 255], progress);
+      hero.style.setProperty("--light-color", light);
+      hero.style.setProperty("--light-core", core);
+      hero.style.setProperty("--progress", (progress * 100) + "%");
+    }
+
+    let current = -1;
+    const marker = navHeight + window.innerHeight * .28;
+    sections.forEach(function (section, index) {
+      if (section.getBoundingClientRect().top <= marker) current = index;
+    });
+    if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 3) {
+      current = sections.length - 1;
+    }
+
+    if (activeSection === current) return;
+    activeSection = current;
+    navLinks.forEach(function (link, index) {
+      if (index === current) {
+        link.setAttribute("aria-current", "location");
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    });
+  }
+
+  function requestUpdate() {
+    if (pending) return;
+    pending = true;
+    window.requestAnimationFrame(updateScroll);
+  }
+
+  window.addEventListener("scroll", requestUpdate, { passive: true });
+  window.addEventListener("resize", requestUpdate, { passive: true });
+  window.addEventListener("pageshow", requestUpdate);
+  updateScroll();
+})();
+</script>
+</body>
+</html>

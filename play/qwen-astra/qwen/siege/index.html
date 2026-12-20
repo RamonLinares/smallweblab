@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Castle Siege</title>
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;background:#0b1a24;
+    font-family:Georgia,"Times New Roman",serif;color:#f6ecd6;
+    -webkit-user-select:none;user-select:none}
+  #c{display:block;position:fixed;inset:0}
+  .panel{position:fixed;background:linear-gradient(#2a1d12ee,#160e07ee);
+    border:2px solid #7a5c33;border-radius:8px;padding:10px 14px;
+    box-shadow:0 4px 18px #000a;font-size:17px;line-height:1.55;letter-spacing:.3px}
+  #hud{left:16px;top:14px;min-width:214px}
+  #hud b{color:#ffd88a}
+  #hud .row{display:flex;justify-content:space-between;gap:14px}
+  #warrow{display:inline-block;transform-origin:50% 50%;font-size:20px;color:#9fe6ff}
+  #help{left:16px;bottom:14px;font-size:14px;color:#d8c69f;max-width:330px}
+  #end{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+    background:#000000a8;text-align:center}
+  #end .box{background:linear-gradient(#2a1d12f2,#120b06f2);border:3px solid #c9a05a;
+    border-radius:14px;padding:34px 60px;box-shadow:0 0 40px #000c}
+  #endtitle{font-size:52px;letter-spacing:3px;color:#ffd88a;text-shadow:0 3px 0 #0008}
+  #endmsg{font-size:19px;margin-top:10px;color:#e6d7b4}
+  #endhint{font-size:15px;margin-top:16px;color:#b9a67e}
+  #toast{position:fixed;left:50%;top:78px;transform:translateX(-50%);
+    font-size:22px;color:#ffe6a8;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .4s}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="panel">
+  <div class="row"><span>Shots left</span><b id="hShots">6</b></div>
+  <div class="row"><span>Power</span><b id="hPower">22</b></div>
+  <div class="row"><span>Angle</span><b id="hAngle">42&deg;</b></div>
+  <div class="row"><span>Wind</span><span><b id="hWind">0.0</b> <span id="warrow">&#10148;</span></span></div>
+  <div class="row"><span>Destroyed</span><b id="hDest">0%</b></div>
+  <div class="row"><span>Flags</span><b id="hFlag">2 up</b></div>
+</div>
+
+<div id="help" class="panel">
+  <b>&larr; &rarr;</b> aim &nbsp; <b>&uarr; &darr;</b> power &nbsp; <b>Space</b> fire &nbsp;
+  <b>R</b> rebuild &nbsp; <b>Drag mouse</b> orbit view
+</div>
+
+<div id="toast"></div>
+
+<div id="end"><div class="box">
+  <div id="endtitle"></div><div id="endmsg"></div><div id="endhint">Press R to rebuild the castle</div>
+</div></div>
+
+<script src="three.min.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   PART 1 : shell, renderer, sky, terrain, trees
+   ============================================================ */
+
+const PI = Math.PI, TAU = PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp  = (a, b, t) => a + (b - a) * t;
+const smooth = t => t * t * (3 - 2 * t);
+
+let _seed = 20260619;
+function rnd(){ _seed = (_seed * 1664525 + 1013904223) & 0x7fffffff; return _seed / 0x7fffffff; }
+function rr(a, b){ return a + (b - a) * rnd(); }
+
+/* ---------- world constants ---------- */
+const G        = 18;          // gravity, m/s^2
+const CASTLE_Z = 0;           // castle sits here
+const CAT_Z    = 30;          // catapult stands here (fires toward -z)
+const SHOTS_MAX = 6;
+
+/* ---------- renderer ---------- */
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x9fc4e0, 150, 520);
+
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.5, 900);
+
+/* ---------- procedural textures (all generated in code) ---------- */
+function makeCanvas(w, h){ const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+
+function texGrass(){
+  const c = makeCanvas(256, 256), g = c.getContext("2d");
+  g.fillStyle = "#4e8c3a"; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++){
+    const x = rnd() * 256, y = rnd() * 256;
+    const s = rnd();
+    g.fillStyle = s < .45 ? "#57a03f" : s < .8 ? "#437c31" : "#68b04b";
+    g.fillRect(x, y, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  for (let i = 0; i < 260; i++){
+    g.fillStyle = "rgba(120,150,70,.35)";
+    g.beginPath(); g.arc(rnd() * 256, rnd() * 256, 2 + rnd() * 6, 0, TAU); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(48, 48);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+function texStone(){
+  const c = makeCanvas(128, 128), g = c.getContext("2d");
+  g.fillStyle = "#9c9689"; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 2600; i++){
+    const s = rnd();
+    g.fillStyle = s < .4 ? "#8b8478" : s < .75 ? "#a8a294" : "#7c7669";
+    g.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 3, 1 + rnd() * 3);
+  }
+  g.strokeStyle = "rgba(90,84,74,.45)"; g.lineWidth = 1;
+  for (let i = 0; i < 9; i++){
+    g.beginPath(); let x = rnd() * 128, y = 0; g.moveTo(x, y);
+    while (y < 128){ x += rr(-7, 7); y += 9; g.lineTo(x, y); }
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+function texWood(){
+  const c = makeCanvas(128, 128), g = c.getContext("2d");
+  g.fillStyle = "#7a5330"; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y++){
+    const v = Math.sin(y * 0.35 + Math.sin(y * 0.11) * 2) * 0.5 + 0.5;
+    g.fillStyle = `rgba(${60 + v * 45},${38 + v * 30},${18 + v * 18},.55)`;
+    g.fillRect(0, y, 128, 1);
+  }
+  for (let i = 0; i < 500; i++){
+    g.fillStyle = "rgba(40,24,10,.35)";
+    g.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 6, 1);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+function texDot(){
+  const c = makeCanvas(64, 64), g = c.getContext("2d");
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "rgba(255,255,255,1)");
+  gr.addColorStop(.45, "rgba(255,255,255,.75)");
+  gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function texSky(){
+  const c = makeCanvas(16, 256), g = c.getContext("2d");
+  const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0.00, "#1d4f8f");
+  gr.addColorStop(0.42, "#6fa8d8");
+  gr.addColorStop(0.62, "#b9d9ef");
+  gr.addColorStop(0.78, "#e8d9b8");
+  gr.addColorStop(1.00, "#c9b98f");
+  g.fillStyle = gr; g.fillRect(0, 0, 16, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+const TEX = { grass: texGrass(), stone: texStone(), wood: texWood(), dot: texDot(), sky: texSky() };
+
+/* ---------- sky dome ---------- */
+{
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(600, 32, 20),
+    new THREE.MeshBasicMaterial({ map: TEX.sky, side: THREE.BackSide, fog: false, depthWrite: false })
+  );
+  sky.rotation.y = 0.4;
+  scene.add(sky);
+}
+
+/* ---------- lights ---------- */
+const hemi = new THREE.HemisphereLight(0xbdd9ff, 0x4a6b34, 0.85);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xfff2d0, 2.0);
+sun.position.set(-46, 62, 44);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -46; sun.shadow.camera.right = 46;
+sun.shadow.camera.top = 46;   sun.shadow.camera.bottom = -46;
+sun.shadow.camera.near = 1;   sun.shadow.camera.far = 200;
+sun.shadow.bias = -0.0012;
+sun.target.position.set(0, 3, 12);
+scene.add(sun); scene.add(sun.target);
+
+/* ---------- terrain ---------- */
+function hillHeight(x, z){
+  const mx = clamp((Math.abs(x) - 34) / 46, 0, 1);
+  const mz = clamp((Math.max(Math.abs(z - 12) - 52, 0)) / 58, 0, 1);
+  const m = Math.max(mx, mz);
+  if (m <= 0) return 0;
+  const h = Math.sin(x * 0.031) * Math.cos(z * 0.026) * 5.5
+          + Math.sin(x * 0.0125 + z * 0.0105) * 9.0
+          + Math.cos(z * 0.019 - x * 0.008) * 3.4;
+  return h * smooth(m);
+}
+
+{
+  const SEG = 96, SIZE = 620;
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+  geo.rotateX(-PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++){
+    const x = pos.getX(i), z = pos.getZ(i);
+    pos.setY(i, hillHeight(x, z) - 0.02);
+  }
+  geo.computeVertexNormals();
+  const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: TEX.grass }));
+  ground.receiveShadow = true;
+  ground.name = "ground";
+  scene.add(ground);
+}
+
+/* ---------- trees (instanced, no addons) ---------- */
+{
+  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 2.6, 6);
+  trunkGeo.translate(0, 1.3, 0);
+  const leafGeo = new THREE.ConeGeometry(1.9, 4.4, 8);
+  leafGeo.translate(0, 4.2, 0);
+
+  const spots = [];
+  let guard = 0;
+  while (spots.length < 78 && guard++ < 4000){
+    const a = rnd() * TAU, r = 44 + rnd() * 210;
+    const x = Math.cos(a) * r, z = 12 + Math.sin(a) * r;
+    if (Math.abs(x) < 40 && z > -34 && z < 56) continue;   // keep the siege field clear
+    spots.push([x, z, 0.7 + rnd() * 0.8, rnd() * TAU]);
+  }
+  // a couple of framing trees near the field edges
+  spots.push([-42, 34, 1.15, 0.7], [44, 22, 1.0, 2.1], [-38, -18, 0.95, 4.0], [40, -26, 1.1, 5.2]);
+
+  const n = spots.length;
+  const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2c }), n);
+  const leafMesh  = new THREE.InstancedMesh(leafGeo,  new THREE.MeshLambertMaterial({ color: 0x2f6b32 }), n);
+  trunkMesh.castShadow = leafMesh.castShadow = true;
+  trunkMesh.receiveShadow = leafMesh.receiveShadow = true;
+
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(),
+        P = new THREE.Vector3(), S = new THREE.Vector3();
+  const col = new THREE.Color();
+  for (let i = 0; i < n; i++){
+    const [x, z, s, rot] = spots[i];
+    P.set(x, hillHeight(x, z) - 0.1, z);
+    E.set(0, rot, 0); Q.setFromEuler(E); S.set(s, s * (0.85 + rnd() * 0.4), s);
+    M.compose(P, Q, S);
+    trunkMesh.setMatrixAt(i, M); leafMesh.setMatrixAt(i, M);
+    col.setHSL(0.28 + rnd() * 0.06, 0.42 + rnd() * 0.16, 0.24 + rnd() * 0.12);
+    leafMesh.setColorAt(i, col);
+  }
+  trunkMesh.instanceMatrix.needsUpdate = true;
+  leafMesh.instanceMatrix.needsUpdate = true;
+  if (leafMesh.instanceColor) leafMesh.instanceColor.needsUpdate = true;
+  scene.add(trunkMesh, leafMesh);
+}
+</script>
+</body>
+</html>

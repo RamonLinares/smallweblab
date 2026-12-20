@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Luna Diner — After Midnight</title>
+<style>
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#050914}
+body{display:grid;place-items:center}
+.scene{
+  position:relative;
+  width:100em;
+  height:56.25em;
+  font-size:min(1vw,1.7777778vh);
+  overflow:hidden;
+  isolation:isolate;
+  background:#101a35;
+  font-family:Arial,Helvetica,sans-serif;
+}
+.scene *{position:absolute}
+.scene i,.scene b{display:block;font-style:normal}
+.sky{
+  inset:0 0 16em;
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse at 68% 32%,#8ca5c42e,transparent 29%),
+    radial-gradient(ellipse at 46% 95%,#ad608942,transparent 42%),
+    radial-gradient(ellipse at 6% 80%,#843c7540,transparent 35%),
+    linear-gradient(#080e23 0%,#141e3c 26%,#253859 59%,#43526d 82%,#716080);
+}
+.stars{
+  inset:0;
+  opacity:.5;
+  background:
+    radial-gradient(circle at 12% 18%,#acc8ed .035em,transparent .075em),
+    radial-gradient(circle at 55% 61%,#aec6e8 .025em,transparent .065em),
+    radial-gradient(circle at 73% 12%,#d1e4ff .04em,transparent .08em),
+    radial-gradient(circle at 33% 79%,#98b9e8 .035em,transparent .07em);
+  background-size:19em 13em,16em 12em,21em 15em,11em 14em;
+}
+.moon{
+  left:66.5em;top:6.7em;
+  width:5.7em;height:5.7em;
+  border-radius:50%;
+  background:radial-gradient(circle at 38% 36%,#fff5dc,#e4e6d9 65%,#c2d0d5);
+  box-shadow:0 0 1.8em #c5e1f26b,0 0 5em 2em #afd4f136,0 0 12em 5em #b8d9ef16;
+  opacity:.92;
+}
+.moon:after{
+  content:"";position:absolute;inset:0;border-radius:50%;
+  background:
+    radial-gradient(ellipse at 24% 54%,#9fb5bd29 0 12%,transparent 14%),
+    radial-gradient(ellipse at 56% 24%,#9fb5bd23 0 9%,transparent 11%),
+    radial-gradient(ellipse at 65% 69%,#9fb5bd24 0 16%,transparent 19%);
+}
+.cloud{
+  width:125em;height:14em;left:-15em;
+  filter:blur(.85em);
+  opacity:.72;
+  background:
+    radial-gradient(ellipse at 10% 47%,#101930 0 10%,transparent 31%),
+    radial-gradient(ellipse at 32% 39%,#14213e 0 10%,transparent 29%),
+    radial-gradient(ellipse at 46% 54%,#1c2a48 0 8%,transparent 25%),
+    radial-gradient(ellipse at 71% 64%,#263955 0 8%,transparent 25%),
+    radial-gradient(ellipse at 89% 46%,#14213d 0 9%,transparent 32%);
+  animation:cloud-drift 85s ease-in-out infinite alternate;
+}
+.cloud.c1{top:-3em;opacity:.8}
+.cloud.c2{top:5.5em;left:-27em;opacity:.79;transform:scaleY(.5);animation-duration:110s}
+.cloud.c3{top:11.5em;left:-6em;opacity:.55;animation-duration:72s}
+@keyframes cloud-drift{to{translate:13em 0}}
+.lightning{
+  inset:0;
+  opacity:0;
+  background:
+    radial-gradient(ellipse at 41% 15%,#f1f8ff 0%,#c1d9ff 27%,#8eaee4 70%,#728ac0);
+  animation:lightning 15s linear infinite;
+}
+@keyframes lightning{
+  0%,71%,71.9%,72.7%,74.4%,100%{opacity:0}
+  71.16%{opacity:.83}
+  71.35%{opacity:.24}
+  71.48%{opacity:.58}
+  71.8%{opacity:.06}
+  72.1%{opacity:.15}
+  72.32%{opacity:.08}
+  72.85%{opacity:.72}
+  73.1%{opacity:.31}
+  73.45%{opacity:.11}
+}
+.flash{
+  inset:0;z-index:90;pointer-events:none;
+  background:#b9d8ff;
+  mix-blend-mode:screen;
+  animation:ground-flash 15s linear infinite;
+}
+@keyframes ground-flash{
+  0%,71%,71.9%,72.7%,74.4%,100%{opacity:0}
+  71.16%{opacity:.23}
+  71.35%{opacity:.05}
+  71.48%{opacity:.13}
+  72.85%{opacity:.19}
+  73.1%{opacity:.07}
+}
+
+/* Distant districts */
+.far{
+  left:0;right:0;bottom:17em;height:24em;
+  opacity:.54;
+  background:
+    repeating-linear-gradient(90deg,transparent 0 .19em,#334460 .19em .37em),
+    repeating-linear-gradient(0deg,#8296a868 0 .13em,transparent .13em .48em),
+    linear-gradient(#263b58,#435372);
+  clip-path:polygon(
+    0 23%,4% 23%,4% 14%,7% 14%,7% 28%,10% 28%,10% 22%,12% 22%,
+    12% 36%,14% 36%,14% 17%,16% 17%,16% 12%,18% 12%,18% 27%,
+    21% 27%,21% 38%,24% 38%,24% 20%,26% 20%,26% 27%,28% 27%,
+    28% 35%,31% 35%,31% 24%,34% 24%,34% 11%,36% 11%,36% 8%,
+    37% 8%,37% 12%,39% 12%,39% 29%,42% 29%,42% 21%,44% 21%,
+    44% 36%,46% 36%,46% 22%,49% 22%,49% 31%,52% 31%,52% 39%,
+    54% 39%,54% 19%,56% 19%,56% 23%,59% 23%,59% 32%,62% 32%,
+    62% 17%,64% 17%,64% 26%,66% 26%,66% 31%,69% 31%,69% 27%,
+    71% 27%,71% 35%,73% 35%,73% 13%,76% 13%,76% 28%,79% 28%,
+    79% 21%,81% 21%,81% 6%,84% 6%,84% 11%,85% 11%,85% 27%,
+    87% 27%,87% 18%,90% 18%,90% 26%,92% 26%,92% 14%,94% 14%,
+    94% 19%,96% 19%,96% 8%,100% 8%,100% 100%,0 100%);
+}
+.haze{
+  left:0;right:0;bottom:16.5em;height:23em;
+  background:linear-gradient(transparent,#8295bd14 40%,#94a2c144 82%,#9ea6c245);
+}
+.city{
+  width:100em;height:39.5em;left:0;top:0;
+  overflow:visible;
+}
+.b{
+  bottom:0;
+  left:var(--x);width:var(--w);height:var(--h);
+  --wall:#14253f;
+  --side:#0e1b31;
+  --glass:#7499b6;
+  --ww:.52em;
+  --wh:.72em;
+  background:linear-gradient(90deg,var(--wall) 0 79%,var(--side) 79%);
+  border-top:.1em solid #91b4d333;
+  box-shadow:inset .12em 0 #8eafd018;
+}
+.b:before{
+  content:"";position:absolute;inset:.48em .32em .2em;
+  background:
+    linear-gradient(90deg,transparent 0 78%,#08152a70 78%),
+    repeating-linear-gradient(90deg,transparent 0 calc(var(--ww) * .54),var(--wall) calc(var(--ww) * .54) var(--ww)),
+    repeating-linear-gradient(0deg,transparent 0 calc(var(--wh) * .48),var(--wall) calc(var(--wh) * .48) var(--wh)),
+    repeating-linear-gradient(113deg,
+      #233b57 0 .62em,
+      var(--glass) .62em 1.02em,
+      #33516b 1.02em 1.45em,
+      #dcb796 1.45em 1.63em,
+      #2e4560 1.63em 2.8em,
+      var(--glass) 2.8em 3.2em,
+      #223b58 3.2em 3.7em,
+      #4b7088 3.7em 4.23em,
+      #e2b38a 4.23em 4.55em,
+      #243952 4.55em 5.4em);
+  opacity:.75;
+}
+.b:after{
+  content:"";position:absolute;inset:.3em 0 0;
+  background:
+    linear-gradient(90deg,transparent 0 79%,#0210284a 79%),
+    repeating-linear-gradient(0deg,
+      transparent 0 2.2em,
+      #08162d8c 2.2em 2.88em,
+      transparent 2.88em 5.05em,
+      #0d1b32b0 5.05em 5.73em,
+      transparent 5.73em 7.14em);
+}
+.mid .b{
+  --wall:#273c59;--side:#1c304c;--glass:#9cbed4;
+  --ww:.42em;--wh:.57em;
+}
+.mid{opacity:.74;filter:blur(.035em)}
+.m1{--x:-1em;--w:7em;--h:20em}
+.m2{--x:7em;--w:6em;--h:26em}
+.m3{--x:13.6em;--w:5.4em;--h:18em}
+.m4{--x:19.2em;--w:6.3em;--h:23em}
+.m5{--x:25.8em;--w:5em;--h:19em}
+.m6{--x:31em;--w:6.4em;--h:20.8em}
+.m7{--x:38em;--w:5em;--h:17em}
+.m8{--x:43.1em;--w:4.7em;--h:23em}
+.m9{--x:53.4em;--w:6.5em;--h:20em}
+.m10{--x:60.4em;--w:4em;--h:18em}
+.m11{--x:64.8em;--w:5.3em;--h:21em}
+.m12{--x:70.3em;--w:5em;--h:16.5em}
+.m13{--x:75.7em;--w:4em;--h:23.5em}
+.m14{--x:80em;--w:5.2em;--h:19em}
+.m15{--x:85.7em;--w:7em;--h:25em}
+.m16{--x:93.2em;--w:7em;--h:22em}
+.main .b{--wall:#14243e;--side:#0c1a31}
+.main .b:before{opacity:.82}
+.t1{--x:-1em;--w:8em;--h:25em}
+.t2{--x:8.5em;--w:6.2em;--h:23em}
+.t3{--x:21em;--w:7em;--h:19em}
+.t4{--x:29.3em;--w:5.6em;--h:17.5em}
+.t5{--x:35.4em;--w:7.7em;--h:21em}
+.t6{--x:43.4em;--w:5.7em;--h:15em}
+.t7{--x:47.4em;--w:7.1em;--h:25.7em}
+.t8{--x:55.3em;--w:6.3em;--h:16.5em}
+.t9{--x:62.4em;--w:6.5em;--h:20.3em}
+.t10{--x:69.7em;--w:5.2em;--h:14.5em}
+.t11{--x:75.1em;--w:7.3em;--h:18.9em}
+.t12{--x:83.1em;--w:5em;--h:15.7em}
+.t13{--x:89.3em;--w:6.4em;--h:23em}
+.t14{--x:96.1em;--w:5em;--h:18.8em}
+.main .t5{--glass:#e2a789;--ww:.65em;--wh:.83em}
+.main .t7{--wall:#10243e;--glass:#8ed4e4;--ww:.57em;--wh:.81em}
+.main .t9{--glass:#91bedb;--ww:.78em;--wh:.61em}
+.main .t11{--glass:#dea7a3;--ww:.62em;--wh:.78em}
+.main .t13{--glass:#a0b7df;--ww:.45em;--wh:.8em}
+.roof{
+  height:.8em;width:56%;left:18%;bottom:100%;background:#172841;
+  box-shadow:0 -.08em #829bb055;
+}
+.roof:after{
+  content:"";position:absolute;bottom:100%;left:25%;
+  width:.1em;height:1.55em;background:#1a293e;
+}
+.beacon{
+  bottom:calc(100% + 2.2em);left:32%;width:.22em;height:.22em;
+  background:#ff8e9f;border-radius:50%;
+  box-shadow:0 0 .35em .1em #ff496a,0 0 .9em #ff4d78;
+  animation:beacon 3.6s ease-in-out infinite;
+}
+@keyframes beacon{0%,30%,100%{opacity:1}40%,90%{opacity:.16}}
+.crown{
+  bottom:100%;left:.65em;width:5.8em;height:1.9em;
+  background:
+    repeating-linear-gradient(90deg,#1d3853 0 .34em,#79b6ce .34em .46em,#1d3853 .46em .58em);
+  border-top:.15em solid #77c8dc;
+  box-shadow:0 -.12em .65em #67d9ff5e;
+}
+.crown:before{
+  content:"";position:absolute;bottom:100%;left:.85em;width:4.1em;height:1.3em;
+  background:repeating-linear-gradient(90deg,#23415d 0 .3em,#87d5e0 .3em .43em);
+  border-top:.14em solid #8bd1db;
+}
+.crown:after{
+  content:"";position:absolute;bottom:calc(100% + 1.3em);left:1.85em;
+  width:2.1em;height:1.1em;
+  background:#203b56;
+  border-top:.1em solid #a4edf3;
+}
+.spire{
+  width:.1em;height:4.2em;left:3.5em;bottom:calc(100% + 4em);
+  background:linear-gradient(#b1c8d7,#365772);
+}
+.spire:before{
+  content:"";position:absolute;bottom:0;left:-.19em;
+  width:.48em;height:2.25em;
+  background:#355572;
+  clip-path:polygon(40% 0,60% 0,100% 100%,0 100%);
+}
+.t7 .beacon{bottom:calc(100% + 8.15em);left:3.45em}
+.rib{
+  top:0;bottom:0;left:.35em;width:.09em;
+  background:#70c6d598;box-shadow:4.8em 0 #70c6d58a;
+}
+.band{
+  left:0;top:.35em;width:100%;height:.18em;
+  background:#ef8da7;
+  box-shadow:0 0 .4em #ef7196,0 .4em #c67891;
+  opacity:.83;
+}
+.b .win{
+  z-index:2;
+  width:.29em;height:.36em;
+  background:#ffe3a2;
+  box-shadow:0 0 .38em #ffb95a9c;
+  animation:window 11s steps(1,end) infinite;
+}
+.win.w1{left:1.36em;top:4.3em}
+.win.w2{left:3.1em;top:8.4em;animation-delay:-4s;animation-duration:8.7s}
+.win.w3{left:2.1em;top:2.2em;animation-delay:-7s;animation-duration:13s}
+.win.w4{left:4.25em;top:6.8em;animation-delay:-3.7s;animation-duration:16s}
+@keyframes window{
+  0%,16%,18%,34%,74%,76%{opacity:1}
+  15%,17%,33%,58%,75%,94%{opacity:.04}
+}
+.near .b{
+  --wall:#0c192d;--side:#071326;--glass:#557f9d;
+  --ww:.79em;--wh:.91em;
+  border-top:.13em solid #354d66;
+}
+.near .b:before{opacity:.66}
+.n1{--x:27em;--w:9em;--h:10em}
+.n2{--x:36.4em;--w:8.9em;--h:12.3em}
+.n3{--x:45.7em;--w:5.5em;--h:8.7em}
+.n4{--x:51.6em;--w:8em;--h:11.4em}
+.n5{--x:60.1em;--w:9.1em;--h:9.3em}
+.n6{--x:69.7em;--w:7em;--h:11.6em}
+.n7{--x:77.2em;--w:7.2em;--h:8.7em}
+.n8{--x:84.9em;--w:8em;--h:12em}
+.n9{--x:93.4em;--w:8em;--h:14em}
+.tank{
+  bottom:calc(100% + .8em);left:2em;width:2.2em;height:2.05em;
+  background:repeating-linear-gradient(90deg,#101d31 0 .19em,#1b2b40 .19em .24em);
+  border-radius:15% 15% 20% 20%;
+  border-bottom:.15em solid #08152a;
+}
+.tank:before{
+  content:"";position:absolute;bottom:94%;left:-.2em;width:2.6em;height:.8em;
+  background:#0c182b;clip-path:polygon(50% 0,100% 100%,0 100%);
+}
+.tank:after{
+  content:"";position:absolute;top:100%;left:.25em;width:1.35em;height:1em;
+  border-left:.13em solid #0a162b;border-right:.13em solid #0a162b;
+}
+.city-mist{
+  left:0;right:0;top:27em;height:12.5em;
+  background:linear-gradient(transparent,#415c8126 42%,#5774933a 84%,#425f7d26);
+}
+.waterfront{
+  left:0;right:0;top:36.9em;height:2.6em;
+  background:
+    repeating-linear-gradient(90deg,#0a1525 0 .15em,transparent .15em 2.35em),
+    linear-gradient(transparent 0 .2em,#0b182c .2em .33em,transparent .33em 1.03em,#101b2c 1.03em 1.15em,transparent 1.15em 1.7em,#0c1729 1.7em);
+  border-top:.1em solid #233b55;
+}
+.waterfront:after{
+  content:"";position:absolute;inset:1.73em 0 .2em;
+  background:linear-gradient(#30445b,#121e30);
+  border-top:.07em solid #73869b80;
+}
+.distant-lights{
+  top:37.35em;left:34em;width:.18em;height:.14em;border-radius:50%;
+  background:#ffd5a1;
+  box-shadow:
+    2em 0 #ffd5a1,3em .1em #e48989,5em 0 #ffd5a1,9em 0 #eda2a1,
+    11em .1em #ffdca7,13em 0 #e7ae94,17em .2em #9cd6ea,20em 0 #ffce95,
+    23em .1em #ffce95,24em 0 #d393b1,28em 0 #ffd5a1,29em .15em #ffd5a1,
+    33em 0 #9cd6ea,37em .1em #ffd5a1,40em .1em #e48989,45em 0 #ffd5a1,
+    49em .1em #ffd5a1,52em 0 #9cd6ea,57em .1em #ffd5a1,63em 0 #ffd5a1;
+  filter:drop-shadow(0 0 .18em #f5bf91);
+}
+
+/* Asphalt and reflected city */
+.street{
+  left:0;right:0;top:39.45em;bottom:0;
+  background:
+    radial-gradient(ellipse at 16% 0%,#7c3d5d77,transparent 43%),
+    radial-gradient(ellipse at 83% 3%,#6b677044,transparent 32%),
+    linear-gradient(#24334b,#1a293f 14%,#101c30 42%,#0d1729 74%,#0a1424);
+}
+.street:before{
+  content:"";position:absolute;inset:0;
+  background:
+    repeating-linear-gradient(177deg,transparent 0 .18em,#a5c2e40b .19em .23em,transparent .24em .43em),
+    repeating-linear-gradient(3deg,transparent 0 .37em,#030b1755 .39em .43em,transparent .44em .66em);
+  opacity:.8;
+}
+.curb{
+  left:0;right:0;top:39.12em;height:1.12em;
+  background:
+    repeating-linear-gradient(90deg,transparent 0 5.8em,#060e1e .02em 6em),
+    linear-gradient(#50617a 0 12%,#29394e 12% 35%,#101c2c 35% 82%,#26344a 82%);
+  box-shadow:0 .2em .6em #050b19;
+}
+.lane{
+  top:44.2em;left:0;width:100%;height:.23em;
+  background:repeating-linear-gradient(90deg,#bbbea64d 0 6em,transparent 6em 12em);
+  transform:skewX(-40deg);
+  filter:blur(.04em);
+}
+.lane.second{top:51.7em;height:.32em;opacity:.38;left:-3em}
+.lake{
+  left:0;top:40.25em;width:100em;height:16em;
+  overflow:hidden;
+  background:linear-gradient(#45536b,#2d4260 45%,#344b68);
+  clip-path:polygon(
+    0 17%,10% 16%,7% 14%,16% 13%,12% 10%,24% 9%,21% 7%,38% 6%,
+    33% 4%,58% 2%,65% 5%,77% 4%,73% 7%,92% 8%,85% 10%,96% 12%,
+    87% 14%,100% 17%,100% 24%,91% 25%,94% 28%,81% 30%,87% 32%,
+    76% 34%,95% 37%,89% 40%,98% 43%,93% 46%,100% 49%,100% 59%,
+    86% 60%,91% 63%,81% 65%,88% 68%,76% 71%,83% 74%,72% 76%,
+    77% 79%,67% 81%,83% 85%,73% 87%,88% 90%,78% 92%,89% 96%,
+    65% 95%,60% 100%,40% 100%,31% 97%,44% 94%,22% 93%,31% 90%,
+    15% 87%,25% 84%,10% 82%,17% 79%,8% 77%,17% 75%,3% 71%,7% 68%,
+    0 65%,0 58%,14% 57%,5% 54%,17% 51%,1% 48%,9% 45%,0 42%,
+    11% 38%,3% 35%,17% 33%,0 30%);
+}
+.reflected{
+  top:-39.5em;
+  transform-origin:50% 100%;
+  transform:scaleY(-.46) skewX(-2deg);
+  filter:blur(.13em);
+  opacity:.83;
+}
+.reflected .b:before{opacity:1}
+.lake:after{
+  content:"";position:absolute;inset:0;
+  background:
+    repeating-linear-gradient(179.4deg,transparent 0 .22em,#0a162b66 .23em .29em,transparent .3em .48em),
+    repeating-linear-gradient(1deg,transparent 0 .45em,#8aabc31a .46em .5em,transparent .51em .81em),
+    linear-gradient(#0b152d35,#18284253 40%,#0a172b88);
+}
+.reflection{
+  top:40.1em;height:16.15em;
+  filter:blur(.33em);
+  mix-blend-mode:screen;
+  opacity:.68;
+  mask-image:repeating-linear-gradient(177deg,#000 0 .13em,#0006 .15em .24em,#000 .27em .39em,#0002 .41em .5em);
+}
+.diner-reflection{
+  left:-5em;width:42em;
+  background:
+    linear-gradient(90deg,
+      transparent 0%,#ed347837 12%,#fc457faa 19%,#ff7b965e 22%,#ed39743b 29%,
+      #fa518b9c 33%,#ff4c8035 40%,#ff6088a6 44%,#ff46765b 51%,
+      #ea428aab 58%,#f9629551 62%,#79fff170 68%,#34edf2a3 71%,
+      #56dced54 74%,#ff538599 79%,transparent 90%);
+  clip-path:polygon(8% 0,86% 0,100% 100%,0 100%);
+}
+.diner-reflection:after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(transparent,#0b142652);
+}
+.lamp-reflection{
+  left:73em;width:21em;
+  background:
+    radial-gradient(ellipse at 48% 0%,#ffd294dd 0%,#f7b76b57 28%,transparent 62%),
+    linear-gradient(90deg,transparent 27%,#e0ad693d 42%,#ffdb9e8f 48%,#ffcf8354 53%,transparent 68%);
+  clip-path:polygon(35% 0,64% 0,98% 100%,0 100%);
+}
+.city-reflection{
+  left:36em;width:38em;
+  background:linear-gradient(90deg,transparent,#dd81ac22 10%,transparent 23%,#6ad5f244 37%,transparent 44%,#80d3e655 51%,transparent 56%,#efb07733 68%,transparent 82%,#86cce72b,transparent);
+}
+.wet-lines{
+  inset:40.4em 0 0;
+  opacity:.6;
+  background:
+    repeating-linear-gradient(0deg,transparent 0 .48em,#9cb6cf22 .5em .54em,transparent .56em 1.39em),
+    repeating-linear-gradient(179deg,transparent 0 .8em,#06132980 .82em .9em,transparent .93em 1.7em);
+  mask-image:repeating-linear-gradient(99deg,#000 0 2.2em,transparent 3.8em 6.1em,#000 7em 9.3em,transparent 11em 13em);
+}
+.glints{
+  top:42em;left:9em;width:3.4em;height:.065em;
+  background:#ff92aa80;
+  box-shadow:
+    6em 1.7em #ff9aaf80,12em 3.5em #ff83a880,2em 6em #fa7c9a70,
+    18em 5em #86e8ed90,17em 8em #69d6db60,20em 2.2em #aaffff80,
+    3em 11em #ff95a870,12em 12em #fb799750,8em 8.4em #ff8ead70,
+    30em 3em #7699bc70,36em 6.3em #7d9dba60,44em 9em #8eb6cb70,
+    51em 5.3em #99b4d070,54em 2em #82a7c660,62em 8em #afb8c570,
+    69em 4em #f8d19490,71em 6em #f9d69f90,73em 1.7em #ffe2ac90,
+    76em 10em #ffcf8860,79em 3.2em #ffce8a70,84em 8em #b1b8c850;
+}
+.ripple{
+  width:var(--size,5em);
+  height:calc(var(--size,5em) * .19);
+  left:var(--left);top:var(--top);
+  border-radius:50%;
+  border:.075em solid #b6d2e6;
+  box-shadow:0 .07em .12em #bdd9f46b,inset 0 .06em .12em #cce4fa4d;
+  animation:ripple var(--time,2.4s) ease-out infinite;
+  animation-delay:var(--delay,0s);
+  opacity:0;
+}
+.ripple:after{
+  content:"";position:absolute;inset:19% 15%;
+  border-radius:50%;border:.055em solid #a7c9e6a1;
+}
+@keyframes ripple{
+  0%{transform:scale(.04);opacity:0}
+  8%{opacity:.84}
+  45%{opacity:.48}
+  100%{transform:scale(1.3);opacity:0}
+}
+.r1{--left:53em;--top:49.7em;--size:7em;--time:2.7s;--delay:-1s}
+.r2{--left:39em;--top:45.8em;--size:4em;--time:2s;--delay:-.7s}
+.r3{--left:75em;--top:52.1em;--size:6em;--time:3.1s;--delay:-2.3s}
+.r4{--left:19em;--top:51.2em;--size:7.5em;--time:2.9s;--delay:-1.7s}
+.r5{--left:66em;--top:43.5em;--size:3.8em;--time:1.8s;--delay:-.2s}
+.r6{--left:8em;--top:46.5em;--size:4.5em;--time:2.6s;--delay:-1.9s}
+.r7{--left:88em;--top:47.5em;--size:4.5em;--time:2.3s;--delay:-1.4s}
+.r8{--left:31em;--top:54em;--size:6em;--time:3.2s;--delay:-.9s}
+.r9{--left:47em;--top:42.5em;--size:3em;--time:2.5s;--delay:-1.3s}
+.r10{--left:61em;--top:54.3em;--size:5.6em;--time:2.7s;--delay:-2.3s}
+
+/* Overhead wires */
+.wires{inset:0;overflow:hidden;pointer-events:none}
+.wire{
+  width:65em;height:21em;border-bottom:.095em solid #080f1ee0;
+  border-radius:0 0 50% 50%;
+  top:-12em;right:-21em;transform:rotate(-13deg);
+}
+.wire.wb{top:-10.4em;right:-22em;transform:rotate(-11deg);border-width:.065em}
+.wire.wc{top:-14em;right:-27em;transform:rotate(-16deg);border-width:.13em}
+.wire.wd{
+  left:-34em;top:-8.5em;width:61em;height:20em;
+  transform:rotate(15deg);border-width:.1em;
+}
+.wire.we{
+  left:-36em;top:-7em;width:61em;height:20em;
+  transform:rotate(17deg);border-width:.06em;
+}
+
+/* Diner */
+.diner{
+  left:-1em;top:25.9em;width:33em;height:13.9em;
+  background:#12192b;
+  box-shadow:1em .4em 1.2em #060d1b9c;
+}
+.diner-wall{
+  inset:1em .5em .5em 0;
+  background:
+    repeating-linear-gradient(0deg,transparent 0 .43em,#09142699 .44em .5em),
+    linear-gradient(90deg,#25334b,#30415a 40%,#263148);
+}
+.diner-window{
+  left:1em;top:2.6em;width:22em;height:7.45em;
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse at 47% 65%,#ffcc7b8c,transparent 55%),
+    linear-gradient(#64354a,#cd765b 50%,#f7af6e 68%,#6a3d45);
+  border:.25em solid #101a2d;
+  box-shadow:0 0 1em #ff915338,inset 0 .2em .7em #47223c;
+}
+.diner-window:after{
+  content:"";position:absolute;inset:0;
+  background:
+    linear-gradient(112deg,transparent 0 15%,#fff8e220 15% 20%,transparent 20% 23%,#fff8e212 23% 25%,transparent 25% 64%,#ffe4d223 64% 71%,transparent 71%),
+    repeating-linear-gradient(90deg,transparent 0 5.08em,#112037 5.08em 5.34em);
+  box-shadow:inset 0 0 .7em #1a203a80;
+}
+.blinds{
+  left:0;right:0;top:0;height:1.6em;
+  background:repeating-linear-gradient(0deg,#38253877 0 .09em,transparent .1em .31em);
+}
+.shelves{
+  left:0;right:0;top:3.1em;height:1.6em;
+  border-top:.12em solid #5b3543;border-bottom:.16em solid #5b3543;
+  background:
+    repeating-linear-gradient(90deg,transparent 0 .2em,#76494a .21em .47em,transparent .48em .62em,#e4aa78 .63em .82em,transparent .83em 1.13em);
+  opacity:.7;
+}
+.pendant{
+  top:0;width:2em;height:2.85em;
+  background:linear-gradient(90deg,transparent 47%,#312537 47% 54%,transparent 54%);
+}
+.pendant:before{
+  content:"";position:absolute;left:0;bottom:0;width:2em;height:.8em;
+  background:linear-gradient(#772f40,#c44943);
+  border-radius:1em 1em .1em .1em;
+  border-bottom:.12em solid #ffe3a4;
+  box-shadow:0 .25em .7em #ffe1a0;
+}
+.pendant:after{
+  content:"";position:absolute;left:.7em;bottom:-.2em;width:.6em;height:.25em;
+  background:#fff4c9;border-radius:0 0 1em 1em;
+  box-shadow:0 0 1em .45em #ffdc8d9e;
+}
+.p1{left:1.5em}.p2{left:7em}.p3{left:12.2em}.p4{left:17.5em}
+.counter{
+  left:0;right:0;bottom:1.15em;height:1.5em;
+  background:linear-gradient(#ffe197 0 9%,#a7544d 9% 21%,#553544 21%);
+  box-shadow:0 -.15em .35em #ffd1896e;
+}
+.stool{
+  width:1.55em;height:.38em;bottom:1.15em;left:1.8em;
+  border-radius:.3em;background:#a72e45;
+  border-top:.1em solid #e37b70;
+  box-shadow:3.6em 0 #a72e45,7.2em 0 #a72e45,10.8em 0 #a72e45,14.4em 0 #a72e45,18em 0 #a72e45;
+}
+.stool:after{
+  content:"";position:absolute;left:.65em;top:100%;width:.19em;height:1.4em;
+  background:#22263a;
+  box-shadow:3.6em 0 #22263a,7.2em 0 #22263a,10.8em 0 #22263a,14.4em 0 #22263a,18em 0 #22263a;
+}
+.sill{
+  top:10em;left:.5em;width:23em;height:.38em;
+  background:linear-gradient(#9d8b91,#3d4153);
+  box-shadow:0 .16em .18em #080e1d;
+}
+.door{
+  right:1.5em;top:2.55em;width:7em;height:10.4em;
+  background:#1b3245;
+  border:.25em solid #121d30;
+  box-shadow:inset 0 0 0 .12em #638293;
+}
+.door-glass{
+  inset:.45em .43em 2.35em;
+  background:
+    linear-gradient(115deg,transparent 35%,#e2eced22 35% 45%,transparent 45% 48%,#f3eded16 48% 53%,transparent 53%),
+    linear-gradient(#493348,#ba6859 65%,#653d47);
+  border:.12em solid #101e32;
+}
+.door:after{
+  content:"";position:absolute;right:.7em;top:5em;width:.13em;height:1.8em;
+  background:#b8c4c6;box-shadow:0 .1em .2em #000;
+}
+.open{
+  left:.65em;top:2.05em;width:4.25em;height:1.95em;
+  display:flex;align-items:center;justify-content:center;
+  border:.09em solid #62e9ec;border-radius:50%;
+  background:#182237c9;
+  color:#ffb5c5;
+  font-size:1.04em;font-weight:700;letter-spacing:.07em;
+  text-shadow:0 0 .18em #ff3c74,0 0 .4em #ff3c74;
+  box-shadow:0 0 .25em #40e9f8,inset 0 0 .25em #40e9f8;
+}
+.awning{
+  left:-.4em;top:0;width:34.2em;height:2.25em;
+  background:linear-gradient(#54314b,#47243f 35%,#38223e 62%,#1a243a 63%);
+  border-radius:.25em 1em .2em .2em;
+  box-shadow:0 .5em .6em #100c20b5;
+}
+.awning:before{
+  content:"";position:absolute;left:0;right:.25em;top:.27em;
+  height:.13em;background:#ffd0d8;
+  box-shadow:0 0 .18em #ff5b83,0 0 .48em #ff326c,0 .45em #ff90a7,0 .45em .35em #ff2863;
+  border-radius:1em;
+}
+.awning:after{
+  content:"";position:absolute;left:0;right:.5em;bottom:.22em;height:.12em;
+  background:#aafffa;
+  box-shadow:0 0 .22em #23e6e9,0 0 .65em #22e8e5,0 .5em 1em #18e5ea80;
+}
+.base-neon{
+  left:.5em;bottom:1.2em;width:22.8em;height:.09em;background:#f89cad;
+  box-shadow:0 0 .35em #f04379,0 .32em #e44b73,0 .32em .35em #f04379;
+}
+.step{
+  left:0;bottom:-.18em;width:33em;height:.65em;
+  background:linear-gradient(#798397,#303e53 38%,#142136 39%);
+  box-shadow:0 .2em .2em #071226;
+}
+.sign-support{
+  left:4em;top:23em;width:.44em;height:3.4em;
+  background:#111e30;
+  box-shadow:21em 0 #111e30;
+}
+.sign{
+  left:1.3em;top:16.6em;width:29.4em;height:8.6em;
+  border-radius:1.2em;
+  border:.28em solid #263047;
+  background:
+    repeating-linear-gradient(0deg,transparent 0 .24em,#10182780 .25em .29em),
+    linear-gradient(120deg,#1a243b,#14182c 60%,#22223c);
+  transform:rotate(-2.2deg);
+  box-shadow:
+    0 .45em 0 #0b1428,
+    0 .65em .8em #070e20c7,
+    inset 0 0 1.6em #080d1f;
+}
+.sign:before{
+  content:"";position:absolute;inset:.25em;
+  border:.105em solid #ff93b9;
+  border-radius:.8em;
+  box-shadow:0 0 .25em #ff3779,0 0 .7em #ff377980,inset 0 0 .36em #ff3779;
+  animation:buzz 7.4s linear infinite;
+}
+.sign:after{
+  content:"";position:absolute;inset:.61em;
+  border:.045em solid #96516a;
+  border-radius:.55em;
+}
+.neon-moon{
+  top:1.53em;left:1.28em;width:4.7em;height:4.7em;
+  border-radius:50%;
+  box-shadow:-.59em .35em 0 -.18em #affff4,-.64em .4em .36em -.12em #35f7ed,-.64em .4em 1em #24dbdf69;
+  transform:rotate(-24deg);
+  animation:moon-buzz 9.1s steps(1) infinite;
+}
+.spark{
+  left:4.3em;top:2.2em;width:1.1em;height:1.1em;
+  background:#fff7c0;
+  clip-path:polygon(50% 0,61% 40%,100% 50%,61% 60%,50% 100%,39% 60%,0 50%,39% 40%);
+  filter:drop-shadow(0 0 .3em #ffce68);
+}
+.spark.small{left:5.2em;top:3.7em;width:.6em;height:.6em}
+.luna{
+  left:1.29em;top:.07em;
+  font-family:Arial,Helvetica,sans-serif;
+  font-size:5.05em;
+  line-height:1;
+  font-weight:900;
+  font-style:italic;
+  letter-spacing:.075em;
+  color:#331d36;
+  -webkit-text-stroke:.031em #ffc0d6;
+  text-shadow:0 0 .045em #ff3679,0 0 .13em #ff286e,0 0 .29em #f420699c;
+  white-space:nowrap;
+  animation:buzz 7.4s linear infinite;
+}
+.luna span{position:relative;display:inline}
+.luna .flicker-letter{animation:letter-buzz 5.8s steps(1,end) infinite}
+.diner-word{
+  top:3.02em;left:5.38em;
+  font-size:1.77em;
+  line-height:1;
+  font-weight:700;
+  letter-spacing:.48em;
+  color:#bafffa;
+  text-shadow:0 0 .12em #34ffed,0 0 .32em #10dedc,0 0 .7em #20d8d6;
+  animation:moon-buzz 9.1s steps(1) infinite;
+}
+.sign-stripe{
+  top:5.88em;left:2em;width:6.5em;height:.1em;
+  background:#aefff9;
+  box-shadow:0 0 .3em #23efe8,0 .34em #7ae9ed,0 .34em .35em #23efe8;
+}
+.sign-stripe.right{left:auto;right:1.6em;width:4.25em}
+@keyframes buzz{
+  0%,7%,7.8%,8.6%,42%,42.7%,43.5%,44%,85%,86%,100%{opacity:1}
+  7.2%,8.1%{opacity:.31}
+  42.2%,43%,43.8%{opacity:.18}
+  85.3%{opacity:.52}
+}
+@keyframes letter-buzz{
+  0%,19%,21%,23%,69%,71%,74%,100%{opacity:1}
+  18%,20%,22%,68%,70%,73%{opacity:.19}
+}
+@keyframes moon-buzz{
+  0%,35%,37%,39%,91%,93%,100%{opacity:1}
+  34%,36%,38%,90%,92%{opacity:.4}
+}
+
+/* Warm street lamp */
+.lamp{
+  left:80em;top:16.7em;width:11em;height:23em;
+}
+.lamp-pole{
+  right:1.05em;bottom:0;width:.42em;height:19.5em;
+  background:linear-gradient(90deg,#111a2b,#425064 37%,#172335 55%,#0a1426);
+  box-shadow:.12em 0 .15em #050d1c80;
+}
+.lamp-pole:before{
+  content:"";position:absolute;bottom:0;left:-.27em;width:.96em;height:2.4em;
+  background:linear-gradient(90deg,#142035,#3b4758 40%,#101a2d 80%);
+  clip-path:polygon(23% 0,77% 0,83% 75%,100% 86%,100% 100%,0 100%,0 86%,17% 75%);
+}
+.lamp-pole:after{
+  content:"";position:absolute;bottom:0;left:-.6em;width:1.62em;height:.3em;
+  background:#0a1322;border-top:.1em solid #43536b;border-radius:.1em;
+}
+.lamp-arm{
+  right:1.05em;top:1.55em;width:6.6em;height:4.2em;
+  border-top:.38em solid #18253b;border-right:.42em solid #18253b;
+  border-radius:0 4em 0 0;
+  box-shadow:0 -.1em #526278;
+}
+.lamp-arm:after{
+  content:"";position:absolute;top:1.7em;right:-.2em;width:4.9em;height:.16em;
+  background:#19263c;transform:rotate(35deg);
+}
+.lamp-head{
+  left:1.25em;top:1.52em;width:4.1em;height:1.25em;
+  background:linear-gradient(#3a475a,#142035 70%);
+  border-radius:80% 30% 20% 10%;
+  transform:rotate(-3deg);
+}
+.lamp-head:after{
+  content:"";position:absolute;bottom:-.17em;left:.25em;width:3.35em;height:.32em;
+  border-radius:50%;background:#ffefd0;
+  box-shadow:0 0 .4em .12em #ffe2a6,0 0 1.3em .5em #ffc377a1,0 0 3.4em 1.3em #ffbf623f;
+}
+.lamp-glow{
+  top:13.3em;left:75.3em;width:16em;height:14em;
+  border-radius:50%;
+  background:radial-gradient(ellipse,#ffe2a73f,transparent 69%);
+  mix-blend-mode:screen;
+}
+.lamp-beam{
+  top:19.4em;left:72.4em;width:21.7em;height:21em;
+  background:linear-gradient(#ffe4af32,#ffd5910d 80%,#ffce821a);
+  clip-path:polygon(43% 0,57% 0,100% 100%,0 100%);
+  filter:blur(1em);
+  mix-blend-mode:screen;
+  opacity:.7;
+}
+.lamp-pool{
+  top:38.2em;left:70em;width:27em;height:4.4em;
+  background:radial-gradient(ellipse,#ffc77f54,transparent 69%);
+  mix-blend-mode:screen;
+}
+
+/* Passing car, one journey every eight seconds */
+.car{
+  width:19em;height:6.4em;left:0;top:39.75em;
+  z-index:30;
+  transform:translateX(-44em);
+  animation:drive 8s linear infinite;
+  animation-delay:-3.6s;
+}
+@keyframes drive{
+  0%{transform:translateX(-44em)}
+  68%,100%{transform:translateX(110em)}
+}
+.car-shadow{
+  left:-1em;bottom:-.24em;width:22em;height:1.4em;
+  border-radius:50%;background:#020814ce;filter:blur(.35em);
+}
+.headlight-beam{
+  left:17.8em;top:3.56em;width:32em;height:3.8em;
+  background:linear-gradient(96deg,#fff9dfb8,#e6f4ff55 28%,#d6eeff18 68%,transparent 100%);
+  clip-path:polygon(0 1%,100% 29%,100% 100%,0 20%);
+  filter:blur(.4em);
+  mix-blend-mode:screen;
+}
+.headlight-road{
+  left:13em;top:4.95em;width:37em;height:4.2em;
+  background:
+    radial-gradient(ellipse at 31% 45%,#fff4cd99,transparent 53%),
+    radial-gradient(ellipse at 45% 55%,#d9edfb75,transparent 66%);
+  transform:rotate(2deg);
+  mix-blend-mode:screen;
+  filter:blur(.38em);
+}
+.headlight-road:after{
+  content:"";position:absolute;inset:0;
+  background:repeating-linear-gradient(178deg,transparent 0 .14em,#fbfff95c .17em .21em,transparent .23em .38em);
+  mask-image:linear-gradient(90deg,transparent,#000,transparent);
+}
+.tail-road{
+  left:-7em;top:5.5em;width:14em;height:2.2em;
+  background:radial-gradient(ellipse,#fe315e83,transparent 68%);
+  filter:blur(.28em);
+}
+.car-roof{
+  left:2.6em;top:.2em;width:12.6em;height:3.5em;
+  background:linear-gradient(#64738a 0,#22334a 10%,#102139 49%,#101b31);
+  clip-path:polygon(0 100%,16% 19%,24% 5%,60% 0,73% 9%,100% 100%);
+}
+.car-glass{
+  left:3.32em;top:.66em;width:10.9em;height:2.51em;
+  background:
+    linear-gradient(110deg,transparent 0 27%,#a1c9da33 28% 33%,transparent 34% 66%,#e2d6c047 67% 72%,transparent 73%),
+    linear-gradient(#43546a,#162b42 55%,#263952);
+  clip-path:polygon(0 100%,16% 14%,23% 3%,62% 0,73% 8%,100% 100%);
+}
+.car-glass:before{
+  content:"";position:absolute;left:45%;top:0;width:.4em;height:100%;background:#101b30;
+  transform:skewX(-6deg);
+}
+.car-glass:after{
+  content:"";position:absolute;right:21%;bottom:-.4em;width:1.3em;height:1.75em;
+  border-radius:50% 50% 20% 20%;background:#101d31;
+}
+.car-body{
+  left:0;top:2.87em;width:19em;height:2.9em;
+  background:linear-gradient(#53657b 0%,#293c54 9%,#152a43 30%,#0a192d 59%,#0a1427 88%,#43536a 92%);
+  clip-path:polygon(0 39%,4% 10%,20% 0,69% 0,89% 12%,97% 29%,100% 54%,99% 87%,95% 98%,5% 100%,0 85%);
+  box-shadow:inset 0 .14em .2em #b4c2cc5e;
+}
+.car-body:before{
+  content:"";position:absolute;left:.6em;right:1em;top:.36em;height:.13em;
+  background:linear-gradient(90deg,#ff718c,#c4779469 30%,#8599a977 60%,#d5e0e4);
+}
+.car-body:after{
+  content:"";position:absolute;left:5.4em;top:.1em;width:7em;height:2.3em;
+  border-left:.055em solid #050f20;border-right:.055em solid #050f20;
+  background:linear-gradient(90deg,transparent 47%,#050f20 48% 49%,transparent 50%);
+  transform:skewX(-6deg);
+}
+.handle{
+  left:6em;top:3.62em;width:.65em;height:.09em;background:#748296;
+  box-shadow:3.8em 0 #748296;
+}
+.wheel{
+  top:4.07em;width:2.42em;height:2.42em;
+  border-radius:50%;
+  border:.42em solid #050b15;
+  background:repeating-conic-gradient(#4e6075 0 9deg,#1a2a3d 10deg 45deg);
+  box-shadow:0 0 0 .12em #101c2d,0 -.13em .12em #50647a;
+  animation:spin .42s linear infinite;
+}
+.wheel:after{
+  content:"";position:absolute;inset:30%;border-radius:50%;
+  background:#46566c;border:.09em solid #0b1628;
+}
+.wheel.rear{left:2.5em}.wheel.front{left:13.9em}
+@keyframes spin{to{transform:rotate(360deg)}}
+.headlight{
+  right:.16em;top:3.72em;width:1.35em;height:.5em;
+  border-radius:30% 80% 25% 35%;
+  background:#fffceb;
+  box-shadow:0 0 .28em .1em #fff7db,0 0 1.1em .23em #d9eaffbd,0 0 2em .4em #c7e6fb66;
+}
+.taillight{
+  left:.15em;top:3.56em;width:1em;height:.54em;
+  border-radius:.2em;background:#ff7280;
+  box-shadow:0 0 .32em .14em #ff1949,0 0 1em .2em #ff19498a;
+}
+.spray{
+  left:-2.6em;bottom:-.1em;width:7em;height:1.2em;
+  background:radial-gradient(ellipse at 70% 80%,#a8c1d766,transparent 64%);
+  filter:blur(.14em);
+  animation:spray .18s ease-in-out infinite alternate;
+}
+@keyframes spray{to{transform:scaleX(1.15);opacity:.5}}
+
+/* Two independent curtains of rain */
+.rain{
+  inset:-25em -15em;
+  pointer-events:none;
+  background-repeat:repeat;
+  transform:skewX(-12deg);
+  animation:fall 1s linear infinite;
+  background-size:19em 19em;
+  background-image:
+    radial-gradient(ellipse .032em .48em at 3% 7%,#c6def2a6,transparent),
+    radial-gradient(ellipse .045em .69em at 12% 29%,#c9e4f293,transparent),
+    radial-gradient(ellipse .036em .57em at 18% 73%,#b1d0e3aa,transparent),
+    radial-gradient(ellipse .03em .49em at 23% 14%,#deefffb0,transparent),
+    radial-gradient(ellipse .046em .68em at 31% 53%,#c6e5fa9c,transparent),
+    radial-gradient(ellipse .035em .5em at 39% 88%,#b9d9f3b5,transparent),
+    radial-gradient(ellipse .045em .65em at 45% 33%,#cbe5faa1,transparent),
+    radial-gradient(ellipse .035em .53em at 53% 66%,#afcee6a6,transparent),
+    radial-gradient(ellipse .042em .61em at 59% 9%,#d2e8fa99,transparent),
+    radial-gradient(ellipse .037em .63em at 67% 42%,#c6dff0b0,transparent),
+    radial-gradient(ellipse .04em .6em at 72% 81%,#c8dff8ab,transparent),
+    radial-gradient(ellipse .039em .51em at 78% 24%,#d4e5f59c,transparent),
+    radial-gradient(ellipse .038em .56em at 86% 59%,#c6def5b3,transparent),
+    radial-gradient(ellipse .044em .72em at 92% 93%,#bdd9eeae,transparent),
+    radial-gradient(ellipse .032em .48em at 97% 38%,#c2dcf2ac,transparent),
+    radial-gradient(ellipse .04em .59em at 7% 91%,#d6e9fba1,transparent),
+    radial-gradient(ellipse .03em .5em at 28% 94%,#d3e8fa8c,transparent),
+    radial-gradient(ellipse .038em .54em at 48% 18%,#c6e3f7a3,transparent),
+    radial-gradient(ellipse .04em .62em at 62% 58%,#d4e8fbaf,transparent),
+    radial-gradient(ellipse .035em .5em at 82% 7%,#cce2f5ac,transparent);
+}
+.rain.back{
+  font-size:.66em;
+  opacity:.42;
+  animation-duration:.83s;
+  z-index:10;
+}
+.rain.middle{
+  font-size:.91em;
+  opacity:.51;
+  animation-duration:.62s;
+  animation-delay:-.28s;
+  background-position:7em 3em;
+  z-index:35;
+}
+.rain.front{
+  font-size:1.28em;
+  opacity:.63;
+  animation-duration:.48s;
+  animation-delay:-.17s;
+  background-position:4em 13em;
+  z-index:40;
+}
+@keyframes fall{
+  from{transform:skewX(-12deg) translateY(-19em)}
+  to{transform:skewX(-12deg) translateY(0)}
+}
+.vignette{
+  inset:0;z-index:70;pointer-events:none;
+  background:radial-gradient(ellipse at 49% 48%,transparent 48%,#04091820 72%,#02061177 100%);
+}
+</style>
+</head>
+<body>
+<main class="scene" role="img" aria-label="A rainy midnight city with a glowing Luna Diner, moonlit skyscrapers, rippling reflections, a street lamp and a passing car.">
+  <div class="sky">
+    <div class="stars"></div>
+    <div class="moon"></div>
+    <div class="cloud c1"></div>
+    <div class="cloud c2"></div>
+    <div class="cloud c3"></div>
+    <div class="lightning"></div>
+  </div>
+
+  <div class="far"></div>
+  <div class="haze"></div>
+
+  <div class="city mid">
+    <i class="b m1"></i><i class="b m2"></i><i class="b m3"></i>
+    <i class="b m4"></i><i class="b m5"></i><i class="b m6"></i>
+    <i class="b m7"></i><i class="b m8"></i><i class="b m9"></i>
+    <i class="b m10"></i><i class="b m11"></i><i class="b m12"></i>
+    <i class="b m13"></i><i class="b m14"></i><i class="b m15"></i>
+    <i class="b m16"></i>
+  </div>
+
+  <div class="city main">
+    <div class="b t1"><i class="roof"></i></div>
+    <div class="b t2"><i class="roof"></i><i class="beacon"></i></div>
+    <div class="b t3"><i class="roof"></i></div>
+    <div class="b t4"><i class="win w3"></i></div>
+    <div class="b t5">
+      <i class="roof"></i><i class="beacon"></i>
+      <i class="win w1"></i><i class="win w2"></i>
+    </div>
+    <div class="b t6"><i class="win w3"></i></div>
+    <div class="b t7">
+      <i class="crown"></i><i class="spire"></i><i class="beacon"></i>
+      <i class="rib"></i><i class="win w2"></i><i class="win w4"></i>
+    </div>
+    <div class="b t8"><i class="roof"></i><i class="win w1"></i></div>
+    <div class="b t9">
+      <i class="roof"></i><i class="band"></i>
+      <i class="win w3"></i><i class="win w4"></i>
+    </div>
+    <div class="b t10"><i class="win w2"></i></div>
+    <div class="b t11">
+      <i class="roof"></i><i class="beacon"></i><i class="win w1"></i>
+    </div>
+    <div class="b t12"><i class="win w4"></i></div>
+    <div class="b t13">
+      <i class="roof"></i><i class="win w3"></i><i class="win w2"></i>
+    </div>
+    <div class="b t14"><i class="roof"></i></div>
+  </div>
+
+  <div class="city near">
+    <div class="b n1"><i class="roof"></i></div>
+    <div class="b n2"><i class="tank"></i><i class="win w3"></i></div>
+    <div class="b n3"></div>
+    <div class="b n4"><i class="roof"></i><i class="win w1"></i></div>
+    <div class="b n5"><i class="win w2"></i></div>
+    <div class="b n6"><i class="tank"></i></div>
+    <div class="b n7"></div>
+    <div class="b n8"><i class="roof"></i><i class="win w3"></i></div>
+    <div class="b n9"><i class="tank"></i></div>
+  </div>
+
+  <div class="city-mist"></div>
+  <div class="waterfront"></div>
+  <div class="distant-lights"></div>
+
+  <div class="street"></div>
+  <div class="curb"></div>
+  <div class="lane"></div>
+  <div class="lane second"></div>
+
+  <div class="lake">
+    <div class="city main reflected">
+      <div class="b t1"></div>
+      <div class="b t2"></div>
+      <div class="b t3"></div>
+      <div class="b t4"></div>
+      <div class="b t5"><i class="roof"></i></div>
+      <div class="b t6"></div>
+      <div class="b t7">
+        <i class="crown"></i><i class="spire"></i><i class="rib"></i>
+      </div>
+      <div class="b t8"></div>
+      <div class="b t9"><i class="band"></i></div>
+      <div class="b t10"></div>
+      <div class="b t11"><i class="roof"></i></div>
+      <div class="b t12"></div>
+      <div class="b t13"></div>
+      <div class="b t14"></div>
+    </div>
+    <div class="city near reflected">
+      <div class="b n1"></div><div class="b n2"><i class="tank"></i></div>
+      <div class="b n3"></div><div class="b n4"></div>
+      <div class="b n5"></div><div class="b n6"><i class="tank"></i></div>
+      <div class="b n7"></div><div class="b n8"></div><div class="b n9"></div>
+    </div>
+  </div>
+
+  <div class="reflection diner-reflection"></div>
+  <div class="reflection lamp-reflection"></div>
+  <div class="reflection city-reflection"></div>
+  <div class="wet-lines"></div>
+  <div class="glints"></div>
+
+  <i class="ripple r1"></i><i class="ripple r2"></i>
+  <i class="ripple r3"></i><i class="ripple r4"></i>
+  <i class="ripple r5"></i><i class="ripple r6"></i>
+  <i class="ripple r7"></i><i class="ripple r8"></i>
+  <i class="ripple r9"></i><i class="ripple r10"></i>
+
+  <div class="wires">
+    <i class="wire"></i><i class="wire wb"></i><i class="wire wc"></i>
+    <i class="wire wd"></i><i class="wire we"></i>
+  </div>
+
+  <div class="sign-support"></div>
+  <div class="diner">
+    <div class="diner-wall"></div>
+    <div class="diner-window">
+      <div class="blinds"></div>
+      <div class="shelves"></div>
+      <i class="pendant p1"></i><i class="pendant p2"></i>
+      <i class="pendant p3"></i><i class="pendant p4"></i>
+      <div class="counter"></div>
+      <div class="stool"></div>
+    </div>
+    <div class="sill"></div>
+    <div class="door">
+      <div class="door-glass">
+        <div class="open">OPEN</div>
+      </div>
+    </div>
+    <div class="awning"></div>
+    <div class="base-neon"></div>
+    <div class="step"></div>
+  </div>
+
+  <div class="sign">
+    <i class="neon-moon"></i>
+    <i class="spark"></i><i class="spark small"></i>
+    <div class="luna">LU<span class="flicker-letter">N</span>A</div>
+    <div class="diner-word">DINER</div>
+    <i class="sign-stripe"></i><i class="sign-stripe right"></i>
+  </div>
+
+  <div class="lamp-beam"></div>
+  <div class="lamp-pool"></div>
+  <div class="lamp-glow"></div>
+  <div class="lamp">
+    <div class="lamp-pole"></div>
+    <div class="lamp-arm"></div>
+    <div class="lamp-head"></div>
+  </div>
+
+  <div class="rain back"></div>
+
+  <div class="car">
+    <div class="headlight-beam"></div>
+    <div class="headlight-road"></div>
+    <div class="tail-road"></div>
+    <div class="car-shadow"></div>
+    <div class="spray"></div>
+    <div class="car-roof"></div>
+    <div class="car-glass"></div>
+    <div class="car-body"></div>
+    <div class="handle"></div>
+    <div class="wheel rear"></div>
+    <div class="wheel front"></div>
+    <div class="headlight"></div>
+    <div class="taillight"></div>
+  </div>
+
+  <div class="rain middle"></div>
+  <div class="rain front"></div>
+  <div class="vignette"></div>
+  <div class="flash"></div>
+</main>
+</body>
+</html>
