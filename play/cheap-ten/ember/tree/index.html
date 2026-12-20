@@ -1,0 +1,1713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Four Seasons Tree</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #9db8c9;
+    font-family: Georgia, "Times New Roman", Times, serif;
+    color: #fffaf0;
+  }
+  #scene {
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .grain {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    opacity: .07;
+    mix-blend-mode: overlay;
+    background-repeat: repeat;
+  }
+  .vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 52%, rgba(28,34,24,.30) 100%),
+      linear-gradient(to bottom, rgba(20,28,24,.10), rgba(0,0,0,0) 22%, rgba(0,0,0,0) 78%, rgba(24,30,20,.16));
+  }
+  .frame {
+    position: fixed;
+    inset: 15px;
+    z-index: 4;
+    pointer-events: none;
+    border: 1px solid rgba(255,250,231,.32);
+    box-shadow: inset 0 0 0 1px rgba(55,45,30,.08), inset 0 0 90px rgba(30,35,25,.16);
+  }
+  .masthead {
+    position: fixed;
+    left: 42px;
+    top: 34px;
+    z-index: 6;
+    pointer-events: none;
+    max-width: 370px;
+    color: #fffaf0;
+    text-shadow: 0 1px 3px rgba(34,49,61,.38), 0 5px 26px rgba(34,49,61,.38);
+  }
+  .eyebrow {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .32em;
+    opacity: .94;
+  }
+  .masthead h1 {
+    margin: 10px 0 8px;
+    font-size: 42px;
+    line-height: 1.03;
+    font-weight: 500;
+    letter-spacing: .01em;
+  }
+  .masthead p {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.45;
+    font-style: italic;
+    opacity: .95;
+  }
+  .season-sign {
+    position: fixed;
+    right: 44px;
+    top: 36px;
+    z-index: 6;
+    text-align: right;
+    pointer-events: none;
+    color: #fffaf0;
+    text-shadow: 0 1px 3px rgba(34,49,61,.38), 0 5px 26px rgba(34,49,61,.38);
+  }
+  #seasonWord {
+    font-size: 58px;
+    line-height: 1;
+    font-style: italic;
+    font-weight: 500;
+  }
+  .season-sub {
+    margin-top: 10px;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .28em;
+    text-transform: uppercase;
+    opacity: .92;
+  }
+  .season-enter { animation: seasonIn .9s ease both; }
+  @keyframes seasonIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .hint, .signature {
+    position: fixed;
+    bottom: 29px;
+    z-index: 6;
+    pointer-events: none;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: rgba(255,250,235,.94);
+    text-shadow: 0 1px 10px rgba(30,40,30,.55);
+  }
+  .hint { left: 42px; }
+  .signature { right: 42px; text-align: right; }
+  .panel {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    z-index: 7;
+    width: min(920px, calc(100vw - 48px));
+    padding: 14px 18px 10px;
+    border-radius: 20px;
+    background: linear-gradient(180deg, rgba(255,251,239,.92), rgba(250,241,222,.86));
+    border: 1px solid rgba(96,72,44,.20);
+    box-shadow: 0 18px 50px rgba(35,42,32,.26), inset 0 1px 0 rgba(255,255,255,.72);
+    backdrop-filter: blur(14px) saturate(1.1);
+    -webkit-backdrop-filter: blur(14px) saturate(1.1);
+    color: #3c2d1d;
+  }
+  .season-strip {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 11px;
+  }
+  .pills { display: flex; gap: 6px; flex: none; }
+  .pill {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    padding: 6px 10px;
+    border-radius: 999px;
+    color: #77634d;
+    background: rgba(255,255,255,.48);
+    transition: background .35s ease, color .35s ease, box-shadow .35s ease;
+  }
+  .pill.active { color: #fffaf0; box-shadow: 0 4px 14px rgba(60,45,25,.22); }
+  .pill[data-index="0"].active { background: #cf7fa0; }
+  .pill[data-index="1"].active { background: #5d8a46; }
+  .pill[data-index="2"].active { background: #c47a2e; }
+  .pill[data-index="3"].active { background: #7e99a8; }
+  .season-progress {
+    position: relative;
+    flex: 1;
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: linear-gradient(90deg, #e5a9c0 0 25%, #7fae5d 25% 50%, #d9903f 50% 75%, #b9cbd4 75% 100%);
+  }
+  #seasonProgress {
+    position: absolute;
+    inset: 0;
+    background: rgba(58,42,25,.42);
+    transform-origin: left center;
+    transform: scaleX(0);
+  }
+  .controls-row {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .seed-block {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 196px;
+    flex: none;
+  }
+  .label {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .24em;
+    text-transform: uppercase;
+    color: #8b7357;
+  }
+  .seed-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    color: #37281a;
+  }
+  .divider {
+    width: 1px;
+    height: 38px;
+    flex: none;
+    background: rgba(96,72,44,.18);
+  }
+  form {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex: 1;
+    min-width: 0;
+  }
+  input {
+    width: 190px;
+    height: 42px;
+    border-radius: 12px;
+    border: 1px solid rgba(96,72,44,.28);
+    background: rgba(255,255,255,.74);
+    padding: 0 13px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 16px;
+    color: #37281a;
+    outline: none;
+  }
+  input::placeholder { color: #9a866d; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; }
+  input:focus { border-color: #5d7d46; box-shadow: 0 0 0 3px rgba(93,125,70,.18); }
+  input.error { border-color: #b84a3a; box-shadow: 0 0 0 3px rgba(184,74,58,.16); }
+  .shake { animation: shake .35s ease; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    55% { transform: translateX(5px); }
+    80% { transform: translateX(-3px); }
+  }
+  button {
+    height: 42px;
+    border-radius: 999px;
+    border: 0;
+    padding: 0 18px;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 13px;
+    font-weight: 750;
+    letter-spacing: .04em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    transition: transform .15s ease, background .2s ease, box-shadow .2s ease;
+  }
+  button:active { transform: translateY(1px) scale(.99); }
+  button:focus-visible { outline: 3px solid rgba(93,125,70,.35); outline-offset: 2px; }
+  button svg { width: 16px; height: 16px; flex: none; }
+  .primary {
+    background: linear-gradient(180deg, #567d43, #3f6334);
+    color: #fff8e7;
+    box-shadow: 0 8px 20px rgba(63,99,52,.28);
+    flex: none;
+  }
+  .primary:hover { background: linear-gradient(180deg, #628c4e, #486f3a); }
+  .secondary {
+    background: rgba(255,255,255,.58);
+    color: #5a4630;
+    border: 1px solid rgba(96,72,44,.26);
+  }
+  .secondary:hover { background: rgba(255,255,255,.82); }
+  .seed-error {
+    height: 15px;
+    margin-top: 6px;
+    text-align: right;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 11px;
+    letter-spacing: .05em;
+    color: #a03d2d;
+    opacity: 0;
+    transition: opacity .2s ease;
+  }
+  .seed-error.show { opacity: 1; }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0,0,0,0);
+    white-space: nowrap;
+    border: 0;
+  }
+  @media (max-width: 980px) {
+    .hint, .signature { display: none; }
+  }
+  @media (max-width: 720px) {
+    .masthead { left: 24px; top: 22px; max-width: 270px; }
+    .masthead h1 { font-size: 30px; }
+    .masthead p { font-size: 13px; }
+    .season-sign { right: 24px; top: 22px; }
+    #seasonWord { font-size: 36px; }
+    .season-sub { font-size: 9px; letter-spacing: .2em; }
+    .frame { inset: 10px; }
+    .panel { width: calc(100vw - 24px); bottom: 12px; padding: 12px 14px 8px; }
+    .controls-row { flex-wrap: wrap; gap: 10px; }
+    .seed-block { min-width: 0; }
+    .divider { display: none; }
+    form { flex: 1 1 260px; }
+    input { flex: 1; width: auto; min-width: 120px; }
+    .pill { padding: 5px 7px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="A procedurally grown tree changing through the four seasons"></canvas>
+<div class="vignette"></div>
+<div class="grain" id="grain"></div>
+<div class="frame"></div>
+
+<header class="masthead">
+  <div class="eyebrow">A GENERATIVE PAINTING</div>
+  <h1>The Four Seasons Tree</h1>
+  <p>One tree, grown from a number —<br>blossom, leaf, ember and snow.</p>
+</header>
+
+<div class="season-sign" id="seasonSign">
+  <div id="seasonWord">Spring</div>
+  <div class="season-sub" id="seasonSub">blossom time</div>
+</div>
+
+<div class="hint">Move to stir the wind &nbsp;·&nbsp; Click the painting for a gust</div>
+<div class="signature">Seed <span id="seedSign">—</span> · recursive branches · living light</div>
+
+<div class="panel" aria-label="Tree controls">
+  <div class="season-strip">
+    <div class="pills" aria-hidden="true">
+      <span class="pill" data-index="0">Spring</span>
+      <span class="pill" data-index="1">Summer</span>
+      <span class="pill" data-index="2">Autumn</span>
+      <span class="pill" data-index="3">Winter</span>
+    </div>
+    <div class="season-progress" aria-hidden="true"><div id="seasonProgress"></div></div>
+  </div>
+  <div class="controls-row">
+    <div class="seed-block">
+      <span class="label">Seed</span>
+      <span id="seedValue" class="seed-value">—</span>
+    </div>
+    <div class="divider"></div>
+    <form id="seedForm" autocomplete="off">
+      <label class="sr-only" for="seedInput">Seed number</label>
+      <input id="seedInput" type="text" inputmode="numeric" placeholder="Type a seed number" aria-label="Seed number">
+      <button class="secondary" type="submit">Plant seed</button>
+    </form>
+    <button id="newTreeBtn" class="primary" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 21v-8"></path>
+        <path d="M12 13c0-4-3-7-8-7 0 5 3 7 8 7Z"></path>
+        <path d="M12 11c0-4 3-6 7-6 0 4-3 6-7 6Z"></path>
+      </svg>
+      New tree
+    </button>
+  </div>
+  <div id="seedError" class="seed-error" role="status"></div>
+</div>
+
+<script>
+'use strict';
+
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const grainEl = document.getElementById('grain');
+const seedValueEl = document.getElementById('seedValue');
+const seedSignEl = document.getElementById('seedSign');
+const seedInput = document.getElementById('seedInput');
+const seedForm = document.getElementById('seedForm');
+const seedErrorEl = document.getElementById('seedError');
+const newTreeBtn = document.getElementById('newTreeBtn');
+const seasonWordEl = document.getElementById('seasonWord');
+const seasonSubEl = document.getElementById('seasonSub');
+const seasonSignEl = document.getElementById('seasonSign');
+const seasonProgressEl = document.getElementById('seasonProgress');
+const pills = Array.prototype.slice.call(document.querySelectorAll('.pill'));
+
+const TAU = Math.PI * 2;
+const clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+const lerp = function (a, b, t) { return a + (b - a) * t; };
+function smoothstep(a, b, x) {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+function hexRGB(hex) {
+  return [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16)
+  ];
+}
+function mixRGB(a, b, t) {
+  return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+}
+function scaleRGB(c, f) {
+  return [clamp(c[0] * f, 0, 255), clamp(c[1] * f, 0, 255), clamp(c[2] * f, 0, 255)];
+}
+function rgba(c, a) {
+  if (a === undefined) a = 1;
+  return 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + a + ')';
+}
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+const PALETTE_KEYS = ['skyTop', 'skyMid', 'horizon', 'sun', 'sunCore', 'farHill', 'nearHill', 'groundTop', 'groundBottom'];
+const PALETTE_DEFS = [
+  { skyTop: '#639fc9', skyMid: '#a9c9de', horizon: '#f6e3b5', sun: '#feeaa8', sunCore: '#fff6cf', farHill: '#8fae84', nearHill: '#6d915f', groundTop: '#86ab63', groundBottom: '#567c41' },
+  { skyTop: '#2e7fc2', skyMid: '#79b6dd', horizon: '#dcedc0', sun: '#fff0a0', sunCore: '#fffbd6', farHill: '#759d68', nearHill: '#527e45', groundTop: '#6fa14e', groundBottom: '#3d6d33' },
+  { skyTop: '#6579a8', skyMid: '#bd9a9b', horizon: '#f4bc76', sun: '#ffab52', sunCore: '#ffd9a0', farHill: '#9b8560', nearHill: '#77603f', groundTop: '#ab8c4f', groundBottom: '#6f5a38' },
+  { skyTop: '#7f9ab0', skyMid: '#b7c8d4', horizon: '#edf1f2', sun: '#dfe9ec', sunCore: '#f7fbf8', farHill: '#aebfc0', nearHill: '#8fa3ab', groundTop: '#f0f4f5', groundBottom: '#cfdde6' }
+];
+const PALETTES = PALETTE_DEFS.map(function (def) {
+  const p = {};
+  PALETTE_KEYS.forEach(function (k) { p[k] = hexRGB(def[k]); });
+  return p;
+});
+const SEASON_NAMES = ['Spring', 'Summer', 'Autumn', 'Winter'];
+const SEASON_PHRASES = ['blossom time', 'full leaf', 'falling leaves', 'bare branches & snow'];
+const SUN_POS = [[0.66, 0.21], [0.60, 0.15], [0.70, 0.33], [0.76, 0.36]];
+const SUN_GLOW = [0.75, 1.0, 0.9, 0.45];
+
+const LEAF_SPRING_A = hexRGB('#86bd63');
+const LEAF_SPRING_B = hexRGB('#c4df8d');
+const LEAF_SUMMER_A = hexRGB('#2f5d2a');
+const LEAF_SUMMER_B = hexRGB('#6fa344');
+const AUTUMN_LEAF_COLORS = ['#c96a24', '#d99a2e', '#a83c28', '#e3b34e'].map(hexRGB);
+const BLOSSOM_COLORS = ['#f7c8d8', '#fdeef2', '#f2a9c0', '#fbe3ea'].map(hexRGB);
+const PETAL_COLORS = [[250, 214, 228], [252, 233, 238], [244, 178, 199]];
+const FLOWER_COLORS = [[250, 246, 220], [245, 205, 90], [244, 170, 195], [190, 178, 228]];
+
+let W = window.innerWidth;
+let H = window.innerHeight;
+let DPR = 1;
+let tree = null;
+let scenery = null;
+let currentSeedInt = 0;
+let currentSeedDisplay = '';
+let growthStart = performance.now();
+let cycleStart = performance.now();
+let lastTime = performance.now();
+let lastCycleCount = 0;
+let displayedSeason = -1;
+let litter = [];
+let fallingLeaves = [];
+let snowFlakes = [];
+let windBoost = 0;
+let errorTimer = null;
+
+let wtNow = 0;
+let dtNow = 0;
+let growthNow = 0;
+let cycleNow = 0;
+let wSpring = 1, wSummer = 0, wAutumn = 0, wWinter = 0;
+let paletteNow = PALETTES[0];
+let windStrengthNow = 1;
+let viewScale = 1;
+let rootX = 0;
+let rootY = 0;
+let sunXNow = 0;
+let sunYNow = 0;
+let spawnAcc = 0;
+let petalAcc = 0;
+
+const scratch = { x: 0, y: 0 };
+
+function blendPalette(weights) {
+  const out = {};
+  for (let k = 0; k < PALETTE_KEYS.length; k++) {
+    const key = PALETTE_KEYS[k];
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < 4; i++) {
+      const c = PALETTES[i][key];
+      r += c[0] * weights[i];
+      g += c[1] * weights[i];
+      b += c[2] * weights[i];
+    }
+    out[key] = [r, g, b];
+  }
+  return out;
+}
+function weightedSum(values) {
+  return values[0] * wSpring + values[1] * wSummer + values[2] * wAutumn + values[3] * wWinter;
+}
+
+function generateTree(seedInt) {
+  const rng = mulberry32(seedInt >>> 0);
+  const rand = function (a, b) { return a + rng() * (b - a); };
+  const branches = [];
+  const leaves = [];
+  const blossoms = [];
+  const maxDepth = 6;
+  const spreads = [0.68, 0.58, 0.52, 0.46, 0.42, 0.38, 0.34];
+
+  function grow(depth, len, absAngle, thick, parent, relAngle) {
+    const birth = depth === 0 ? 0 : depth * (0.70 / maxDepth) + rand(0, 0.035);
+    const tone = rng();
+    let bark = mixRGB([66, 46, 33], [108, 78, 55], tone);
+    bark = mixRGB(bark, [146, 113, 82], (depth / maxDepth) * 0.32);
+    const node = {
+      depth: depth,
+      len: len,
+      absAngle: absAngle,
+      relAngle: relAngle,
+      thick: thick,
+      parent: parent,
+      children: [],
+      phase: rand(0, TAU),
+      bend: rand(-0.055, 0.055),
+      birth: birth,
+      bark: bark,
+      highlight: mixRGB(bark, [178, 145, 108], 0.38),
+      sx: 0, sy: 0, ex: 0, ey: 0,
+      worldAngle: absAngle,
+      currentGrowth: 0
+    };
+    branches.push(node);
+
+    if (depth >= 4) {
+      let leafCount = 0;
+      if (depth === 4) leafCount = 2 + (rng() < 0.55 ? 1 : 0);
+      else if (depth === 5) leafCount = 3 + (rng() < 0.6 ? 1 : 0);
+      else leafCount = 4 + Math.floor(rng() * 3);
+      for (let i = 0; i < leafCount; i++) {
+        const autumnIdx = Math.floor(rng() * AUTUMN_LEAF_COLORS.length);
+        let autumnCol = mixRGB(AUTUMN_LEAF_COLORS[autumnIdx], [232, 176, 62], rng() * 0.28);
+        autumnCol = scaleRGB(autumnCol, rand(0.88, 1.08));
+        leaves.push({
+          node: node,
+          t: depth === 6 ? rand(0.58, 1.30) : rand(0.42, 1.08),
+          off: (rng() + rng() - 1) * len * 0.34,
+          size: rand(4.8, 8.4) * (depth === 6 ? 1 : 0.8),
+          angleOff: rand(-Math.PI, Math.PI),
+          phase: rand(0, TAU),
+          behind: rng() < 0.38,
+          dropAt: rng(),
+          appear: clamp(birth + rand(0.01, 0.12), 0, 0.9),
+          springCol: scaleRGB(mixRGB(LEAF_SPRING_A, LEAF_SPRING_B, rng()), rand(0.92, 1.05)),
+          summerCol: scaleRGB(mixRGB(LEAF_SUMMER_A, LEAF_SUMMER_B, Math.pow(rng(), 0.7)), rand(0.9, 1.06)),
+          autumnCol: autumnCol
+        });
+      }
+    }
+
+    if (depth === maxDepth) {
+      const blossomCount = 2 + Math.floor(rng() * 3);
+      for (let i = 0; i < blossomCount; i++) {
+        const puffs = [{ dx: 0, dy: 0, s: 1 }];
+        puffs.push({ dx: rand(-3.2, 3.2), dy: rand(-2.6, 2.6), s: rand(0.55, 0.95) });
+        blossoms.push({
+          node: node,
+          t: rand(0.74, 1.30),
+          off: (rng() + rng() - 1) * len * 0.34,
+          size: rand(2.1, 3.7),
+          phase: rand(0, TAU),
+          color: scaleRGB(BLOSSOM_COLORS[Math.floor(rng() * BLOSSOM_COLORS.length)], rand(0.94, 1.04)),
+          appear: clamp(birth + rand(0.02, 0.12), 0, 0.9),
+          puffs: puffs
+        });
+      }
+      return node;
+    }
+
+    const r = rng();
+    let childCount = 2;
+    if (depth === 0) childCount = r < 0.55 ? 3 : 4;
+    else if (depth === 1) childCount = r < 0.62 ? 2 : 3;
+    else if (depth === 2) childCount = r < 0.78 ? 2 : 3;
+    else if (depth === 3) childCount = r < 0.84 ? 2 : 1;
+    else childCount = r < 0.88 ? 2 : 1;
+
+    const spread = spreads[depth] * rand(0.9, 1.12);
+    let offsets = [];
+    if (childCount === 1) {
+      offsets = [rand(-0.16, 0.16)];
+    } else if (childCount === 2) {
+      offsets = [-spread * rand(0.92, 1.14), spread * rand(0.92, 1.14)];
+    } else if (childCount === 3) {
+      offsets = [-spread * rand(0.98, 1.16), rand(-0.1, 0.1), spread * rand(0.98, 1.16)];
+    } else {
+      offsets = [-spread * 1.18, -spread * 0.42, spread * 0.42, spread * 1.18].map(function (v) {
+        return v * rand(0.92, 1.08);
+      });
+    }
+
+    const pairFactor = rand(0.76, 0.85);
+    const outerFactor = pairFactor * rand(0.88, 0.99);
+
+    for (let i = 0; i < offsets.length; i++) {
+      const offset = offsets[i];
+      const isCentral = (childCount === 3 && i === 1) || (childCount === 4 && (i === 1 || i === 2));
+      const isOuter = childCount === 2 || (childCount >= 3 && (i === 0 || i === offsets.length - 1));
+      let lf;
+      if (childCount === 1) lf = rand(0.80, 0.90);
+      else if (isCentral) lf = rand(0.82, 0.90);
+      else if (isOuter) lf = outerFactor * rand(0.94, 1.05);
+      else lf = pairFactor * rand(0.94, 1.05);
+
+      let childAbs = absAngle + offset;
+      childAbs -= absAngle * 0.10;
+      childAbs = clamp(childAbs, -1.36, 1.36);
+
+      let childThick = thick * (childCount >= 3 ? rand(0.52, 0.66) : rand(0.58, 0.72));
+      if (isCentral) childThick *= 1.1;
+      if (depth >= 5) childThick = Math.max(childThick, 0.95);
+
+      const child = grow(depth + 1, Math.max(8, len * lf), childAbs, childThick, node, childAbs - absAngle);
+      node.children.push(child);
+    }
+    return node;
+  }
+
+  const rootAngle = rand(-0.05, 0.05);
+  const root = grow(0, 100, rootAngle, 16, null, rootAngle);
+
+  const roots = [];
+  const rootDirs = [[-0.95, 0.34], [-0.66, 0.68], [-0.28, 0.94], [0.30, 0.93], [0.68, 0.66], [0.96, 0.32]];
+  rootDirs.forEach(function (d) {
+    if (rng() < 0.88) {
+      roots.push({
+        dx: d[0] * rand(0.9, 1.08),
+        dy: d[1] * rand(0.9, 1.08),
+        len: rand(17, 30),
+        width: rand(4.5, 7.5),
+        bend: rand(-2.5, 2.5)
+      });
+    }
+  });
+
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  function visitBBox(node, x, y) {
+    const ex = x + Math.sin(node.absAngle) * node.len;
+    const ey = y - Math.cos(node.absAngle) * node.len;
+    minX = Math.min(minX, x, ex);
+    maxX = Math.max(maxX, x, ex);
+    minY = Math.min(minY, y, ey);
+    maxY = Math.max(maxY, y, ey);
+    node.children.forEach(function (child) { visitBBox(child, ex, ey); });
+  }
+  visitBBox(root, 0, 0);
+  const pad = 30;
+  minX -= pad; maxX += pad; minY -= pad; maxY += pad;
+
+  return {
+    root: root,
+    branches: branches,
+    leaves: leaves,
+    blossoms: blossoms,
+    roots: roots,
+    bbox: {
+      minX: minX, maxX: maxX, minY: minY, maxY: maxY,
+      w: maxX - minX,
+      h: maxY - minY,
+      cx: (minX + maxX) / 2
+    },
+    maxDepth: maxDepth
+  };
+}
+
+function generateScenery(seedInt) {
+  const rng = mulberry32(((seedInt >>> 0) ^ 0x51ed270b) >>> 0);
+  const rand = function (a, b) { return a + rng() * (b - a); };
+
+  function makeRidge(base, amp) {
+    const pts = [];
+    let y = base + rand(-amp, amp);
+    for (let i = 0; i <= 8; i++) {
+      y = clamp(y + rand(-amp, amp), base - amp * 1.6, base + amp * 1.6);
+      pts.push({ x: i / 8, y: y });
+    }
+    return pts;
+  }
+  function sampleRidge(pts, x) {
+    if (x <= pts[0].x) return pts[0].y;
+    for (let i = 1; i < pts.length; i++) {
+      if (x <= pts[i].x) {
+        const a = pts[i - 1], b = pts[i];
+        const t = (x - a.x) / Math.max(0.0001, b.x - a.x);
+        return lerp(a.y, b.y, t);
+      }
+    }
+    return pts[pts.length - 1].y;
+  }
+
+  const farPoints = makeRidge(0.735, 0.016);
+  const nearPoints = makeRidge(0.785, 0.011);
+
+  const clouds = [];
+  for (let i = 0; i < 7; i++) {
+    const puffs = [];
+    const pc = 5 + Math.floor(rng() * 4);
+    for (let j = 0; j < pc; j++) {
+      const rx = rand(26, 64);
+      puffs.push({ dx: rand(-72, 72), dy: rand(-12, 16), rx: rx, ry: rx * rand(0.38, 0.55) });
+    }
+    clouds.push({ x: rng(), y: rand(0.06, 0.32), scale: rand(0.7, 1.5), speed: rand(6, 17), a: rand(0.45, 0.8), puffs: puffs });
+  }
+
+  const skyStrokes = [];
+  for (let i = 0; i < 80; i++) {
+    skyStrokes.push({ x: rand(-0.05, 1.0), y: rand(0.03, 0.58), len: rand(70, 340), h: rand(3, 10), a: rand(0.03, 0.09), warm: rng() < 0.45 });
+  }
+
+  const distantTrees = [];
+  for (let i = 0; i < 18; i++) {
+    const side = rng() < 0.5;
+    const x = side ? rand(0.03, 0.30) : rand(0.70, 0.97);
+    const onFar = rng() < 0.55;
+    const y = (onFar ? sampleRidge(farPoints, x) : sampleRidge(nearPoints, x)) + 0.004;
+    const blobs = [];
+    for (let j = 0; j < 4; j++) blobs.push({ dx: rand(-0.55, 0.55), dy: rand(-0.55, 0.15), r: rand(0.32, 0.58) });
+    distantTrees.push({
+      x: x, y: y,
+      size: rand(16, 40) * (onFar ? 0.75 : 1.05),
+      blobs: blobs,
+      tone: rng(),
+      lean: rand(-0.12, 0.12)
+    });
+  }
+
+  const grass = [];
+  for (let i = 0; i < 170; i++) {
+    grass.push({ x: rng(), y: 0.795 + Math.pow(rng(), 0.68) * 0.198, size: rand(0.65, 1.25), phase: rand(0, TAU), tone: rng() });
+  }
+  const flowers = [];
+  for (let i = 0; i < 64; i++) {
+    flowers.push({ x: rng(), y: 0.815 + Math.pow(rng(), 0.8) * 0.17, size: rand(0.75, 1.3), colorIdx: Math.floor(rng() * FLOWER_COLORS.length), tone: rng() });
+  }
+  const stones = [];
+  for (let i = 0; i < 16; i++) {
+    stones.push({ x: rng(), y: rand(0.815, 0.97), w: rand(14, 38), h: rand(7, 16), tone: rng() });
+  }
+  const drifts = [];
+  for (let i = 0; i < 10; i++) {
+    drifts.push({ x: rand(0.04, 0.96), y: rand(0.815, 0.965), w: rand(0.09, 0.24), h: rand(0.012, 0.030) });
+  }
+  const litterSpecks = [];
+  for (let i = 0; i < 300; i++) {
+    const ang = rand(0, TAU);
+    const rad = Math.sqrt(rng());
+    litterSpecks.push({
+      dx: Math.cos(ang) * rad * 0.235,
+      dy: Math.sin(ang) * rad * 0.050,
+      size: rand(4.5, 9),
+      rot: rand(0, TAU),
+      a: rand(0.55, 1),
+      col: scaleRGB(AUTUMN_LEAF_COLORS[Math.floor(rng() * AUTUMN_LEAF_COLORS.length)], rand(0.88, 1.08))
+    });
+  }
+  const birds = [];
+  for (let i = 0; i < 6; i++) {
+    birds.push({ off: rng(), y: rand(0.13, 0.30), speed: rand(10, 22), size: rand(0.75, 1.25), phase: rand(0, TAU) });
+  }
+
+  return {
+    farPoints: farPoints,
+    nearPoints: nearPoints,
+    clouds: clouds,
+    skyStrokes: skyStrokes,
+    distantTrees: distantTrees,
+    grass: grass,
+    flowers: flowers,
+    stones: stones,
+    drifts: drifts,
+    litterSpecks: litterSpecks,
+    birds: birds
+  };
+}
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+}
+
+function initSnow() {
+  snowFlakes = [];
+  for (let i = 0; i < 240; i++) {
+    snowFlakes.push({
+      x: Math.random(),
+      y: Math.random(),
+      r: Math.random() * 2.2 + 0.8,
+      speed: 22 + Math.random() * 48,
+      phase: Math.random() * TAU,
+      drift: Math.random() * 16 + 6,
+      a: 0.45 + Math.random() * 0.55
+    });
+  }
+}
+
+function regrow(seedInt, display) {
+  currentSeedInt = seedInt >>> 0;
+  currentSeedDisplay = display;
+  tree = generateTree(currentSeedInt);
+  scenery = generateScenery(currentSeedInt);
+  litter = [];
+  fallingLeaves = [];
+  spawnAcc = 0;
+  petalAcc = 0;
+  const now = performance.now();
+  growthStart = now;
+  cycleStart = now;
+  lastTime = now;
+  lastCycleCount = 0;
+  displayedSeason = -1;
+  seedValueEl.textContent = display;
+  seedSignEl.textContent = display;
+}
+
+function parseSeedInput(raw) {
+  const text = String(raw || '').trim();
+  if (!/^[+-]?\d+$/.test(text)) return null;
+  const negative = text.charAt(0) === '-';
+  let digits = text.replace(/^[+-]/, '').replace(/^0+(?=\d)/, '');
+  const display = (negative && digits !== '0') ? '-' + digits : digits;
+  let seedInt;
+  if (digits.length <= 9) {
+    seedInt = parseInt(display, 10) >>> 0;
+  } else {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < display.length; i++) {
+      h ^= display.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    seedInt = h >>> 0;
+  }
+  return { display: display, seedInt: seedInt };
+}
+
+function hideSeedError() {
+  seedErrorEl.classList.remove('show');
+  seedInput.classList.remove('error', 'shake');
+}
+function showSeedError() {
+  seedErrorEl.textContent = 'Please enter a number — for example 48291037';
+  seedErrorEl.classList.add('show');
+  seedInput.classList.remove('error', 'shake');
+  void seedInput.offsetWidth;
+  seedInput.classList.add('error', 'shake');
+  if (errorTimer) window.clearTimeout(errorTimer);
+  errorTimer = window.setTimeout(hideSeedError, 2200);
+}
+
+function plantRandom() {
+  let s = Math.floor(Math.random() * 90000000) + 10000000;
+  if (s === currentSeedInt) s += 1;
+  seedInput.value = '';
+  hideSeedError();
+  regrow(s, String(s));
+}
+
+function getSeasonInfo(cycleT) {
+  const idx = Math.floor(cycleT / 10);
+  const local = cycleT - idx * 10;
+  const weights = [0, 0, 0, 0];
+  let blend = 0;
+  const next = (idx + 1) % 4;
+  if (local < 8) {
+    weights[idx] = 1;
+  } else {
+    blend = smoothstep(8, 10, local);
+    weights[idx] = 1 - blend;
+    weights[next] = blend;
+  }
+  return { weights: weights, labelIndex: blend > 0.5 ? next : idx };
+}
+
+function autumnProgressNow() {
+  if (cycleNow >= 20 && cycleNow < 30) return (cycleNow - 20) / 10;
+  if (cycleNow >= 30) return 1;
+  return 0;
+}
+function pileFactorNow() {
+  if (cycleNow < 20) return 0;
+  if (cycleNow < 30) return smoothstep(20, 29, cycleNow);
+  return 1 - smoothstep(31, 39.5, cycleNow);
+}
+
+function computeView() {
+  const bbox = tree.bbox;
+  const targetH = H * 0.685;
+  const targetW = W * 0.66;
+  viewScale = Math.min(targetH / bbox.h, targetW / bbox.w);
+  rootX = W * 0.5 - bbox.cx * viewScale;
+  rootY = H * 0.842;
+}
+
+function computePositions() {
+  function visit(node, x, y, parentAngle) {
+    const g = smoothstep(node.birth, node.birth + 0.20, growthNow);
+    node.currentGrowth = g;
+    const dn = node.depth / tree.maxDepth;
+    const sway = (
+      Math.sin(wtNow * 1.08 + node.phase + dn * 2.0) * (0.003 + Math.pow(dn, 1.7) * 0.040) +
+      Math.sin(wtNow * 0.46 + node.phase * 1.7) * dn * 0.014
+    ) * windStrengthNow + windBoost * dn * 0.028 * Math.sin(wtNow * 2.2 + node.phase);
+    const world = parentAngle + node.relAngle + sway;
+    node.worldAngle = world;
+    const len = node.len * viewScale * g;
+    node.sx = x;
+    node.sy = y;
+    node.ex = x + Math.sin(world) * len;
+    node.ey = y - Math.cos(world) * len;
+    for (let i = 0; i < node.children.length; i++) {
+      visit(node.children[i], node.ex, node.ey, world);
+    }
+  }
+  visit(tree.root, rootX, rootY, 0);
+}
+
+function pointOnBranch(node, t, off) {
+  const along = t * node.len * viewScale * node.currentGrowth;
+  const offPx = off * viewScale * (0.35 + 0.65 * node.currentGrowth);
+  const dx = Math.sin(node.worldAngle);
+  const dy = -Math.cos(node.worldAngle);
+  scratch.x = node.sx + dx * along + Math.cos(node.worldAngle) * offPx;
+  scratch.y = node.sy + dy * along + Math.sin(node.worldAngle) * offPx;
+  return scratch;
+}
+
+function groundLandY(x) {
+  const unit = Math.max(H / 1080, 0.001);
+  return rootY + 12 * unit + Math.abs(x - rootX) * 0.055 + Math.random() * 16 * unit;
+}
+
+function spawnParticle(kind) {
+  if (!tree || !tree.leaves.length) return;
+  if (fallingLeaves.length > 240) return;
+  const unit = Math.max(H / 1080, 0.001);
+  let chosen = null;
+  let x = rootX;
+  let y = rootY - 200 * unit;
+  const autumnProg = autumnProgressNow();
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const leaf = tree.leaves[(Math.random() * tree.leaves.length) | 0];
+    if (leaf.node.currentGrowth < 0.35) continue;
+    if (kind === 'leaf' && wAutumn > 0.2 && cycleNow >= 20 && cycleNow < 30) {
+      if (leaf.dropAt * 0.88 < autumnProg) continue;
+    }
+    chosen = leaf;
+    const pt = pointOnBranch(leaf.node, leaf.t, leaf.off);
+    x = pt.x + (Math.random() - 0.5) * 18 * unit;
+    y = pt.y + (Math.random() - 0.5) * 12 * unit;
+    break;
+  }
+  let col;
+  if (kind === 'petal') {
+    col = PETAL_COLORS[(Math.random() * PETAL_COLORS.length) | 0];
+  } else if (kind === 'snow') {
+    col = [255, 255, 255];
+  } else if (chosen && wSummer > wAutumn) {
+    col = scaleRGB(chosen.summerCol, 0.9 + Math.random() * 0.18);
+  } else if (chosen) {
+    col = scaleRGB(chosen.autumnCol, 0.9 + Math.random() * 0.18);
+  } else {
+    col = AUTUMN_LEAF_COLORS[(Math.random() * AUTUMN_LEAF_COLORS.length) | 0];
+  }
+  let size;
+  if (kind === 'petal') size = (4.5 + Math.random() * 3.5) * unit;
+  else if (kind === 'snow') size = (2 + Math.random() * 2.4) * unit;
+  else size = (7 + Math.random() * 6) * unit;
+  fallingLeaves.push({
+    kind: kind,
+    x: x, y: y,
+    vx: (Math.random() - 0.5) * 22 * unit,
+    vy: kind === 'petal' ? (28 + Math.random() * 30) * unit : (kind === 'snow' ? (55 + Math.random() * 45) * unit : (42 + Math.random() * 42) * unit),
+    rot: Math.random() * TAU,
+    vr: (Math.random() - 0.5) * 3.4,
+    size: size,
+    phase: Math.random() * TAU,
+    flutter: 2 + Math.random() * 2.5,
+    col: col,
+    landY: groundLandY(x) + (Math.random() - 0.5) * 10 * unit,
+    alpha: 0.92
+  });
+}
+
+function updateParticles(dt) {
+  const unit = Math.max(H / 1080, 0.001);
+  spawnAcc += dt * (wAutumn * 22 + wSummer * 0.7);
+  while (spawnAcc >= 1) {
+    spawnAcc -= 1;
+    spawnParticle('leaf');
+  }
+  petalAcc += dt * wSpring * 1.6;
+  while (petalAcc >= 1) {
+    petalAcc -= 1;
+    spawnParticle('petal');
+  }
+  for (let i = fallingLeaves.length - 1; i >= 0; i--) {
+    const p = fallingLeaves[i];
+    p.x += (p.vx + Math.sin(wtNow * p.flutter + p.phase) * 26 * unit * windStrengthNow + windBoost * Math.sin(wtNow * 2 + p.phase) * 30 * unit) * dt;
+    p.y += p.vy * dt * (0.82 + 0.18 * Math.sin(wtNow * p.flutter * 0.7 + p.phase));
+    p.rot += p.vr * dt * (0.7 + windStrengthNow * 0.3);
+    if (p.y >= p.landY) {
+      if (p.kind === 'leaf' && wAutumn > 0.2) {
+        litter.push({
+          x: p.x + (Math.random() - 0.5) * 8 * unit,
+          y: p.landY + Math.random() * 8 * unit,
+          rot: p.rot,
+          size: p.size,
+          col: p.col,
+          alpha: 0.65 + Math.random() * 0.35
+        });
+        if (litter.length > 380) litter.shift();
+      }
+      fallingLeaves.splice(i, 1);
+    }
+  }
+}
+
+function updateSnow(dt) {
+  const unit = Math.max(H / 1080, 0.001);
+  for (let i = 0; i < snowFlakes.length; i++) {
+    const f = snowFlakes[i];
+    f.y += (f.speed * unit * dt) / Math.max(H, 1);
+    f.x += ((Math.sin(wtNow * 0.9 + f.phase) * f.drift * unit + windStrengthNow * 7 * unit) * dt) / Math.max(W, 1);
+    if (f.y > 1.03) { f.y = -0.03; f.x = Math.random(); }
+    if (f.x > 1.03) f.x = -0.03;
+    if (f.x < -0.03) f.x = 1.03;
+  }
+}
+
+function leafPath(s) {
+  ctx.beginPath();
+  ctx.moveTo(-s, 0);
+  ctx.quadraticCurveTo(-s * 0.28, -s * 0.54, s, 0);
+  ctx.quadraticCurveTo(-s * 0.24, s * 0.50, -s, 0);
+  ctx.closePath();
+}
+
+function drawSkyStrokes() {
+  const unit = Math.max(H / 1080, 0.001);
+  for (let i = 0; i < scenery.skyStrokes.length; i++) {
+    const s = scenery.skyStrokes[i];
+    ctx.fillStyle = rgba(s.warm ? paletteNow.horizon : [255, 255, 255], s.a * (1 - wWinter * 0.3));
+    ctx.beginPath();
+    ctx.ellipse(s.x * W, s.y * H, s.len * unit * 0.5, s.h * unit, 0, 0, TAU);
+    ctx.fill();
+  }
+}
+
+function drawSun() {
+  let sx = 0, sy = 0;
+  for (let i = 0; i < 4; i++) {
+    const w = [wSpring, wSummer, wAutumn, wWinter][i];
+    sx += SUN_POS[i][0] * W * w;
+    sy += SUN_POS[i][1] * H * w;
+  }
+  sunXNow = sx;
+  sunYNow = sy;
+  const glowStrength = weightedSum(SUN_GLOW);
+  const glowR = H * 0.26;
+  const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, glowR);
+  grad.addColorStop(0, rgba(paletteNow.sun, 0.48 * glowStrength));
+  grad.addColorStop(0.35, rgba(paletteNow.sun, 0.18 * glowStrength));
+  grad.addColorStop(1, rgba(paletteNow.sun, 0));
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(sx, sy, glowR, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = rgba(paletteNow.sun, 0.20 * glowStrength);
+  ctx.beginPath();
+  ctx.arc(sx, sy, H * 0.055, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = rgba(paletteNow.sunCore, 0.95);
+  ctx.beginPath();
+  ctx.arc(sx, sy, H * 0.030, 0, TAU);
+  ctx.fill();
+}
+
+function drawClouds() {
+  const unit = Math.max(H / 1080, 0.001);
+  const col = mixRGB([255, 255, 255], paletteNow.horizon, 0.28);
+  const shadowCol = mixRGB(paletteNow.skyMid, paletteNow.horizon, 0.35);
+  const alphaScale = 1 - wWinter * 0.28;
+  const span = W + 560;
+  for (let i = 0; i < scenery.clouds.length; i++) {
+    const cloud = scenery.clouds[i];
+    let cx = ((cloud.x * span + wtNow * cloud.speed * (W / 1920)) % span + span) % span - 280;
+    const cy = cloud.y * H;
+    const s = cloud.scale * unit;
+    ctx.fillStyle = rgba(shadowCol, 0.16 * alphaScale);
+    ctx.beginPath();
+    for (let j = 0; j < cloud.puffs.length; j++) {
+      const p = cloud.puffs[j];
+      ctx.ellipse(cx + p.dx * s, cy + 10 * s + p.dy * s, p.rx * s, p.ry * s, 0, 0, TAU);
+    }
+    ctx.fill();
+    ctx.fillStyle = rgba(col, cloud.a * alphaScale);
+    ctx.beginPath();
+    for (let j = 0; j < cloud.puffs.length; j++) {
+      const p = cloud.puffs[j];
+      ctx.ellipse(cx + p.dx * s, cy + p.dy * s, p.rx * s, p.ry * s, 0, 0, TAU);
+    }
+    ctx.fill();
+  }
+}
+
+function drawBirds() {
+  const alphaBird = clamp(wSpring + wSummer + wAutumn * 0.45, 0, 1);
+  if (alphaBird < 0.02) return;
+  const unit = Math.max(H / 1080, 0.001);
+  const span = W + 300;
+  ctx.strokeStyle = rgba([38, 48, 56], 0.52 * alphaBird);
+  ctx.lineWidth = Math.max(1, 1.8 * unit);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < scenery.birds.length; i++) {
+    const b = scenery.birds[i];
+    let x = ((b.off * span + wtNow * b.speed * (W / 1920)) % span + span) % span - 150;
+    const y = b.y * H + Math.sin(wtNow * 0.7 + b.phase) * 8 * unit;
+    const flap = Math.sin(wtNow * 7 + b.phase) * 0.55;
+    const ws = 10 * b.size * unit;
+    ctx.beginPath();
+    ctx.moveTo(x - ws, y + flap * 4 * unit);
+    ctx.quadraticCurveTo(x - ws * 0.45, y - flap * 6 * unit, x, y);
+    ctx.quadraticCurveTo(x + ws * 0.45, y - flap * 6 * unit, x + ws, y + flap * 4 * unit);
+    ctx.stroke();
+  }
+}
+
+function ridgePath(pts, bottomY) {
+  ctx.beginPath();
+  ctx.moveTo(-70, pts[0].y * H);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i], q = pts[i + 1];
+    ctx.quadraticCurveTo(p.x * W, p.y * H, (p.x + q.x) / 2 * W, (p.y + q.y) / 2 * H);
+  }
+  const last = pts[pts.length - 1];
+  ctx.lineTo(last.x * W, last.y * H);
+  ctx.lineTo(W + 70, bottomY);
+  ctx.lineTo(-70, bottomY);
+  ctx.closePath();
+}
+
+function drawDistantTrees() {
+  const unit = Math.max(H / 1080, 0.001);
+  const trunkCol = mixRGB(paletteNow.nearHill, [50, 45, 40], 0.35);
+  for (let i = 0; i < scenery.distantTrees.length; i++) {
+    const t = scenery.distantTrees[i];
+    const x = t.x * W;
+    const y = t.y * H;
+    const s = t.size * unit;
+    ctx.strokeStyle = rgba(trunkCol, 0.75);
+    ctx.lineWidth = Math.max(1, s * 0.07);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + t.lean * s, y - s * 0.72);
+    for (let j = 0; j < Math.min(2, t.blobs.length); j++) {
+      const b = t.blobs[j];
+      ctx.moveTo(x + t.lean * s * 0.55, y - s * 0.38);
+      ctx.lineTo(x + t.lean * s + b.dx * s, y - s * 0.72 + b.dy * s);
+    }
+    ctx.stroke();
+    const canopyAlpha = 0.78 * (1 - wWinter * 0.82);
+    if (canopyAlpha > 0.02) {
+      const canopyCol = mixRGB(paletteNow.farHill, paletteNow.nearHill, t.tone);
+      ctx.fillStyle = rgba(canopyCol, canopyAlpha);
+      ctx.beginPath();
+      for (let j = 0; j < t.blobs.length; j++) {
+        const b = t.blobs[j];
+        ctx.ellipse(x + t.lean * s + b.dx * s, y - s * 0.72 + b.dy * s, b.r * s, b.r * s * 0.72, 0, 0, TAU);
+      }
+      ctx.fill();
+    }
+  }
+}
+
+function perspForY(yFrac) {
+  return clamp(0.45 + ((yFrac - 0.785) / 0.215) * 1.05, 0.35, 1.55);
+}
+
+function drawGroundTexture() {
+  const unit = Math.max(H / 1080, 0.001);
+  ctx.lineCap = 'round';
+
+  for (let i = 0; i < scenery.stones.length; i++) {
+    const st = scenery.stones[i];
+    const x = st.x * W, y = st.y * H;
+    const col = mixRGB(paletteNow.farHill, [145, 150, 145], 0.35 + st.tone * 0.4);
+    ctx.fillStyle = rgba(col, 0.85);
+    ctx.beginPath();
+    ctx.ellipse(x, y, st.w * unit * 0.5, st.h * unit * 0.5, 0, 0, TAU);
+    ctx.fill();
+    if (wWinter > 0.02) {
+      ctx.fillStyle = rgba([255, 255, 255], 0.75 * wWinter);
+      ctx.beginPath();
+      ctx.ellipse(x, y - st.h * unit * 0.28, st.w * unit * 0.32, st.h * unit * 0.22, 0, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  const grassAlpha = 1 - wWinter * 0.78;
+  if (grassAlpha > 0.03) {
+    for (let i = 0; i < scenery.grass.length; i++) {
+      const g = scenery.grass[i];
+      const x = g.x * W, y = g.y * H;
+      const persp = perspForY(g.y);
+      const h = 10 * unit * persp * g.size;
+      const sway = Math.sin(wtNow * 1.4 + g.phase) * 1.6 * unit * persp * windStrengthNow;
+      const col = mixRGB(paletteNow.groundBottom, paletteNow.groundTop, 0.25 + g.tone * 0.5);
+      ctx.strokeStyle = rgba(col, grassAlpha * 0.9);
+      ctx.lineWidth = Math.max(0.8, 1.2 * unit * persp);
+      ctx.beginPath();
+      const offs = [-0.34, 0, 0.34];
+      for (let j = 0; j < offs.length; j++) {
+        const off = offs[j];
+        const bladeH = h * (1 - Math.abs(off) * 0.7);
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + off * h * 0.7 + sway * (1 + off), y - bladeH);
+      }
+      ctx.stroke();
+    }
+  }
+
+  const flowerAlpha = clamp(wSpring * 0.95 + wSummer * 0.7, 0, 1);
+  if (flowerAlpha > 0.02) {
+    for (let i = 0; i < scenery.flowers.length; i++) {
+      const f = scenery.flowers[i];
+      const persp = perspForY(f.y);
+      const r = 2.4 * unit * persp * f.size;
+      ctx.fillStyle = rgba(FLOWER_COLORS[f.colorIdx], flowerAlpha * (0.65 + f.tone * 0.35));
+      ctx.beginPath();
+      ctx.arc(f.x * W, f.y * H, r, 0, TAU);
+      ctx.fill();
+    }
+  }
+}
+
+function drawSnowDrifts() {
+  if (wWinter < 0.02) return;
+  const snowCol = mixRGB([255, 255, 255], paletteNow.groundTop, 0.2);
+  for (let i = 0; i < scenery.drifts.length; i++) {
+    const d = scenery.drifts[i];
+    const x = d.x * W, y = d.y * H;
+    const rx = d.w * W * 0.5, ry = d.h * H * 0.5;
+    ctx.fillStyle = rgba([150, 170, 190], 0.14 * wWinter);
+    ctx.beginPath();
+    ctx.ellipse(x, y + ry * 0.45, rx, ry, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = rgba(snowCol, 0.78 * wWinter);
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
+    ctx.fill();
+  }
+}
+
+function drawShadow() {
+  const unit = Math.max(H / 1080, 0.001);
+  const shadowX = rootX + (rootX - sunXNow) * 0.08;
+  const shadowY = rootY + H * 0.018;
+  const rx = Math.max(10, tree.bbox.w * viewScale * 0.40);
+  const ry = rx * 0.16;
+  const col = mixRGB([37, 60, 38], [130, 155, 175], wWinter);
+  ctx.save();
+  ctx.translate(shadowX, shadowY);
+  ctx.scale(1, ry / rx);
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+  grad.addColorStop(0, rgba(col, 0.26 * (1 - wWinter * 0.25)));
+  grad.addColorStop(1, rgba(col, 0));
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, rx, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+  void unit;
+}
+
+function drawLitter() {
+  const pf = pileFactorNow();
+  const unit = Math.max(H / 1080, 0.001);
+  const litterAlphaScale = pf * (1 - wWinter * 0.45);
+  if (litterAlphaScale <= 0.01 && litter.length === 0) return;
+  if (litterAlphaScale > 0.01) {
+    const blanketCol = mixRGB([166, 106, 52], paletteNow.groundBottom, 0.25);
+    const rx = tree.bbox.w * viewScale * 0.40;
+    ctx.fillStyle = rgba(blanketCol, litterAlphaScale * 0.28);
+    ctx.beginPath();
+    ctx.ellipse(rootX, rootY + H * 0.020, rx, rx * 0.155, 0, 0, TAU);
+    ctx.fill();
+    for (let i = 0; i < scenery.litterSpecks.length; i++) {
+      const s = scenery.litterSpecks[i];
+      const x = rootX + s.dx * W;
+      const y = rootY + s.dy * H + Math.abs(s.dx) * H * 0.09;
+      ctx.fillStyle = rgba(s.col, litterAlphaScale * s.a);
+      ctx.beginPath();
+      ctx.ellipse(x, y, s.size * unit, s.size * unit * 0.5, s.rot, 0, TAU);
+      ctx.fill();
+    }
+  }
+  for (let i = 0; i < litter.length; i++) {
+    const l = litter[i];
+    ctx.fillStyle = rgba(l.col, Math.max(litterAlphaScale, 0.25) * l.alpha);
+    ctx.beginPath();
+    ctx.ellipse(l.x, l.y, l.size, l.size * 0.45, l.rot, 0, TAU);
+    ctx.fill();
+  }
+}
+
+function drawBaseSnow() {
+  if (wWinter < 0.02) return;
+  const unit = Math.max(H / 1080, 0.001);
+  const rx = Math.max(28 * unit, tree.root.thick * viewScale * 1.35);
+  ctx.fillStyle = rgba(mixRGB([255, 255, 255], paletteNow.groundTop, 0.2), 0.82 * wWinter);
+  ctx.beginPath();
+  ctx.ellipse(rootX, rootY + 7 * unit, rx, rx * 0.24, 0, 0, TAU);
+  ctx.fill();
+}
+
+function quadPoint(x0, y0, x1, y1, x2, y2, t, out) {
+  const u = 1 - t;
+  out.x = u * u * x0 + 2 * u * t * x1 + t * t * x2;
+  out.y = u * u * y0 + 2 * u * t * y1 + t * t * y2;
+  return out;
+}
+
+function drawRoots() {
+  const g = tree.root.currentGrowth;
+  if (g <= 0.01) return;
+  const unit = Math.max(H / 1080, 0.001);
+  ctx.lineCap = 'round';
+  const a = { x: 0, y: 0 };
+  const b = { x: 0, y: 0 };
+  for (let i = 0; i < tree.roots.length; i++) {
+    const r = tree.roots[i];
+    const sx = rootX + r.dx * viewScale * 3;
+    const sy = rootY + 2 * unit;
+    const ex = rootX + r.dx * r.len * viewScale * g;
+    const ey = rootY + r.dy * r.len * viewScale * g * 0.5 + 4 * unit;
+    const mx = (sx + ex) / 2;
+    const my = (sy + ey) / 2 + r.bend * viewScale;
+    const startW = Math.max(0.8, r.width * viewScale * g);
+    const endW = startW * 0.18;
+    ctx.strokeStyle = rgba(tree.root.bark, 0.96);
+    for (let seg = 0; seg < 3; seg++) {
+      const t0 = seg / 3;
+      const t1 = (seg + 1) / 3;
+      quadPoint(sx, sy, mx, my, ex, ey, t0, a);
+      quadPoint(sx, sy, mx, my, ex, ey, t1, b);
+      ctx.lineWidth = lerp(startW, endW, (seg + 0.5) / 3);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = rgba(tree.root.bark, 0.98);
+  ctx.beginPath();
+  ctx.ellipse(rootX, rootY - 2 * unit, tree.root.thick * viewScale * 0.72, tree.root.thick * viewScale * 0.38, 0, 0, TAU);
+  ctx.fill();
+}
+
+function drawLeaves(behindLayer) {
+  const denom = wSpring + wSummer + wAutumn;
+  if (denom < 0.015) return;
+  const autumnProg = autumnProgressNow();
+  const seasonalSize = (wSpring * 0.72 + wSummer * 1.0 + wAutumn * 0.95) / Math.max(denom, 0.0001);
+  for (let i = 0; i < tree.leaves.length; i++) {
+    const leaf = tree.leaves[i];
+    if (leaf.behind !== behindLayer) continue;
+    const n = leaf.node;
+    if (n.currentGrowth <= 0.01) continue;
+    const appear = smoothstep(leaf.appear, leaf.appear + 0.16, growthNow);
+    if (appear <= 0.01) continue;
+    let keep = 1;
+    if (cycleNow >= 19.5 && cycleNow < 32) {
+      keep = 1 - smoothstep(leaf.dropAt * 0.88, leaf.dropAt * 0.88 + 0.12, autumnProg);
+      if (keep <= 0.01) continue;
+    }
+    const seasonalAlpha = wSpring * 0.92 + wSummer + wAutumn * keep;
+    const alpha = seasonalAlpha * appear * (leaf.behind ? 0.82 : 0.97);
+    if (alpha <= 0.01) continue;
+    const s = leaf.size * viewScale * seasonalSize * appear * (0.55 + 0.45 * n.currentGrowth);
+    if (s < 0.8) continue;
+    const pt = pointOnBranch(n, leaf.t, leaf.off);
+    const x = pt.x, y = pt.y;
+    const ang = n.worldAngle + leaf.angleOff + Math.sin(wtNow * 2.1 + leaf.phase) * (0.08 + 0.1 * windStrengthNow);
+    let cr = (leaf.springCol[0] * wSpring + leaf.summerCol[0] * wSummer + leaf.autumnCol[0] * wAutumn) / denom;
+    let cg = (leaf.springCol[1] * wSpring + leaf.summerCol[1] * wSummer + leaf.autumnCol[1] * wAutumn) / denom;
+    let cb = (leaf.springCol[2] * wSpring + leaf.summerCol[2] * wSummer + leaf.autumnCol[2] * wAutumn) / denom;
+    if (leaf.behind) { cr *= 0.8; cg *= 0.8; cb *= 0.8; }
+    const cos = Math.cos(ang), sin = Math.sin(ang);
+    ctx.setTransform(DPR * cos, DPR * sin, -DPR * sin, DPR * cos, DPR * x, DPR * y);
+    leafPath(s);
+    ctx.fillStyle = rgba([cr, cg, cb], alpha);
+    ctx.fill();
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+
+function thickPxFor(node) {
+  return Math.max(0.65, node.thick * viewScale * (0.25 + 0.75 * node.currentGrowth));
+}
+
+function drawBranches() {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < tree.branches.length; i++) {
+    const node = tree.branches[i];
+    const g = node.currentGrowth;
+    if (g <= 0.01) continue;
+    const thick = thickPxFor(node);
+    const dx = Math.sin(node.worldAngle);
+    const dy = -Math.cos(node.worldAngle);
+    const px = Math.cos(node.worldAngle);
+    const py = Math.sin(node.worldAngle);
+    const bendOff = node.bend * node.len * viewScale * g;
+    const mx = (node.sx + node.ex) / 2 + px * bendOff;
+    const my = (node.sy + node.ey) / 2 + py * bendOff;
+    ctx.beginPath();
+    ctx.moveTo(node.sx, node.sy);
+    ctx.quadraticCurveTo(mx, my, node.ex, node.ey);
+    ctx.strokeStyle = rgba(node.bark, 0.98);
+    ctx.lineWidth = thick;
+    ctx.stroke();
+    if (thick > 3.2) {
+      const nx = dy, ny = -dx;
+      const off = thick * 0.18;
+      ctx.beginPath();
+      ctx.moveTo(node.sx + nx * off, node.sy + ny * off);
+      ctx.quadraticCurveTo(mx + nx * off, my + ny * off, node.ex + nx * off, node.ey + ny * off);
+      ctx.strokeStyle = rgba(node.highlight, 0.32);
+      ctx.lineWidth = Math.max(1, thick * 0.34);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawBranchSnow() {
+  if (wWinter < 0.02) return;
+  const snowCol = mixRGB([255, 255, 255], paletteNow.groundTop, 0.25);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < tree.branches.length; i++) {
+    const node = tree.branches[i];
+    if (node.currentGrowth <= 0.01) continue;
+    const thick = thickPxFor(node);
+    if (thick < 1) continue;
+    const dx = Math.sin(node.worldAngle);
+    const dy = -Math.cos(node.worldAngle);
+    const nx = dy, ny = -dx;
+    const off = thick * 0.36;
+    const sx = lerp(node.sx, node.ex, 0.10) + nx * off;
+    const sy = lerp(node.sy, node.ey, 0.10) + ny * off;
+    const ex = lerp(node.sx, node.ex, 0.94) + nx * off;
+    const ey = lerp(node.sy, node.ey, 0.94) + ny * off;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.strokeStyle = rgba(snowCol, 0.9 * wWinter);
+    ctx.lineWidth = Math.max(0.9, thick * 0.52) * (0.25 + 0.75 * wWinter);
+    ctx.stroke();
+  }
+}
+
+function drawBlossoms() {
+  if (wSpring < 0.02) return;
+  const unit = Math.max(H / 1080, 0.001);
+  for (let i = 0; i < tree.blossoms.length; i++) {
+    const b = tree.blossoms[i];
+    const n = b.node;
+    if (n.currentGrowth <= 0.01) continue;
+    const appear = smoothstep(b.appear, b.appear + 0.12, growthNow);
+    if (appear <= 0.01) continue;
+    const pt = pointOnBranch(n, b.t, b.off);
+    const x = pt.x, y = pt.y;
+    const swayX = Math.sin(wtNow * 1.7 + b.phase) * 1.4 * unit * windStrengthNow;
+    const alpha = wSpring * appear * 0.95;
+    for (let j = 0; j < b.puffs.length; j++) {
+      const puff = b.puffs[j];
+      const r = b.size * viewScale * puff.s * (0.65 + 0.35 * appear);
+      if (r < 0.7) continue;
+      ctx.fillStyle = rgba(b.color, alpha * (0.72 + puff.s * 0.28));
+      ctx.beginPath();
+      ctx.arc(x + puff.dx * viewScale + swayX, y + puff.dy * viewScale, r, 0, TAU);
+      ctx.fill();
+    }
+  }
+}
+
+function drawFalling() {
+  for (let i = 0; i < fallingLeaves.length; i++) {
+    const p = fallingLeaves[i];
+    const cos = Math.cos(p.rot), sin = Math.sin(p.rot);
+    ctx.setTransform(DPR * cos, DPR * sin, -DPR * sin, DPR * cos, DPR * p.x, DPR * p.y);
+    if (p.kind === 'snow') {
+      ctx.beginPath();
+      ctx.arc(0, 0, p.size, 0, TAU);
+    } else {
+      leafPath(p.size);
+    }
+    ctx.fillStyle = rgba(p.col, p.alpha);
+    ctx.fill();
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+
+function drawSnowfall() {
+  if (wWinter < 0.02) return;
+  const unit = Math.max(H / 1080, 0.001);
+  ctx.fillStyle = 'rgba(255,255,255,1)';
+  ctx.globalAlpha = wWinter;
+  for (let i = 0; i < snowFlakes.length; i++) {
+    const f = snowFlakes[i];
+    ctx.globalAlpha = wWinter * f.a;
+    ctx.beginPath();
+    ctx.arc(f.x * W, f.y * H, f.r * unit, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawScene() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, H * 0.82);
+  skyGrad.addColorStop(0, rgba(paletteNow.skyTop, 1));
+  skyGrad.addColorStop(0.55, rgba(paletteNow.skyMid, 1));
+  skyGrad.addColorStop(1, rgba(paletteNow.horizon, 1));
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  drawSkyStrokes();
+  drawSun();
+  drawClouds();
+  drawBirds();
+
+  ridgePath(scenery.farPoints, H + 80);
+  ctx.fillStyle = rgba(paletteNow.farHill, 1);
+  ctx.fill();
+
+  const mistGrad = ctx.createLinearGradient(0, H * 0.66, 0, H * 0.84);
+  mistGrad.addColorStop(0, 'rgba(255,255,255,0)');
+  mistGrad.addColorStop(0.6, rgba([255, 255, 255], 0.10 + wWinter * 0.18));
+  mistGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = mistGrad;
+  ctx.fillRect(0, H * 0.66, W, H * 0.18);
+
+  drawDistantTrees();
+
+  const groundGrad = ctx.createLinearGradient(0, H * 0.72, 0, H);
+  groundGrad.addColorStop(0, rgba(paletteNow.groundTop, 1));
+  groundGrad.addColorStop(1, rgba(paletteNow.groundBottom, 1));
+  ridgePath(scenery.nearPoints, H + 80);
+  ctx.fillStyle = groundGrad;
+  ctx.fill();
+
+  drawGroundTexture();
+  drawSnowDrifts();
+  drawShadow();
+  drawLitter();
+  drawBaseSnow();
+  drawRoots();
+  drawLeaves(true);
+  drawBranches();
+  drawBranchSnow();
+  drawLeaves(false);
+  drawBlossoms();
+  drawFalling();
+  drawSnowfall();
+}
+
+function updateHUD(info) {
+  seasonProgressEl.style.transform = 'scaleX(' + (cycleNow / 40).toFixed(4) + ')';
+  if (info.labelIndex !== displayedSeason) {
+    displayedSeason = info.labelIndex;
+    seasonWordEl.textContent = SEASON_NAMES[displayedSeason];
+    seasonSubEl.textContent = SEASON_PHRASES[displayedSeason];
+    seasonSignEl.classList.remove('season-enter');
+    void seasonSignEl.offsetWidth;
+    seasonSignEl.classList.add('season-enter');
+    pills.forEach(function (pill, i) {
+      pill.classList.toggle('active', i === displayedSeason);
+    });
+  }
+}
+
+function frame(nowMs) {
+  requestAnimationFrame(frame);
+  dtNow = clamp((nowMs - lastTime) / 1000, 0, 0.05);
+  lastTime = nowMs;
+  wtNow = nowMs / 1000;
+
+  const cycleElapsed = Math.max(0, (nowMs - cycleStart) / 1000);
+  cycleNow = cycleElapsed % 40;
+  const cycleCount = Math.floor(cycleElapsed / 40);
+  if (cycleCount !== lastCycleCount) {
+    lastCycleCount = cycleCount;
+    litter = [];
+    fallingLeaves.length = 0;
+  }
+
+  growthNow = clamp((nowMs - growthStart) / 5000, 0, 1);
+
+  const info = getSeasonInfo(cycleNow);
+  wSpring = info.weights[0];
+  wSummer = info.weights[1];
+  wAutumn = info.weights[2];
+  wWinter = info.weights[3];
+  paletteNow = blendPalette(info.weights);
+
+  windBoost *= Math.exp(-dtNow * 0.55);
+  if (windBoost < 0.001) windBoost = 0;
+  const gustOsc = 0.5 + 0.5 * Math.sin(wtNow * 0.34 + Math.sin(wtNow * 0.11) * 1.4);
+  windStrengthNow = 0.62 + 0.72 * gustOsc + windBoost * 1.15;
+
+  computeView();
+  computePositions();
+  updateParticles(dtNow);
+  updateSnow(dtNow);
+  drawScene();
+  updateHUD(info);
+}
+
+function makeGrain() {
+  const tile = document.createElement('canvas');
+  tile.width = 160;
+  tile.height = 160;
+  const g = tile.getContext('2d');
+  const img = g.createImageData(160, 160);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 110 + ((Math.random() * 90) | 0);
+    img.data[i] = v;
+    img.data[i + 1] = v;
+    img.data[i + 2] = v;
+    img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  grainEl.style.backgroundImage = 'url(' + tile.toDataURL() + ')';
+}
+
+seedForm.addEventListener('submit', function (e) {
+  e.preventDefault();
+  const parsed = parseSeedInput(seedInput.value);
+  if (!parsed) {
+    showSeedError();
+    seedInput.select();
+    return;
+  }
+  hideSeedError();
+  regrow(parsed.seedInt, parsed.display);
+  seedInput.value = parsed.display;
+  seedInput.select();
+});
+
+newTreeBtn.addEventListener('click', function () {
+  plantRandom();
+});
+
+canvas.addEventListener('pointerdown', function () {
+  windBoost = 1.25;
+  let kind = 'snow';
+  let count = 16;
+  if (wAutumn > 0.25) { kind = 'leaf'; count = 20; }
+  else if (wSpring > 0.25) { kind = 'petal'; count = 14; }
+  else if (wSummer > 0.25) { kind = 'leaf'; count = 6; }
+  for (let i = 0; i < count; i++) spawnParticle(kind);
+});
+
+let lastPointerX = null;
+let lastPointerY = null;
+window.addEventListener('pointermove', function (e) {
+  if (lastPointerX !== null) {
+    const dx = e.clientX - lastPointerX;
+    const dy = e.clientY - lastPointerY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    windBoost = clamp(windBoost + dist / 700, 0, 1.25);
+  }
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+}, { passive: true });
+
+window.addEventListener('keydown', function (e) {
+  const tag = e.target && e.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (e.key === 'n' || e.key === 'N') plantRandom();
+});
+
+window.addEventListener('resize', resize);
+
+resize();
+initSnow();
+const initialSeed = Math.floor(Math.random() * 90000000) + 10000000;
+regrow(initialSeed, String(initialSeed));
+makeGrain();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

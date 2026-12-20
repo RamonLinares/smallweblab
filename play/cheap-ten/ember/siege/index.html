@@ -1,0 +1,1929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Castle Siege</title>
+<script src="three.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#86b8dd; font-family: Arial, Helvetica, sans-serif; }
+  canvas { position:fixed; inset:0; display:block; z-index:0; touch-action:none; }
+  .hidden { display:none !important; }
+  .panel {
+    position:fixed; z-index:5; color:#f6ead0;
+    background:linear-gradient(160deg, rgba(34,26,17,.86), rgba(18,14,10,.78));
+    border:1px solid rgba(222,184,92,.65); border-radius:9px;
+    box-shadow:0 8px 28px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,240,200,.14);
+    backdrop-filter: blur(5px); pointer-events:none;
+  }
+  #titlePanel { top:16px; left:16px; padding:12px 18px 11px; }
+  #titlePanel h1 { margin:0; font-family:Georgia, 'Times New Roman', serif; font-size:29px; letter-spacing:3px; color:#ffd98a; text-shadow:0 2px 8px #000; }
+  #titlePanel .sub { margin-top:2px; font-size:12px; letter-spacing:2px; color:#d8c49a; text-transform:uppercase; }
+  #statsPanel { top:16px; right:16px; width:324px; padding:13px 16px 12px; }
+  .statRow { display:flex; align-items:center; justify-content:space-between; margin:7px 0; font-size:13px; letter-spacing:.4px; }
+  .statRow .label { text-transform:uppercase; color:#d9c69d; font-size:11px; letter-spacing:1.3px; }
+  .statRow strong { color:#fff3d6; font-size:15px; }
+  #shotsIcons { color:#ffe29a; letter-spacing:2px; font-size:15px; text-shadow:0 0 6px rgba(255,180,60,.7); }
+  .bar { height:12px; border:1px solid rgba(240,210,140,.45); border-radius:7px; background:rgba(0,0,0,.45); overflow:hidden; margin:2px 0 9px; }
+  .fill { height:100%; width:0%; background:linear-gradient(90deg,#b8862d,#ffd76e,#ff9d3c); transition:width .12s ease; }
+  .fill.red { background:linear-gradient(90deg,#7e2a22,#c94b34,#ff8a5c); }
+  #windTrack { position:relative; height:14px; border:1px solid rgba(150,200,255,.5); border-radius:7px; background:linear-gradient(90deg,#2c4f78,#23303f 50%,#8a6a34); margin:2px 0 9px; }
+  #windTrack:before { content:''; position:absolute; left:50%; top:0; width:1px; height:100%; background:rgba(255,255,255,.55); }
+  #windMarker { position:absolute; top:50%; width:6px; height:20px; margin-left:-3px; transform:translateY(-50%); background:#ffe28a; border-radius:3px; box-shadow:0 0 8px rgba(255,210,90,.9); }
+  #windArrow { color:#9fd0ff; font-size:20px; font-weight:bold; }
+  button {
+    pointer-events:auto; cursor:pointer; font-family:inherit;
+    background:linear-gradient(180deg,#8b6a34,#5f4620); color:#fff3d0;
+    border:1px solid #d9b96a; border-radius:6px; padding:7px 12px; font-size:13px; letter-spacing:.5px;
+    box-shadow:0 3px 10px rgba(0,0,0,.35);
+  }
+  button:hover { background:linear-gradient(180deg,#a37f3f,#73552a); }
+  #rebuildBtn { width:100%; margin-top:7px; }
+  #helpPanel { left:16px; bottom:16px; padding:10px 14px; font-size:13px; line-height:1.55; }
+  #helpPanel b { color:#ffd98a; }
+  #message {
+    left:50%; bottom:20px; transform:translateX(-50%); padding:9px 18px; border-radius:20px;
+    font-family:Georgia, serif; font-size:16px; letter-spacing:.4px; white-space:nowrap;
+  }
+  #endOverlay {
+    position:fixed; inset:0; z-index:10; display:flex; align-items:center; justify-content:center;
+    background:rgba(16,11,6,.48);
+  }
+  .endCard {
+    width:520px; max-width:90vw; text-align:center; padding:34px 40px 30px; color:#f6ead0;
+    background:linear-gradient(165deg, rgba(43,32,20,.96), rgba(20,15,10,.95));
+    border:2px solid rgba(222,184,92,.8); border-radius:12px; box-shadow:0 24px 70px rgba(0,0,0,.6);
+  }
+  .endCard h2 { margin:0 0 10px; font-family:Georgia, serif; font-size:44px; letter-spacing:5px; color:#ffd98a; }
+  .endCard p { margin:0 0 20px; font-size:16px; line-height:1.5; color:#e8d9b8; }
+  .endCard button { font-size:16px; padding:11px 22px; }
+</style>
+</head>
+<body>
+
+<div class="panel" id="titlePanel">
+  <h1>CASTLE SIEGE</h1>
+  <div class="sub">Hurl stones &mdash; bring down both flags</div>
+</div>
+
+<div class="panel" id="statsPanel">
+  <div class="statRow"><span class="label">Shots left</span><span><span id="shotsIcons"></span>&nbsp; <strong id="shotsVal">6</strong></span></div>
+  <div class="statRow"><span class="label">Power</span><strong id="powerVal">58%</strong></div>
+  <div class="bar"><div class="fill" id="powerFill"></div></div>
+  <div class="statRow"><span class="label">Aim angle</span><strong id="angleVal">0&deg;</strong></div>
+  <div class="statRow"><span class="label">Wind</span><span><span id="windArrow">&rarr;</span> <strong id="windVal">3 m/s</strong></span></div>
+  <div id="windTrack"><div id="windMarker"></div></div>
+  <div class="statRow"><span class="label">Wind blowing</span><strong id="windDir">to the right</strong></div>
+  <div class="statRow"><span class="label">Blocks knocked out</span><strong id="destroyedVal">0%</strong></div>
+  <div class="bar"><div class="fill red" id="destroyedFill"></div></div>
+  <button id="rebuildBtn" type="button">&#8635; Rebuild castle (R)</button>
+</div>
+
+<div class="panel" id="helpPanel">
+  <b>&#8592; &#8594;</b> aim &nbsp;&middot;&nbsp; <b>&#8593; &#8595;</b> power &nbsp;&middot;&nbsp; <b>Space</b> fire<br>
+  <b>Drag mouse</b> to look around &nbsp;&middot;&nbsp; <b>Wheel</b> zoom &nbsp;&middot;&nbsp; <b>R</b> rebuild
+</div>
+
+<div class="panel" id="message">Aim with &#8592; &#8594; &middot; Power with &#8593; &#8595; &middot; Fire with SPACE</div>
+
+<div id="endOverlay" class="hidden">
+  <div class="endCard">
+    <h2 id="endTitle">VICTORY</h2>
+    <p id="endText">The castle has fallen.</p>
+    <button id="endBtn" type="button">&#8635; Rebuild castle (R)</button>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+/* ============================================================
+   Castle Siege - hand-written physics (sleeping stacks, SAT box
+   collision, impulse solver with friction, ball collisions).
+   ============================================================ */
+
+var $ = function (id) { return document.getElementById(id); };
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function mulberry32(seed) {
+  var a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------- constants & game state ---------- */
+var STEP = 1 / 120;
+var GRAV = 9.8;
+var BALL_R = 0.45;
+var BALL_MASS = 20;
+var CASTLE_Z = -13;
+var CATAPULT_POS = new THREE.Vector3(0, 0, 14.5);
+var UP_AXIS = new THREE.Vector3(0, 1, 0);
+var ARM_PIVOT_Y = 2.05, ARM_PIVOT_Z = 0.2, ATTACH_L = 4.35;
+var COCKED = 1.78, STOP_ANGLE = -0.98;
+var RELEASE_ANGLE = THREE.MathUtils.degToRad(38);
+
+var phase = 'aim';               // aim | flight | settling | won | lost
+var shotsLeft = 6;
+var angle = 0;                   // degrees, + = right
+var power = 58;                  // 0..100
+var wind = 3;                    // -9..9, + = blowing right (+X)
+var windFlight = 3;
+var capturedYaw = 0, capturedPower = 58;
+var simTime = 0, tGlobal = 0;
+var flightLaunchT = -10, settlingStartT = 0;
+var trauma = 0;
+var previewDirty = true, lastPreviewAt = -10, previewDotCount = 0;
+var armMode = 'cocked';          // cocked | swinging | spent
+var currentArmAngle = COCKED;
+var armSwingT = 0, armBounceT = 0;
+var ballReleased = false, ballActive = false, ballAttached = true;
+var blocks = [];
+var flags = [];
+var swayingTrees = [];
+var clouds = [];
+var camAz = 0.42, camPol = 1.30, camDist = 28;
+var snapCamera = true;
+var destroyedTimer = 0;
+var lastBlockImpactFx = -1, lastBallImpactFx = -1;
+var idleRand = mulberry32(987654321);
+
+var el = {
+  shotsVal: $('shotsVal'), shotsIcons: $('shotsIcons'),
+  powerFill: $('powerFill'), powerVal: $('powerVal'), angleVal: $('angleVal'),
+  windArrow: $('windArrow'), windVal: $('windVal'), windDir: $('windDir'), windMarker: $('windMarker'),
+  destroyedFill: $('destroyedFill'), destroyedVal: $('destroyedVal'),
+  message: $('message'), endOverlay: $('endOverlay'), endTitle: $('endTitle'), endText: $('endText')
+};
+
+/* ---------- renderer / scene ---------- */
+var renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+document.body.appendChild(renderer.domElement);
+
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87bfe8);
+scene.fog = new THREE.Fog(0xa9cbe2, 75, 195);
+
+var camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 500);
+camera.position.set(11, 9, 24);
+
+var hemi = new THREE.HemisphereLight(0xcfe7ff, 0x5d7a3a, 0.95);
+scene.add(hemi);
+var sun = new THREE.DirectionalLight(0xffe6b4, 2.1);
+sun.position.set(34, 48, 26);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -40; sun.shadow.camera.right = 40;
+sun.shadow.camera.top = 40; sun.shadow.camera.bottom = -40;
+sun.shadow.camera.near = 5; sun.shadow.camera.far = 140;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+sun.target.position.set(0, 0, -3);
+scene.add(sun); scene.add(sun.target);
+
+/* ---------- procedural textures ---------- */
+function canvasTexture(w, h, painter, rx, ry) {
+  var c = document.createElement('canvas'); c.width = w; c.height = h;
+  var ctx = c.getContext('2d');
+  painter(ctx, w, h);
+  var tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(rx || 1, ry || 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+function makeStoneTexture(base, seed) {
+  return canvasTexture(256, 256, function (ctx, w, h) {
+    var rand = mulberry32(seed);
+    ctx.fillStyle = base; ctx.fillRect(0, 0, w, h);
+    var i;
+    for (i = 0; i < 46; i++) {
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(18,22,28,0.09)';
+      ctx.fillRect(rand() * w, rand() * h, 15 + rand() * 72, 8 + rand() * 32);
+    }
+    for (i = 0; i < 1300; i++) {
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(20,24,30,0.12)';
+      ctx.fillRect(rand() * w, rand() * h, 1 + rand() * 2.4, 1 + rand() * 2.4);
+    }
+    ctx.strokeStyle = 'rgba(38,40,46,0.30)'; ctx.lineWidth = 1.2;
+    for (i = 0; i < 9; i++) {
+      var x = rand() * w, y = rand() * h;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (var s = 0; s < 5; s++) { x += (rand() - 0.5) * 56; y += rand() * 26; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(28,30,36,0.42)'; ctx.lineWidth = 7;
+    ctx.strokeRect(3, 3, w - 6, h - 6);
+    ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(w, 4); ctx.stroke();
+  }, 1, 1);
+}
+var stoneTextures = [
+  makeStoneTexture('#a8adb4', 11), makeStoneTexture('#959da6', 23),
+  makeStoneTexture('#b2b6bb', 37), makeStoneTexture('#8e969e', 53),
+  makeStoneTexture('#a49c90', 71)
+];
+var woodTex = canvasTexture(256, 256, function (ctx, w, h) {
+  var rand = mulberry32(1234);
+  ctx.fillStyle = '#8a5c34'; ctx.fillRect(0, 0, w, h);
+  var i, y;
+  for (i = 0; i < 70; i++) {
+    y = rand() * h;
+    ctx.strokeStyle = rand() > 0.5 ? 'rgba(60,36,16,0.35)' : 'rgba(214,164,105,0.28)';
+    ctx.lineWidth = 0.8 + rand() * 2.2;
+    ctx.beginPath(); ctx.moveTo(0, y);
+    for (var x = 0; x <= w; x += 32) ctx.lineTo(x, y + Math.sin(x * 0.04 + i) * 2.4);
+    ctx.stroke();
+  }
+  for (i = 0; i < 7; i++) {
+    ctx.strokeStyle = 'rgba(52,32,14,0.5)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(rand() * w, rand() * h, 4 + rand() * 7, 3 + rand() * 5, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+}, 1, 1);
+var grassTex = canvasTexture(512, 512, function (ctx, w, h) {
+  var rand = mulberry32(777);
+  ctx.fillStyle = '#659c40'; ctx.fillRect(0, 0, w, h);
+  var i;
+  for (i = 0; i < 130; i++) {
+    ctx.fillStyle = ['rgba(84,138,52,0.35)', 'rgba(124,178,78,0.32)', 'rgba(66,116,42,0.35)', 'rgba(142,190,86,0.22)'][i % 4];
+    ctx.beginPath(); ctx.ellipse(rand() * w, rand() * h, 14 + rand() * 46, 8 + rand() * 26, rand() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+  for (i = 0; i < 2600; i++) {
+    ctx.strokeStyle = rand() > 0.5 ? 'rgba(52,96,32,0.5)' : 'rgba(158,205,105,0.45)';
+    var x = rand() * w, y = rand() * h;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 4, y - 3 - rand() * 5); ctx.stroke();
+  }
+}, 42, 42);
+var pathTex = canvasTexture(256, 256, function (ctx, w, h) {
+  var rand = mulberry32(4242);
+  ctx.fillStyle = '#99835f'; ctx.fillRect(0, 0, w, h);
+  var i;
+  for (i = 0; i < 90; i++) {
+    ctx.fillStyle = ['#8f8a80', '#a49a88', '#7d7668', '#b0a58e'][i % 4];
+    ctx.beginPath(); ctx.ellipse(rand() * w, rand() * h, 9 + rand() * 20, 6 + rand() * 13, rand() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+  for (i = 0; i < 500; i++) { ctx.fillStyle = 'rgba(60,48,30,0.25)'; ctx.fillRect(rand() * w, rand() * h, 2, 2); }
+}, 1, 9);
+function makeFlagTexture(bg, emblem) {
+  return canvasTexture(256, 128, function (ctx, w, h) {
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,235,180,0.85)'; ctx.lineWidth = 8; ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.fillStyle = emblem;
+    ctx.beginPath(); ctx.arc(w * 0.38, h * 0.5, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(w * 0.38, h * 0.5, 19, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = emblem;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.62, h * 0.30); ctx.lineTo(w * 0.88, h * 0.5); ctx.lineTo(w * 0.62, h * 0.70); ctx.lineTo(w * 0.70, h * 0.5);
+    ctx.closePath(); ctx.fill();
+  }, 1, 1);
+}
+var dustTex = canvasTexture(128, 128, function (ctx, w, h) {
+  var g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+  g.addColorStop(0, 'rgba(255,255,255,0.95)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.45)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+}, 1, 1);
+
+/* ---------- materials & shared geometry ---------- */
+var stoneMats = stoneTextures.map(function (t, i) {
+  var tints = [0xffffff, 0xdde2ea, 0xf2ede2, 0xc9d1da, 0xe8e0d2];
+  return new THREE.MeshStandardMaterial({ map: t, color: tints[i % tints.length], roughness: 0.96, metalness: 0.0 });
+});
+var woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 });
+var woodDarkMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0x9c7c56, roughness: 0.9 });
+var ironMat = new THREE.MeshStandardMaterial({ color: 0x4b4f55, roughness: 0.45, metalness: 0.65 });
+var ballMat = new THREE.MeshStandardMaterial({ map: stoneTextures[3], color: 0x848b94, roughness: 1.0 });
+var trunkMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0x8a6a4c, roughness: 1.0 });
+var leafMats = [0x3f7a2e, 0x528c36, 0x2f6626, 0x6da344].map(function (c) {
+  return new THREE.MeshStandardMaterial({ color: c, roughness: 1.0, flatShading: true });
+});
+var boxGeo = new THREE.BoxGeometry(1, 1, 1);
+function pickStoneMat() { return stoneMats[Math.floor(idleRand() * stoneMats.length)]; }
+
+function addBox(parent, sx, sy, sz, x, y, z, mat, rx, ry, rz) {
+  var m = new THREE.Mesh(boxGeo, mat);
+  m.scale.set(sx, sy, sz); m.position.set(x, y, z);
+  m.rotation.set(rx || 0, ry || 0, rz || 0);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m); return m;
+}
+function addBeam(parent, ax, ay, az, bx, by, bz, w, mat, d) {
+  var a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz);
+  var dir = new THREE.Vector3().subVectors(b, a);
+  var len = dir.length();
+  var m = new THREE.Mesh(boxGeo, mat);
+  m.scale.set(w, len, d || w);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(UP_AXIS, dir.normalize());
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m); return m;
+}
+function isClearArea(x, z) {
+  if (Math.abs(x) < 11.5 && z > -21 && z < 22) return false;
+  if (Math.abs(x) < 13 && z > -19 && z < -8) return false;
+  if (Math.hypot(x, z - 14.5) < 7.5) return false;
+  if (Math.abs(x) < 3.6 && z > -14 && z < 19) return false;
+  return true;
+}
+
+/* ---------- environment ---------- */
+(function buildEnvironment() {
+  var ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300),
+    new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1.0 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+  scene.add(ground);
+
+  var yard = new THREE.Mesh(new THREE.PlaneGeometry(23, 8),
+    new THREE.MeshStandardMaterial({ map: pathTex, color: 0xbfae90, roughness: 1.0 }));
+  yard.rotation.x = -Math.PI / 2; yard.position.set(0, 0.015, CASTLE_Z); yard.receiveShadow = true;
+  scene.add(yard);
+
+  var path = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 31),
+    new THREE.MeshStandardMaterial({ map: pathTex, roughness: 1.0 }));
+  path.rotation.x = -Math.PI / 2; path.position.set(0, 0.03, 1.2); path.receiveShadow = true;
+  scene.add(path);
+
+  var hillGeo = new THREE.SphereGeometry(1, 20, 12);
+  var hillMats = [0x5d8a3e, 0x6d9a48, 0x517c38].map(function (c) {
+    return new THREE.MeshStandardMaterial({ color: c, roughness: 1.0, flatShading: true });
+  });
+  var hillData = [
+    [-46, -56, 34, 11], [-18, -72, 44, 15], [20, -70, 40, 13], [50, -54, 33, 10],
+    [-64, -16, 31, 9], [66, -12, 35, 10], [-60, 30, 27, 7], [62, 34, 27, 7], [0, -96, 62, 21]
+  ];
+  hillData.forEach(function (h, i) {
+    var m = new THREE.Mesh(hillGeo, hillMats[i % 3]);
+    m.position.set(h[0], -h[3] * 0.18, h[1]);
+    m.scale.set(h[2], h[3], h[2] * 0.75);
+    m.receiveShadow = true;
+    scene.add(m);
+  });
+  var mtnMat = new THREE.MeshStandardMaterial({ color: 0x74879a, roughness: 1.0, flatShading: true });
+  [[-34, -98, 20, 27], [2, -108, 26, 34], [38, -96, 18, 24]].forEach(function (h) {
+    var m = new THREE.Mesh(new THREE.ConeGeometry(h[2], h[3], 7), mtnMat);
+    m.position.set(h[0], h[3] * 0.32, h[1]);
+    scene.add(m);
+  });
+
+  var trunkGeo = new THREE.CylinderGeometry(0.16, 0.27, 1.9, 7); trunkGeo.translate(0, 0.95, 0);
+  var coneGeo = new THREE.ConeGeometry(1, 1, 9); coneGeo.translate(0, 0.5, 0);
+  var blobGeo = new THREE.IcosahedronGeometry(1, 1);
+  var rand = mulberry32(20240607);
+  var treeCount = 0, attempts = 0;
+  while (treeCount < 30 && attempts < 400) {
+    attempts++;
+    var x = -58 + rand() * 116, z = -48 + rand() * 86;
+    if (!isClearArea(x, z)) continue;
+    var g = new THREE.Group();
+    var trunk = new THREE.Mesh(trunkGeo, trunkMat); g.add(trunk);
+    var lm = leafMats[Math.floor(rand() * leafMats.length)];
+    if (rand() > 0.45) {
+      var levels = [[1.55, 2.1, 1.5], [1.2, 1.8, 2.6], [0.82, 1.5, 3.55]];
+      levels.forEach(function (L) {
+        var c = new THREE.Mesh(coneGeo, lm);
+        c.position.y = L[2]; c.scale.set(L[0], L[1], L[0]);
+        g.add(c);
+      });
+    } else {
+      var blobs = [[0, 3.1, 0, 1.5], [-0.85, 2.5, 0.3, 1.0], [0.85, 2.65, -0.25, 1.05], [0.1, 2.35, 0.75, 0.8]];
+      blobs.forEach(function (B) {
+        var b = new THREE.Mesh(blobGeo, lm);
+        b.position.set(B[0], B[1], B[2]); b.scale.setScalar(B[3]);
+        g.add(b);
+      });
+    }
+    g.position.set(x, 0, z);
+    g.rotation.y = rand() * Math.PI * 2;
+    g.scale.setScalar(0.85 + rand() * 0.75);
+    g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(g);
+    swayingTrees.push({ group: g, phase: rand() * 6.28 });
+    treeCount++;
+  }
+
+  var rockGeo = new THREE.DodecahedronGeometry(1, 0);
+  var rockMat = new THREE.MeshStandardMaterial({ color: 0x8d939a, roughness: 1.0, flatShading: true });
+  var rockRand = mulberry32(555);
+  for (var r = 0; r < 18; r++) {
+    var side = rockRand() > 0.5 ? 1 : -1;
+    var rk = new THREE.Mesh(rockGeo, rockMat);
+    var s = 0.35 + rockRand() * 1.1;
+    rk.scale.set(s, s * 0.7, s * (0.7 + rockRand() * 0.5));
+    rk.position.set(side * (12.5 + rockRand() * 26), s * 0.35, -26 + rockRand() * 56);
+    rk.rotation.set(rockRand() * 3, rockRand() * 3, rockRand() * 3);
+    rk.castShadow = true; rk.receiveShadow = true;
+    scene.add(rk);
+  }
+
+  var tuftGeo = new THREE.ConeGeometry(0.18, 0.55, 5); tuftGeo.translate(0, 0.27, 0);
+  var tufts = new THREE.InstancedMesh(tuftGeo, leafMats[1], 150);
+  var dummy = new THREE.Object3D();
+  var placed = 0; attempts = 0;
+  var gRand = mulberry32(31415);
+  while (placed < 150 && attempts < 900) {
+    attempts++;
+    var gx = -55 + gRand() * 110, gz = -45 + gRand() * 80;
+    if (!isClearArea(gx, gz)) continue;
+    dummy.position.set(gx, 0, gz);
+    dummy.rotation.set((gRand() - 0.5) * 0.35, gRand() * Math.PI, (gRand() - 0.5) * 0.35);
+    dummy.scale.setScalar(0.7 + gRand() * 1.2);
+    dummy.updateMatrix();
+    tufts.setMatrixAt(placed++, dummy.matrix);
+  }
+  tufts.count = placed;
+  tufts.instanceMatrix.needsUpdate = true;
+  scene.add(tufts);
+
+  var cloudGeo = new THREE.SphereGeometry(1, 14, 10);
+  var cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0, transparent: true, opacity: 0.88 });
+  var cRand = mulberry32(2718);
+  for (var ci = 0; ci < 6; ci++) {
+    var cg = new THREE.Group();
+    var puffs = 3 + Math.floor(cRand() * 2);
+    for (var pi = 0; pi < puffs; pi++) {
+      var pm = new THREE.Mesh(cloudGeo, cloudMat);
+      pm.position.set(pi * 2.2 - puffs, cRand() * 0.7, (cRand() - 0.5) * 2);
+      var ps = 1.6 + cRand() * 1.8;
+      pm.scale.set(ps, ps * 0.42, ps * 0.7);
+      cg.add(pm);
+    }
+    cg.position.set(-65 + cRand() * 130, 26 + cRand() * 11, -62 + cRand() * 85);
+    scene.add(cg);
+    clouds.push({ group: cg, speed: 0.6 + cRand() * 0.8 });
+  }
+})();
+
+/* ---------- castle blocks ---------- */
+function updateBlockAxes(b) {
+  b.ax.set(1, 0, 0).applyQuaternion(b.quat);
+  b.ay.set(0, 1, 0).applyQuaternion(b.quat);
+  b.az.set(0, 0, 1).applyQuaternion(b.quat);
+}
+function updateBlockAABB(b) {
+  var ex = b.half.x * Math.abs(b.ax.x) + b.half.y * Math.abs(b.ay.x) + b.half.z * Math.abs(b.az.x);
+  var ey = b.half.x * Math.abs(b.ax.y) + b.half.y * Math.abs(b.ay.y) + b.half.z * Math.abs(b.az.y);
+  var ez = b.half.x * Math.abs(b.ax.z) + b.half.y * Math.abs(b.ay.z) + b.half.z * Math.abs(b.az.z);
+  b.minX = b.pos.x - ex; b.maxX = b.pos.x + ex;
+  b.minY = b.pos.y - ey; b.maxY = b.pos.y + ey;
+  b.minZ = b.pos.z - ez; b.maxZ = b.pos.z + ez;
+}
+function addBlock(sx, sy, sz, x, y, z) {
+  var mesh = new THREE.Mesh(boxGeo, pickStoneMat());
+  mesh.scale.set(sx, sy, sz);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  scene.add(mesh);
+  var mass = sx * sy * sz * 4.2;
+  var b = {
+    mesh: mesh, pos: mesh.position, quat: mesh.quaternion,
+    half: new THREE.Vector3(sx / 2, sy / 2, sz / 2),
+    ax: new THREE.Vector3(1, 0, 0), ay: new THREE.Vector3(0, 1, 0), az: new THREE.Vector3(0, 0, 1),
+    vel: new THREE.Vector3(), angVel: new THREE.Vector3(),
+    mass: mass, invMass: 1 / mass,
+    invIx: 12 / (mass * (sy * sy + sz * sz)),
+    invIy: 12 / (mass * (sx * sx + sz * sz)),
+    invIz: 12 / (mass * (sx * sx + sy * sy)),
+    radius: Math.sqrt(sx * sx + sy * sy + sz * sz) / 2,
+    sleeping: true, sleepTimer: 0, sleepCooldown: 0,
+    _supportFail: 0, _hasContact: false, _groundPen: 0, lastImpactFx: -10,
+    minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0,
+    initialPos: mesh.position.clone(), initialQuat: mesh.quaternion.clone()
+  };
+  updateBlockAxes(b); updateBlockAABB(b);
+  blocks.push(b);
+  return b;
+}
+function clearCastle() {
+  for (var i = 0; i < blocks.length; i++) scene.remove(blocks[i].mesh);
+  blocks = [];
+}
+function buildTower(tx) {
+  var H = 0.72, topY = 6 * H;
+  var layer, y;
+  for (layer = 0; layer < 6; layer++) {
+    y = (layer + 0.5) * H;
+    addBlock(1.65, H, 0.82, tx - 0.825, y, CASTLE_Z + 1.24);
+    addBlock(1.65, H, 0.82, tx + 0.825, y, CASTLE_Z + 1.24);
+    addBlock(1.65, H, 0.82, tx - 0.825, y, CASTLE_Z - 1.24);
+    addBlock(1.65, H, 0.82, tx + 0.825, y, CASTLE_Z - 1.24);
+    addBlock(0.82, H, 1.66, tx - 1.24, y, CASTLE_Z);
+    addBlock(0.82, H, 1.66, tx + 1.24, y, CASTLE_Z);
+  }
+  var beam = addBlock(3.3, 0.45, 0.85, tx, topY + 0.225, CASTLE_Z);
+  var pedestal = addBlock(1.25, 0.55, 0.85, tx, topY + 0.45 + 0.275, CASTLE_Z);
+  var sx, sz;
+  for (sx = -1; sx <= 1; sx += 2) {
+    for (sz = -1; sz <= 1; sz += 2) {
+      addBlock(0.82, 0.62, 0.82, tx + sx * 1.24, topY + 0.31, CASTLE_Z + sz * 1.24);
+    }
+  }
+  return { pedestal: pedestal, beam: beam };
+}
+function buildWall() {
+  var H = 0.6, D = 0.82, row, y;
+  for (row = 0; row < 8; row++) {
+    y = (row + 0.5) * H;
+    if (row < 5) {
+      addBlock(1.65, H, D, -4.125, y, CASTLE_Z);
+      addBlock(1.65, H, D, -2.475, y, CASTLE_Z);
+      addBlock(1.65, H, D, 2.475, y, CASTLE_Z);
+      addBlock(1.65, H, D, 4.125, y, CASTLE_Z);
+    } else {
+      addBlock(4.5, H, D, 0, y, CASTLE_Z);
+      addBlock(1.35, H, D, -4.275, y, CASTLE_Z);
+      addBlock(1.35, H, D, -2.925, y, CASTLE_Z);
+      addBlock(1.35, H, D, 2.925, y, CASTLE_Z);
+      addBlock(1.35, H, D, 4.275, y, CASTLE_Z);
+    }
+  }
+  for (var x = -4.4; x <= 4.41; x += 1.1) {
+    addBlock(0.72, 0.55, 0.72, x, 4.8 + 0.275, CASTLE_Z);
+  }
+}
+
+/* ---------- flags ---------- */
+var _flagOffset = new THREE.Vector3();
+var _flagUp = new THREE.Vector3(), _flagX = new THREE.Vector3(), _flagY = new THREE.Vector3(), _flagZ = new THREE.Vector3();
+var _flagAxis = new THREE.Vector3(), _flagVel = new THREE.Vector3(), _flagTop = new THREE.Vector3();
+var _eulerTemp = new THREE.Euler();
+var _matTemp = new THREE.Matrix4();
+var flagMats = [
+  new THREE.MeshStandardMaterial({ map: makeFlagTexture('#a92c28', '#ffd76e'), side: THREE.DoubleSide, roughness: 0.85 }),
+  new THREE.MeshStandardMaterial({ map: makeFlagTexture('#2456a6', '#ffe9a8'), side: THREE.DoubleSide, roughness: 0.85 })
+];
+var poleGeo = new THREE.CylinderGeometry(0.045, 0.065, 2.4, 10); poleGeo.translate(0, 1.2, 0);
+var finialGeo = new THREE.SphereGeometry(0.09, 10, 8);
+var goldMat = new THREE.MeshStandardMaterial({ color: 0xd9a83c, roughness: 0.35, metalness: 0.7 });
+
+function updateAttachedFlag(f) {
+  _flagOffset.copy(f.baseOffset).applyQuaternion(f.supportBlock.quat);
+  f.group.position.copy(f.supportBlock.pos).add(_flagOffset);
+  f.group.quaternion.copy(f.supportBlock.quat);
+}
+function resetFlag(f) {
+  f.mode = 'attached'; f.fallen = false; f.grounded = false; f.restQuat = null;
+  f.vel.set(0, 0, 0); f.angVel.set(0, 0, 0);
+  f.baseOffset.set(0, f.supportBlock.half.y - 0.06, 0);
+  f.group.quaternion.identity();
+  updateAttachedFlag(f);
+}
+function createFlag(support, matIndex) {
+  var group = new THREE.Group();
+  var pole = new THREE.Mesh(poleGeo, woodDarkMat); pole.castShadow = true; group.add(pole);
+  var base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.24, 12), ironMat);
+  base.position.y = 0.1; base.castShadow = true; group.add(base);
+  var fin = new THREE.Mesh(finialGeo, goldMat); fin.position.y = 2.48; group.add(fin);
+  var clothGroup = new THREE.Group(); clothGroup.position.set(0, 2.02, 0); group.add(clothGroup);
+  var clothGeo = new THREE.PlaneGeometry(1.5, 0.75, 12, 5);
+  clothGeo.translate(0.78, 0, 0);
+  var cloth = new THREE.Mesh(clothGeo, flagMats[matIndex]);
+  cloth.position.x = 0.03; cloth.castShadow = true;
+  clothGroup.add(cloth);
+  scene.add(group);
+  var f = {
+    group: group, supportBlock: support,
+    baseOffset: new THREE.Vector3(0, support.half.y - 0.06, 0),
+    vel: new THREE.Vector3(), angVel: new THREE.Vector3(),
+    mode: 'attached', fallen: false, grounded: false, restQuat: null,
+    phase: Math.random() * 6.28,
+    clothGroup: clothGroup, clothMesh: cloth, clothGeo: clothGeo,
+    clothBase: clothGeo.attributes.position.array.slice()
+  };
+  flags.push(f);
+  resetFlag(f);
+  return f;
+}
+function detachFlag(f, vel) {
+  if (f.mode !== 'attached') return;
+  f.mode = 'falling'; f.fallen = true; f.grounded = false; f.restQuat = null;
+  if (vel) f.vel.copy(vel); else f.vel.set(0, 0, 0);
+  f.vel.y += 1.1;
+  _flagAxis.set(f.vel.z, 0, -f.vel.x);
+  if (_flagAxis.lengthSq() < 0.04) _flagAxis.set(1, 0, 0);
+  _flagAxis.normalize();
+  f.angVel.copy(_flagAxis).multiplyScalar(2.1 + (f.phase % 1.3));
+  spawnDust(f.group.position, 4, 1.6);
+  playStoneImpact(0.25);
+}
+function dampAngle(cur, target, rate, dt) {
+  var d = (target - cur) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return cur + d * (1 - Math.exp(-rate * dt));
+}
+var _qDeltaF = new THREE.Quaternion(), _qAxisF = new THREE.Vector3();
+function updateFlags(dt) {
+  var windYaw = wind >= 0 ? 0 : Math.PI;
+  var windFactor = clamp(Math.abs(wind) / 8, 0.12, 1);
+  for (var i = 0; i < flags.length; i++) {
+    var f = flags[i];
+    if (f.mode === 'attached') {
+      updateAttachedFlag(f);
+      var disp = f.supportBlock.pos.distanceTo(f.supportBlock.initialPos);
+      if (disp > 1.35 || f.supportBlock.ay.y < 0.52) {
+        detachFlag(f, f.supportBlock.vel);
+      }
+    } else if (f.mode === 'falling') {
+      f.vel.y -= GRAV * dt;
+      f.group.position.addScaledVector(f.vel, dt);
+      var sp = f.angVel.length();
+      if (sp > 0.001) {
+        _qAxisF.copy(f.angVel).divideScalar(sp);
+        _qDeltaF.setFromAxisAngle(_qAxisF, sp * dt);
+        f.group.quaternion.premultiply(_qDeltaF);
+      }
+      _flagUp.set(0, 1, 0).applyQuaternion(f.group.quaternion);
+      var minRel = Math.min(0, 2.45 * _flagUp.y);
+      if (f.group.position.y + minRel < 0.05) {
+        f.group.position.y = 0.05 - minRel;
+        if (f.vel.y < 0) f.vel.y *= -0.22;
+        f.vel.x *= 0.72; f.vel.z *= 0.72;
+        f.angVel.multiplyScalar(0.45);
+        f.grounded = true;
+        if (f.vel.lengthSq() < 0.4 && f.angVel.lengthSq() < 1.4) {
+          f.mode = 'resting';
+          _flagUp.set(0, 1, 0).applyQuaternion(f.group.quaternion);
+          var dx = _flagUp.x, dz = _flagUp.z, len = Math.hypot(dx, dz);
+          if (len < 0.2) { dx = f.vel.x; dz = f.vel.z; len = Math.hypot(dx, dz); }
+          if (len < 0.2) { dx = 1; dz = 0; len = 1; }
+          _flagY.set(dx / len, 0, dz / len);
+          _flagX.crossVectors(UP_AXIS, _flagY).normalize();
+          _flagZ.crossVectors(_flagX, _flagY);
+          _matTemp.makeBasis(_flagX, _flagY, _flagZ);
+          f.restQuat = new THREE.Quaternion().setFromRotationMatrix(_matTemp);
+        }
+      }
+    } else if (f.mode === 'resting' && f.restQuat) {
+      f.group.quaternion.slerp(f.restQuat, 1 - Math.exp(-5 * dt));
+      _flagUp.set(0, 1, 0).applyQuaternion(f.group.quaternion);
+      var minRel2 = Math.min(0, 2.45 * _flagUp.y);
+      f.group.position.y = 0.06 - minRel2;
+    }
+    f.fallen = f.mode !== 'attached';
+
+    var localTarget = 0;
+    if (f.mode === 'attached') {
+      _eulerTemp.setFromQuaternion(f.group.quaternion, 'YXZ');
+      localTarget = windYaw - _eulerTemp.y;
+    }
+    f.clothGroup.rotation.y = dampAngle(f.clothGroup.rotation.y, localTarget, 6, dt);
+    var wf = windFactor * (f.mode === 'attached' ? 1 : 0.35);
+    var droop = 1 - wf;
+    f.clothMesh.rotation.z = -droop * 0.38;
+    var posAttr = f.clothGeo.attributes.position;
+    var arr = posAttr.array, base = f.clothBase;
+    var spd = 4 + 11 * wf, amp = 0.03 + 0.11 * wf;
+    for (var vi = 0; vi < posAttr.count; vi++) {
+      var ix = vi * 3;
+      var bx = base[ix], by = base[ix + 1];
+      var wx = bx / 1.53;
+      var ph = bx * 4.2 - tGlobal * spd + f.phase;
+      arr[ix + 2] = Math.sin(ph) * amp * wx + Math.sin(ph * 0.53 + by * 3.0) * amp * 0.35 * wx;
+      arr[ix + 1] = by - droop * 0.16 * wx * wx + Math.sin(ph * 0.7 + by * 4.0) * 0.02 * wx;
+    }
+    posAttr.needsUpdate = true;
+    f.clothGeo.computeVertexNormals();
+  }
+}
+function buildCastleAndFlags() {
+  clearCastle();
+  var left = buildTower(-6.6);
+  buildWall();
+  var right = buildTower(6.6);
+  if (flags.length === 0) {
+    createFlag(left.pedestal, 0);
+    createFlag(right.pedestal, 1);
+  } else {
+    flags[0].supportBlock = left.pedestal;
+    flags[1].supportBlock = right.pedestal;
+    resetFlag(flags[0]);
+    resetFlag(flags[1]);
+  }
+}
+
+/* ---------- catapult ---------- */
+var catapultGroup = new THREE.Group();
+catapultGroup.position.copy(CATAPULT_POS);
+scene.add(catapultGroup);
+var yawGroup = new THREE.Group();
+catapultGroup.add(yawGroup);
+var armGroup = new THREE.Group();
+
+function makeWheel(x, z) {
+  var g = new THREE.Group();
+  g.position.set(x, 0.62, z);
+  yawGroup.add(g);
+  var tire = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.09, 10, 24), woodDarkMat);
+  tire.rotation.y = Math.PI / 2; tire.castShadow = true; g.add(tire);
+  var hub = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.32, 12), woodMat);
+  hub.rotation.z = Math.PI / 2; hub.castShadow = true; g.add(hub);
+  for (var i = 0; i < 3; i++) {
+    addBox(g, 0.11, 1.06, 0.11, 0, 0, 0, woodMat, i * Math.PI / 3, 0, 0);
+  }
+  return g;
+}
+(function buildCatapult() {
+  var sx;
+  for (sx = -1.08; sx <= 1.09; sx += 2.16) {
+    addBox(yawGroup, 0.32, 0.3, 5.0, sx, 0.52, 0, woodMat);
+    addBeam(yawGroup, sx, 0.72, 1.8, sx, ARM_PIVOT_Y, ARM_PIVOT_Z, 0.26, woodMat);
+    addBeam(yawGroup, sx, 0.72, -1.8, sx, ARM_PIVOT_Y, ARM_PIVOT_Z, 0.26, woodMat);
+    addBeam(yawGroup, sx, 0.72, ARM_PIVOT_Z, sx, ARM_PIVOT_Y, ARM_PIVOT_Z, 0.24, woodDarkMat);
+    addBeam(yawGroup, sx, 0.78, 1.62, sx, 1.6, 0.55, 0.16, woodDarkMat);
+    addBox(yawGroup, 0.18, 0.75, 0.75, sx * 1.07, ARM_PIVOT_Y, ARM_PIVOT_Z, woodDarkMat);
+  }
+  addBox(yawGroup, 2.3, 0.28, 0.3, 0, 0.66, 1.9, woodDarkMat);
+  addBox(yawGroup, 2.3, 0.28, 0.3, 0, 0.66, -1.9, woodDarkMat);
+  for (var px = -0.9; px <= 0.91; px += 0.45) {
+    addBox(yawGroup, 0.42, 0.12, 4.7, px, 0.82, 0, woodMat);
+  }
+  makeWheel(-1.38, 1.65); makeWheel(1.38, 1.65);
+  makeWheel(-1.38, -1.65); makeWheel(1.38, -1.65);
+  var axle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 2.65, 12), ironMat);
+  axle.rotation.z = Math.PI / 2; axle.position.set(0, ARM_PIVOT_Y, ARM_PIVOT_Z);
+  axle.castShadow = true; yawGroup.add(axle);
+  for (sx = -0.55; sx <= 0.56; sx += 1.1) {
+    addBeam(yawGroup, sx, 0.75, -1.85, sx, 3.72, -2.12, 0.24, woodMat);
+    addBeam(yawGroup, sx * 1.18, 0.72, 2.7, sx * 1.18, 1.26, 3.0, 0.22, woodDarkMat);
+  }
+  addBox(yawGroup, 1.4, 0.22, 0.24, 0, 3.70, -2.12, woodDarkMat);
+  addBox(yawGroup, 1.55, 0.18, 0.2, 0, 1.28, 3.0, woodDarkMat);
+  var winch = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.0, 12), woodDarkMat);
+  winch.rotation.z = Math.PI / 2; winch.position.set(0, 0.98, 1.72); winch.castShadow = true;
+  yawGroup.add(winch);
+  addBox(yawGroup, 0.12, 0.5, 0.12, -1.08, 1.05, 1.72, woodDarkMat, 0, 0, 0.5);
+  addBox(yawGroup, 0.12, 0.5, 0.12, 1.08, 1.05, 1.72, woodDarkMat, 0, 0, -0.5);
+
+  armGroup.position.set(0, ARM_PIVOT_Y, ARM_PIVOT_Z);
+  yawGroup.add(armGroup);
+  addBox(armGroup, 0.3, 4.15, 0.36, 0, 1.82, 0, woodMat);
+  addBox(armGroup, 0.16, 2.8, 0.16, 0, 2.2, -0.24, woodDarkMat);
+  addBox(armGroup, 0.38, 0.2, 0.44, 0, 1.0, 0, ironMat);
+  addBox(armGroup, 0.38, 0.2, 0.44, 0, 2.85, 0, ironMat);
+  addBox(armGroup, 0.85, 0.65, 0.7, 0, -0.78, 0, pickStoneMat());
+  var rope = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.055, 8, 18),
+    new THREE.MeshStandardMaterial({ color: 0xb49a68, roughness: 1.0 }));
+  rope.rotation.x = Math.PI / 2; rope.position.y = 1.45; rope.castShadow = true;
+  armGroup.add(rope);
+  var bucket = new THREE.Group();
+  bucket.position.set(0, 3.9, 0);
+  armGroup.add(bucket);
+  addBox(bucket, 1.05, 0.16, 1.05, 0, 0, 0, woodDarkMat);
+  addBox(bucket, 1.05, 0.42, 0.14, 0, 0.22, -0.48, woodMat);
+  addBox(bucket, 1.05, 0.42, 0.14, 0, 0.22, 0.48, woodMat);
+  addBox(bucket, 0.14, 0.38, 1.05, -0.5, 0.2, 0, woodMat);
+  addBox(bucket, 0.14, 0.38, 1.05, 0.5, 0.2, 0, woodMat);
+  armGroup.rotation.x = COCKED;
+})();
+
+/* ---------- stone ball ---------- */
+var ballMassInv = 1 / BALL_MASS;
+var ballBody = {
+  isBall: true,
+  pos: new THREE.Vector3(), vel: new THREE.Vector3(), angVel: new THREE.Vector3(),
+  ax: new THREE.Vector3(1, 0, 0), ay: new THREE.Vector3(0, 1, 0), az: new THREE.Vector3(0, 0, 1),
+  half: new THREE.Vector3(BALL_R, BALL_R, BALL_R),
+  invMass: ballMassInv, mass: BALL_MASS, sleeping: false,
+  invIx: 1 / (0.4 * BALL_MASS * BALL_R * BALL_R),
+  invIy: 1 / (0.4 * BALL_MASS * BALL_R * BALL_R),
+  invIz: 1 / (0.4 * BALL_MASS * BALL_R * BALL_R),
+  radius: BALL_R
+};
+var ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 24, 18), ballMat);
+ballMesh.castShadow = true; ballMesh.receiveShadow = true;
+scene.add(ballMesh);
+var _bucketTmp = new THREE.Vector3();
+function updateBallToBucket() {
+  armGroup.updateWorldMatrix(true, false);
+  _bucketTmp.set(0, ATTACH_L, 0);
+  armGroup.localToWorld(_bucketTmp);
+  ballBody.pos.copy(_bucketTmp);
+  ballBody.vel.set(0, 0, 0);
+  ballBody.angVel.set(0, 0, 0);
+  ballMesh.position.copy(ballBody.pos);
+  ballMesh.quaternion.identity();
+}
+function setArmAngle(a) {
+  currentArmAngle = a;
+  armGroup.rotation.x = a;
+  if (ballAttached) updateBallToBucket();
+}
+
+/* ---------- trajectory dots & marker ---------- */
+var dots = [];
+(function buildDots() {
+  var geo = new THREE.SphereGeometry(0.13, 10, 8);
+  var mat = new THREE.MeshBasicMaterial({ color: 0xffd94d });
+  for (var i = 0; i < 52; i++) {
+    var d = new THREE.Mesh(geo, mat);
+    d.visible = false;
+    scene.add(d); dots.push(d);
+  }
+})();
+var markerGroup = new THREE.Group();
+(function buildMarker() {
+  var core = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xff7a33, transparent: true, opacity: 0.92 }));
+  markerGroup.add(core);
+  var ring = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.045, 8, 26),
+    new THREE.MeshBasicMaterial({ color: 0xffe28a }));
+  ring.rotation.x = Math.PI / 2;
+  markerGroup.add(ring);
+  markerGroup.visible = false;
+  scene.add(markerGroup);
+})();
+
+/* ---------- particles: dust sprites & stone chips ---------- */
+var dustParticles = [];
+(function buildDust() {
+  for (var i = 0; i < 48; i++) {
+    var mat = new THREE.SpriteMaterial({ map: dustTex, color: 0xd8c6a4, transparent: true, opacity: 0, depthWrite: false });
+    var spr = new THREE.Sprite(mat);
+    spr.visible = false; spr.renderOrder = 10;
+    scene.add(spr);
+    dustParticles.push({ sprite: spr, active: false, age: 0, life: 1, vel: new THREE.Vector3(), startScale: 1, endScale: 3 });
+  }
+})();
+var chipParticles = [];
+(function buildChips() {
+  var mat = new THREE.MeshStandardMaterial({ map: stoneTextures[3], color: 0x9aa0a6, roughness: 1.0 });
+  for (var i = 0; i < 90; i++) {
+    var m = new THREE.Mesh(boxGeo, mat);
+    m.visible = false; m.castShadow = false;
+    scene.add(m);
+    chipParticles.push({ mesh: m, active: false, age: 0, life: 1, vel: new THREE.Vector3(), spin: new THREE.Vector3() });
+  }
+})();
+function spawnDust(point, count, speed) {
+  var spawned = 0;
+  for (var i = 0; i < dustParticles.length && spawned < count; i++) {
+    var p = dustParticles[i];
+    if (p.active) continue;
+    p.active = true; p.age = 0; p.life = 0.65 + Math.random() * 0.85;
+    p.sprite.visible = true;
+    p.sprite.position.set(
+      point.x + (Math.random() - 0.5) * 0.5,
+      Math.max(0.15, point.y + Math.random() * 0.35),
+      point.z + (Math.random() - 0.5) * 0.5);
+    p.vel.set((Math.random() - 0.5) * speed, Math.random() * speed * 0.75 + 0.5, (Math.random() - 0.5) * speed);
+    p.startScale = 0.55 + Math.random() * 0.9;
+    p.endScale = p.startScale * 2.6;
+    spawned++;
+  }
+}
+function spawnChips(point, count, speed) {
+  var spawned = 0;
+  for (var i = 0; i < chipParticles.length && spawned < count; i++) {
+    var p = chipParticles[i];
+    if (p.active) continue;
+    p.active = true; p.age = 0; p.life = 0.9 + Math.random() * 0.7;
+    p.mesh.visible = true;
+    p.mesh.position.set(
+      point.x + (Math.random() - 0.5) * 0.3,
+      Math.max(0.12, point.y + (Math.random() - 0.5) * 0.3),
+      point.z + (Math.random() - 0.5) * 0.3);
+    p.mesh.scale.set(0.09 + Math.random() * 0.16, 0.08 + Math.random() * 0.12, 0.09 + Math.random() * 0.16);
+    p.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    p.vel.set((Math.random() - 0.5) * speed * 1.6, Math.random() * speed + 1.2, (Math.random() - 0.5) * speed * 1.6);
+    p.spin.set((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18);
+    spawned++;
+  }
+}
+function clearParticles() {
+  var i, p;
+  for (i = 0; i < dustParticles.length; i++) { p = dustParticles[i]; p.active = false; p.sprite.visible = false; }
+  for (i = 0; i < chipParticles.length; i++) { p = chipParticles[i]; p.active = false; p.mesh.visible = false; }
+}
+function updateParticles(dt) {
+  var i, p, t, s;
+  for (i = 0; i < dustParticles.length; i++) {
+    p = dustParticles[i];
+    if (!p.active) continue;
+    p.age += dt;
+    if (p.age >= p.life) { p.active = false; p.sprite.visible = false; continue; }
+    t = p.age / p.life;
+    p.sprite.position.addScaledVector(p.vel, dt);
+    p.vel.multiplyScalar(Math.exp(-1.6 * dt));
+    p.vel.y += 0.25 * dt;
+    s = lerp(p.startScale, p.endScale, t);
+    p.sprite.scale.set(s, s, 1);
+    p.sprite.material.opacity = 0.38 * (1 - t) * (t < 0.15 ? t / 0.15 : 1);
+  }
+  for (i = 0; i < chipParticles.length; i++) {
+    p = chipParticles[i];
+    if (!p.active) continue;
+    p.age += dt;
+    if (p.age >= p.life) { p.active = false; p.mesh.visible = false; continue; }
+    p.vel.y -= GRAV * dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    if (p.mesh.position.y < 0.09) {
+      p.mesh.position.y = 0.09;
+      if (p.vel.y < 0) p.vel.y *= -0.35;
+      p.vel.x *= 0.7; p.vel.z *= 0.7; p.spin.multiplyScalar(0.6);
+    }
+    p.mesh.rotation.x += p.spin.x * dt;
+    p.mesh.rotation.y += p.spin.y * dt;
+    p.mesh.rotation.z += p.spin.z * dt;
+  }
+}
+function impactFX(point, speed, ndust, nchips) {
+  spawnDust(point, ndust, Math.min(4, speed * 0.35));
+  spawnChips(point, nchips, Math.min(7, speed * 0.55));
+  playStoneImpact(clamp(speed / 14, 0.12, 1));
+  trauma = Math.min(1, trauma + speed * 0.012);
+}
+
+/* ---------- synthesised audio ---------- */
+var audioCtx = null, masterGain = null, noiseBuffer = null, lastStoneSoundAt = 0;
+function initAudio() {
+  if (audioCtx) {
+    if (audioCtx.state === 'suspended') { var p = audioCtx.resume(); if (p && p.catch) p.catch(function () {}); }
+    return;
+  }
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.45;
+    masterGain.connect(audioCtx.destination);
+    noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+    var d = noiseBuffer.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  } catch (e) { audioCtx = null; }
+}
+function playNoise(dur, freq, type, vol, freqEnd) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  var t = audioCtx.currentTime;
+  var src = audioCtx.createBufferSource(); src.buffer = noiseBuffer; src.loop = true;
+  var f = audioCtx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t);
+  if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+  var g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f); f.connect(g); g.connect(masterGain);
+  src.start(t); src.stop(t + dur + 0.05);
+}
+function playTone(f0, f1, dur, vol, type, delay) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  var t = audioCtx.currentTime + (delay || 0);
+  var o = audioCtx.createOscillator(); o.type = type || 'sine';
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), t + dur);
+  var g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(masterGain);
+  o.start(t); o.stop(t + dur + 0.03);
+}
+function playStoneImpact(intensity) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  var now = audioCtx.currentTime;
+  if (now - lastStoneSoundAt < 0.07) return;
+  lastStoneSoundAt = now;
+  var v = clamp(intensity, 0.08, 1);
+  playNoise(0.12 + v * 0.1, 620 + v * 950, 'lowpass', 0.08 + 0.3 * v);
+  playTone(150 - v * 45, 52, 0.15, 0.05 + 0.2 * v, 'sine');
+}
+function playCatapultCreak() {
+  playTone(82, 155, 0.26, 0.06, 'sawtooth');
+  playNoise(0.1, 320, 'lowpass', 0.1);
+}
+function playWhoosh() { playNoise(0.34, 440, 'bandpass', 0.3, 1500); }
+function playClunk() { playStoneImpact(0.55); playTone(120, 48, 0.13, 0.2, 'triangle'); }
+function playWinSound() {
+  var notes = [392, 523, 659, 784];
+  for (var i = 0; i < notes.length; i++) playTone(notes[i], notes[i], 0.38, 0.16, 'triangle', i * 0.13);
+}
+function playLoseSound() {
+  var notes = [330, 262, 196];
+  for (var i = 0; i < notes.length; i++) playTone(notes[i], notes[i] * 0.94, 0.42, 0.15, 'triangle', i * 0.16);
+}
+
+/* ---------- physics helpers ---------- */
+var _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
+var _corner = new THREE.Vector3(), _relB = new THREE.Vector3();
+var _rA = new THREE.Vector3(), _rB = new THREE.Vector3();
+var _velA = new THREE.Vector3(), _velB = new THREE.Vector3(), _rel = new THREE.Vector3();
+var _imp = new THREE.Vector3(), _impNeg = new THREE.Vector3(), _tan = new THREE.Vector3();
+var _impR = new THREE.Vector3(), _impTorque = new THREE.Vector3(), _impAng = new THREE.Vector3();
+var _pvR = new THREE.Vector3();
+var _effCross = new THREE.Vector3(), _effCross2 = new THREE.Vector3(), _effAng = new THREE.Vector3();
+var _supportA = new THREE.Vector3(), _supportB = new THREE.Vector3(), _tmpDir = new THREE.Vector3();
+var _contactApprox = new THREE.Vector3();
+var _pairNormal = new THREE.Vector3();
+var _sbRel = new THREE.Vector3(), _closestPoint = new THREE.Vector3();
+var _ballNormal = new THREE.Vector3(), _ballSurface = new THREE.Vector3(), _ballGroundPoint = new THREE.Vector3();
+var _segAb = new THREE.Vector3(), _segAp = new THREE.Vector3(), _segClosest = new THREE.Vector3();
+var _rollAxis = new THREE.Vector3();
+var _satD = new THREE.Vector3(), _satAxis = new THREE.Vector3(), _satBest = new THREE.Vector3();
+var _axesA = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+var _axesB = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+var _qDelta = new THREE.Quaternion(), _qAxis = new THREE.Vector3();
+var pairPoints = [];
+for (var pp = 0; pp < 8; pp++) pairPoints.push(new THREE.Vector3());
+
+var contacts = [], contactCount = 0;
+function getContact() {
+  var c = contacts[contactCount++];
+  if (!c) {
+    c = { a: null, b: null, point: new THREE.Vector3(), normal: new THREE.Vector3(), pen: 0, friction: 0.7, restitution: 0.1 };
+    contacts.push(c);
+  }
+  return c;
+}
+function wakeBlock(b) {
+  if (b.sleeping) { b.sleeping = false; b.sleepTimer = 0; b._supportFail = 0; }
+}
+function applyInvInertia(body, vec, out) {
+  var x = vec.dot(body.ax) * body.invIx;
+  var y = vec.dot(body.ay) * body.invIy;
+  var z = vec.dot(body.az) * body.invIz;
+  out.set(0, 0, 0).addScaledVector(body.ax, x).addScaledVector(body.ay, y).addScaledVector(body.az, z);
+  return out;
+}
+function pointVelocity(body, point, out) {
+  _pvR.subVectors(point, body.pos);
+  out.crossVectors(body.angVel, _pvR).add(body.vel);
+  return out;
+}
+function applyImpulse(body, imp, point) {
+  if (!body || body.sleeping || body.invMass === 0) return;
+  body.vel.addScaledVector(imp, body.invMass);
+  _impR.subVectors(point, body.pos);
+  _impTorque.crossVectors(_impR, imp);
+  applyInvInertia(body, _impTorque, _impAng);
+  body.angVel.add(_impAng);
+}
+function angularInvTerm(body, r, dir) {
+  _effCross.crossVectors(r, dir);
+  applyInvInertia(body, _effCross, _effAng);
+  _effCross2.crossVectors(_effAng, r);
+  return _effCross2.dot(dir);
+}
+function solveContact(c, firstIter) {
+  var A = c.a, B = c.b;
+  var invA = A ? (A.sleeping ? 0 : A.invMass) : 0;
+  var invB = B ? (B.sleeping ? 0 : B.invMass) : 0;
+  if (invA + invB <= 0) return;
+  if (A) { _rA.subVectors(c.point, A.pos); pointVelocity(A, c.point, _velA); } else { _rA.set(0, 0, 0); _velA.set(0, 0, 0); }
+  if (B) { _rB.subVectors(c.point, B.pos); pointVelocity(B, c.point, _velB); } else { _rB.set(0, 0, 0); _velB.set(0, 0, 0); }
+  _rel.subVectors(_velB, _velA);
+  var vn = _rel.dot(c.normal);
+  var invEff = invA + invB;
+  if (A && invA > 0) invEff += angularInvTerm(A, _rA, c.normal);
+  if (B && invB > 0) invEff += angularInvTerm(B, _rB, c.normal);
+  if (invEff < 1e-9) return;
+  var target = 0;
+  if (firstIter && vn < -1.0) target = -c.restitution * vn;
+  var lambda = (target - vn) / invEff;
+  if (lambda < 0) lambda = 0;
+  _imp.copy(c.normal).multiplyScalar(lambda);
+  if (B) applyImpulse(B, _imp, c.point);
+  if (A) { _impNeg.copy(_imp).multiplyScalar(-1); applyImpulse(A, _impNeg, c.point); }
+  if (lambda <= 0) return;
+  if (A) pointVelocity(A, c.point, _velA); else _velA.set(0, 0, 0);
+  if (B) pointVelocity(B, c.point, _velB); else _velB.set(0, 0, 0);
+  _rel.subVectors(_velB, _velA);
+  var vn2 = _rel.dot(c.normal);
+  _tan.copy(_rel).addScaledVector(c.normal, -vn2);
+  var tlen = _tan.length();
+  if (tlen < 1e-4) return;
+  _tan.divideScalar(tlen);
+  var invEffT = invA + invB;
+  if (A && invA > 0) invEffT += angularInvTerm(A, _rA, _tan);
+  if (B && invB > 0) invEffT += angularInvTerm(B, _rB, _tan);
+  if (invEffT < 1e-9) return;
+  var lambdaT = -(_rel.dot(_tan)) / invEffT;
+  var maxF = c.friction * lambda;
+  if (lambdaT > maxF) lambdaT = maxF;
+  if (lambdaT < -maxF) lambdaT = -maxF;
+  _imp.copy(_tan).multiplyScalar(lambdaT);
+  if (B) applyImpulse(B, _imp, c.point);
+  if (A) { _impNeg.copy(_imp).multiplyScalar(-1); applyImpulse(A, _impNeg, c.point); }
+}
+function collideSAT(A, B, normalOut) {
+  _satD.subVectors(B.pos, A.pos);
+  _axesA[0] = A.ax; _axesA[1] = A.ay; _axesA[2] = A.az;
+  _axesB[0] = B.ax; _axesB[1] = B.ay; _axesB[2] = B.az;
+  var minPen = Infinity;
+  for (var cand = 0; cand < 15; cand++) {
+    var axis;
+    if (cand < 3) axis = _axesA[cand];
+    else if (cand < 6) axis = _axesB[cand - 3];
+    else {
+      var idx = cand - 6;
+      _satAxis.crossVectors(_axesA[Math.floor(idx / 3)], _axesB[idx % 3]);
+      axis = _satAxis;
+    }
+    var len2 = axis.lengthSq();
+    if (len2 < 1e-7) continue;
+    var inv = 1 / Math.sqrt(len2);
+    var ra = A.half.x * Math.abs(axis.dot(A.ax) * inv) + A.half.y * Math.abs(axis.dot(A.ay) * inv) + A.half.z * Math.abs(axis.dot(A.az) * inv);
+    var rb = B.half.x * Math.abs(axis.dot(B.ax) * inv) + B.half.y * Math.abs(axis.dot(B.ay) * inv) + B.half.z * Math.abs(axis.dot(B.az) * inv);
+    var dist = Math.abs(_satD.dot(axis) * inv);
+    var overlap = ra + rb - dist;
+    if (overlap < 0) return -1;
+    if (overlap < minPen) {
+      minPen = overlap;
+      _satBest.copy(axis).multiplyScalar(inv);
+      if (_satD.dot(_satBest) < 0) _satBest.multiplyScalar(-1);
+    }
+  }
+  if (minPen === Infinity) return -1;
+  normalOut.copy(_satBest);
+  return minPen;
+}
+function collectCorners(src, dst, start) {
+  var count = start, ix, iy, iz, sx, sy, sz;
+  for (ix = 0; ix < 2; ix++) {
+    sx = ix ? 1 : -1;
+    for (iy = 0; iy < 2; iy++) {
+      sy = iy ? 1 : -1;
+      for (iz = 0; iz < 2; iz++) {
+        sz = iz ? 1 : -1;
+        _corner.copy(src.pos)
+          .addScaledVector(src.ax, sx * src.half.x)
+          .addScaledVector(src.ay, sy * src.half.y)
+          .addScaledVector(src.az, sz * src.half.z);
+        _relB.subVectors(_corner, dst.pos);
+        if (Math.abs(_relB.dot(dst.ax)) <= dst.half.x + 0.045 &&
+            Math.abs(_relB.dot(dst.ay)) <= dst.half.y + 0.045 &&
+            Math.abs(_relB.dot(dst.az)) <= dst.half.z + 0.045 && count < 8) {
+          pairPoints[count].copy(_corner); count++;
+        }
+      }
+    }
+  }
+  return count;
+}
+function supportPoint(body, dir, out) {
+  out.copy(body.pos);
+  out.addScaledVector(body.ax, dir.dot(body.ax) >= 0 ? body.half.x : -body.half.x);
+  out.addScaledVector(body.ay, dir.dot(body.ay) >= 0 ? body.half.y : -body.half.y);
+  out.addScaledVector(body.az, dir.dot(body.az) >= 0 ? body.half.z : -body.half.z);
+  return out;
+}
+function sphereBlockCollision(center, block, r, closestOut) {
+  _sbRel.subVectors(center, block.pos);
+  var lx = _sbRel.dot(block.ax), ly = _sbRel.dot(block.ay), lz = _sbRel.dot(block.az);
+  if (Math.abs(lx) > block.half.x + r || Math.abs(ly) > block.half.y + r || Math.abs(lz) > block.half.z + r) return false;
+  var cx = clamp(lx, -block.half.x, block.half.x);
+  var cy = clamp(ly, -block.half.y, block.half.y);
+  var cz = clamp(lz, -block.half.z, block.half.z);
+  closestOut.copy(block.pos)
+    .addScaledVector(block.ax, cx)
+    .addScaledVector(block.ay, cy)
+    .addScaledVector(block.az, cz);
+  var dx = lx - cx, dy = ly - cy, dz = lz - cz;
+  return (dx * dx + dy * dy + dz * dz) < r * r;
+}
+function isSupported(b) {
+  if (b.minY <= 0.07) return true;
+  var bottom = b.minY;
+  var areaBottom = (b.maxX - b.minX) * (b.maxZ - b.minZ);
+  if (areaBottom <= 0) return false;
+  var supArea = 0, cx = 0, cz = 0;
+  for (var i = 0; i < blocks.length; i++) {
+    var o = blocks[i];
+    if (o === b) continue;
+    if (o.maxY < bottom - 0.09 || o.maxY > bottom + 0.16) continue;
+    var ox = Math.min(b.maxX, o.maxX) - Math.max(b.minX, o.minX);
+    var oz = Math.min(b.maxZ, o.maxZ) - Math.max(b.minZ, o.minZ);
+    if (ox <= 0.02 || oz <= 0.02) continue;
+    var a = ox * oz;
+    supArea += a;
+    cx += (Math.max(b.minX, o.minX) + Math.min(b.maxX, o.maxX)) * 0.5 * a;
+    cz += (Math.max(b.minZ, o.minZ) + Math.min(b.maxZ, o.maxZ)) * 0.5 * a;
+  }
+  if (supArea <= 0.001) return false;
+  cx /= supArea; cz /= supArea;
+  var coverage = supArea / areaBottom;
+  if (coverage >= 0.55) return true;
+  var offset = Math.hypot(b.pos.x - cx, b.pos.z - cz);
+  var allowed = Math.max(0.34, 0.42 * Math.min(b.maxX - b.minX, b.maxZ - b.minZ));
+  return coverage >= 0.16 && offset <= allowed;
+}
+function integrateQuaternion(body, dt) {
+  var w = body.angVel;
+  var speed = w.length();
+  if (speed < 1e-6) return;
+  _qAxis.copy(w).divideScalar(speed);
+  _qDelta.setFromAxisAngle(_qAxis, speed * dt);
+  body.quat.premultiply(_qDelta);
+  body.quat.normalize();
+}
+function integrateBallStep(pos, vel, windVal, dt) {
+  vel.x += windVal * 0.38 * dt;
+  vel.y -= GRAV * dt;
+  vel.multiplyScalar(Math.max(0, 1 - 0.025 * dt));
+  pos.addScaledVector(vel, dt);
+}
+function distanceToSegment(p, a, b, out) {
+  _segAb.subVectors(b, a);
+  _segAp.subVectors(p, a);
+  var denom = _segAb.lengthSq();
+  var t = denom > 0 ? clamp(_segAp.dot(_segAb) / denom, 0, 1) : 0;
+  out.copy(a).addScaledVector(_segAb, t);
+  return out.distanceTo(p);
+}
+
+/* ---------- physics step ---------- */
+function stepPhysics(dt) {
+  simTime += dt;
+  var i, j, b;
+  for (i = 0; i < blocks.length; i++) {
+    b = blocks[i];
+    updateBlockAxes(b); updateBlockAABB(b);
+    b._hasContact = false; b._groundPen = 0;
+    if (b.sleepCooldown > 0) b.sleepCooldown -= dt;
+  }
+  for (i = 0; i < blocks.length; i++) {
+    b = blocks[i];
+    if (b.sleeping && b.sleepCooldown <= 0) {
+      if (!isSupported(b)) {
+        b._supportFail += dt;
+        if (b._supportFail > 0.045) { wakeBlock(b); b._supportFail = 0; }
+      } else b._supportFail = 0;
+    }
+  }
+  var dampLin = Math.exp(-0.02 * dt), dampAng = Math.exp(-0.1 * dt);
+  for (i = 0; i < blocks.length; i++) {
+    b = blocks[i];
+    if (b.sleeping) continue;
+    b.vel.y -= GRAV * dt;
+    b.vel.multiplyScalar(dampLin);
+    b.angVel.multiplyScalar(dampAng);
+    if (b.vel.lengthSq() > 1225) b.vel.setLength(35);
+    if (b.angVel.lengthSq() > 144) b.angVel.setLength(12);
+    b.pos.addScaledVector(b.vel, dt);
+    integrateQuaternion(b, dt);
+  }
+  for (i = 0; i < blocks.length; i++) { updateBlockAxes(blocks[i]); updateBlockAABB(blocks[i]); }
+
+  var ballGroundContact = false;
+  if (ballActive && !ballAttached) {
+    integrateBallStep(ballBody.pos, ballBody.vel, phase === 'flight' ? windFlight : 0, dt);
+  }
+
+  contactCount = 0;
+
+  /* ground contacts */
+  for (i = 0; i < blocks.length; i++) {
+    b = blocks[i];
+    if (b.sleeping) continue;
+    var ix, iy, iz, sx, sy, sz;
+    for (ix = 0; ix < 2; ix++) {
+      sx = ix ? 1 : -1;
+      for (iy = 0; iy < 2; iy++) {
+        sy = iy ? 1 : -1;
+        for (iz = 0; iz < 2; iz++) {
+          sz = iz ? 1 : -1;
+          _corner.copy(b.pos)
+            .addScaledVector(b.ax, sx * b.half.x)
+            .addScaledVector(b.ay, sy * b.half.y)
+            .addScaledVector(b.az, sz * b.half.z);
+          if (_corner.y < 0) {
+            var pen = -_corner.y;
+            if (pen > b._groundPen) b._groundPen = pen;
+            pointVelocity(b, _corner, _velA);
+            if (_velA.y < -3.2 && simTime - b.lastImpactFx > 0.3) {
+              b.lastImpactFx = simTime;
+              spawnDust(_corner, 3, 1.6);
+              spawnChips(_corner, 2, 2.2);
+              playStoneImpact(clamp(-_velA.y / 15, 0.15, 0.7));
+            }
+            var c = getContact();
+            c.a = null; c.b = b;
+            c.point.copy(_corner); c.normal.set(0, 1, 0);
+            c.pen = pen; c.friction = 0.85; c.restitution = 0.06;
+            b._hasContact = true;
+          }
+        }
+      }
+    }
+    if (b._groundPen > 0) { b.pos.y += b._groundPen * 0.85; updateBlockAABB(b); }
+  }
+
+  /* block vs block */
+  for (i = 0; i < blocks.length; i++) {
+    var A = blocks[i];
+    for (j = i + 1; j < blocks.length; j++) {
+      var B = blocks[j];
+      if (A.sleeping && B.sleeping) continue;
+      var dx = B.pos.x - A.pos.x, dy = B.pos.y - A.pos.y, dz = B.pos.z - A.pos.z;
+      var rr = A.radius + B.radius;
+      if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+      if (A.minX > B.maxX || B.minX > A.maxX || A.minY > B.maxY || B.minY > A.maxY || A.minZ > B.maxZ || B.minZ > A.maxZ) continue;
+      var pen2 = collideSAT(A, B, _pairNormal);
+      if (pen2 < 0) continue;
+      var pCount = collectCorners(A, B, 0);
+      pCount = collectCorners(B, A, pCount);
+      supportPoint(A, _pairNormal, _supportA);
+      _tmpDir.copy(_pairNormal).multiplyScalar(-1);
+      supportPoint(B, _tmpDir, _supportB);
+      _contactApprox.addVectors(_supportA, _supportB).multiplyScalar(0.5);
+      if (pCount === 0) { pairPoints[0].copy(_contactApprox); pCount = 1; }
+      pointVelocity(A, _contactApprox, _velA);
+      pointVelocity(B, _contactApprox, _velB);
+      _rel.subVectors(_velB, _velA);
+      var closing = -_rel.dot(_pairNormal);
+      if (A.sleeping && !B.sleeping && closing > 1.1) wakeBlock(A);
+      if (B.sleeping && !A.sleeping && closing > 1.1) wakeBlock(B);
+      if (A.sleeping && pen2 > 0.15 && closing > 0.3) wakeBlock(A);
+      if (B.sleeping && pen2 > 0.15 && closing > 0.3) wakeBlock(B);
+      if (closing > 4 && simTime - lastBlockImpactFx > 0.08) {
+        lastBlockImpactFx = simTime;
+        _v1.copy(_contactApprox);
+        impactFX(_v1, closing, 6, 4);
+      }
+      var invA2 = A.sleeping ? 0 : A.invMass;
+      var invB2 = B.sleeping ? 0 : B.invMass;
+      var totInv = invA2 + invB2;
+      if (totInv > 0 && pen2 > 0) {
+        var corr = pen2 * 0.55;
+        A.pos.addScaledVector(_pairNormal, -corr * (invA2 / totInv));
+        B.pos.addScaledVector(_pairNormal, corr * (invB2 / totInv));
+        updateBlockAABB(A); updateBlockAABB(B);
+      }
+      A._hasContact = true; B._hasContact = true;
+      for (var pc = 0; pc < pCount; pc++) {
+        var c2 = getContact();
+        c2.a = A; c2.b = B;
+        c2.point.copy(pairPoints[pc]); c2.normal.copy(_pairNormal);
+        c2.pen = pen2; c2.friction = 0.68; c2.restitution = 0.1;
+      }
+    }
+  }
+
+  /* ball contacts */
+  if (ballActive && !ballAttached) {
+    if (ballBody.pos.y < BALL_R) {
+      var gImpact = -ballBody.vel.y;
+      var gPen = BALL_R - ballBody.pos.y;
+      ballBody.pos.y = BALL_R;
+      ballGroundContact = true;
+      _ballGroundPoint.set(ballBody.pos.x, 0, ballBody.pos.z);
+      if (phase === 'flight' && gImpact > 2) {
+        onBallFirstImpact(_ballGroundPoint, gImpact);
+      } else if (gImpact > 3.5 && simTime - lastBallImpactFx > 0.09) {
+        lastBallImpactFx = simTime;
+        _v1.copy(_ballGroundPoint);
+        impactFX(_v1, gImpact, 8, 5);
+      }
+      var gc = getContact();
+      gc.a = null; gc.b = ballBody;
+      gc.point.set(ballBody.pos.x, 0, ballBody.pos.z);
+      gc.normal.set(0, 1, 0);
+      gc.pen = gPen; gc.friction = 0.65; gc.restitution = 0.32;
+    }
+    for (i = 0; i < blocks.length; i++) {
+      b = blocks[i];
+      var bdx = ballBody.pos.x - b.pos.x, bdy = ballBody.pos.y - b.pos.y, bdz = ballBody.pos.z - b.pos.z;
+      var br = b.radius + BALL_R;
+      if (bdx * bdx + bdy * bdy + bdz * bdz > br * br) continue;
+      if (!sphereBlockCollision(ballBody.pos, b, BALL_R, _closestPoint)) continue;
+      _ballNormal.subVectors(ballBody.pos, _closestPoint);
+      var bdist = _ballNormal.length();
+      if (bdist < 0.0001) { _ballNormal.set(0, 1, 0); bdist = 0; }
+      else _ballNormal.divideScalar(bdist);
+      var bpen = BALL_R - bdist;
+      _ballSurface.copy(ballBody.pos).addScaledVector(_ballNormal, -BALL_R);
+      pointVelocity(b, _closestPoint, _velA);
+      pointVelocity(ballBody, _ballSurface, _velB);
+      _rel.subVectors(_velB, _velA);
+      var bClosing = -_rel.dot(_ballNormal);
+      if (b.sleeping && (bClosing > 0.5 || bpen > 0.03)) wakeBlock(b);
+      for (var fi = 0; fi < flags.length; fi++) {
+        if (b === flags[fi].supportBlock && bClosing > 3.5) {
+          _flagVel.copy(ballBody.vel).multiplyScalar(0.35);
+          detachFlag(flags[fi], _flagVel);
+        }
+      }
+      if (phase === 'flight' && bClosing > 2) {
+        onBallFirstImpact(_closestPoint, bClosing);
+      } else if (bClosing > 3.5 && simTime - lastBallImpactFx > 0.09) {
+        lastBallImpactFx = simTime;
+        _v1.copy(_closestPoint);
+        impactFX(_v1, bClosing, 9, 6);
+      }
+      var bInv = b.sleeping ? 0 : b.invMass;
+      var bTot = ballMassInv + bInv;
+      if (bTot > 0 && bpen > 0) {
+        ballBody.pos.addScaledVector(_ballNormal, bpen * 0.85 * (ballMassInv / bTot));
+        b.pos.addScaledVector(_ballNormal, -bpen * 0.85 * (bInv / bTot));
+        updateBlockAABB(b);
+      }
+      b._hasContact = true;
+      var bc = getContact();
+      bc.a = b; bc.b = ballBody;
+      bc.point.copy(_ballSurface); bc.normal.copy(_ballNormal);
+      bc.pen = bpen; bc.friction = 0.5; bc.restitution = 0.25;
+    }
+    for (var ffi = 0; ffi < flags.length; ffi++) {
+      var fl = flags[ffi];
+      if (fl.mode !== 'attached') continue;
+      _flagTop.set(0, 2.45, 0).applyQuaternion(fl.group.quaternion).add(fl.group.position);
+      var fd = distanceToSegment(ballBody.pos, fl.group.position, _flagTop, _segClosest);
+      if (fd < 0.85 && ballBody.vel.lengthSq() > 9) {
+        _flagVel.copy(ballBody.vel).multiplyScalar(0.55);
+        detachFlag(fl, _flagVel);
+        if (phase === 'flight') onBallFirstImpact(ballBody.pos, ballBody.vel.length());
+      }
+    }
+  }
+
+  /* velocity solver */
+  var iter, ci;
+  for (iter = 0; iter < 3; iter++) {
+    for (ci = 0; ci < contactCount; ci++) solveContact(contacts[ci], iter === 0);
+  }
+
+  /* ball rolling */
+  if (ballActive && !ballAttached) {
+    if (ballGroundContact) {
+      var rollF = Math.exp(-1.5 * dt);
+      ballBody.vel.x *= rollF; ballBody.vel.z *= rollF;
+      if (Math.abs(ballBody.vel.y) < 0.12) ballBody.vel.y = 0;
+      var hs = Math.hypot(ballBody.vel.x, ballBody.vel.z);
+      if (hs > 0.05) {
+        _rollAxis.crossVectors(UP_AXIS, ballBody.vel);
+        ballBody.angVel.copy(_rollAxis).divideScalar(BALL_R);
+      } else {
+        ballBody.angVel.multiplyScalar(Math.exp(-6 * dt));
+      }
+    }
+    if (ballBody.pos.y < BALL_R) ballBody.pos.y = BALL_R;
+  }
+
+  /* sleep transitions */
+  for (i = 0; i < blocks.length; i++) {
+    b = blocks[i];
+    if (b.sleeping) continue;
+    var sp2 = b.vel.lengthSq(), asp2 = b.angVel.lengthSq();
+    if (sp2 < 0.08 && asp2 < 0.36) {
+      var supported = b._hasContact || isSupported(b);
+      if (supported) b.sleepTimer += dt; else b.sleepTimer = 0;
+    } else b.sleepTimer = 0;
+    if (b.sleepTimer > 0.16) {
+      b.sleeping = true;
+      b.vel.set(0, 0, 0); b.angVel.set(0, 0, 0);
+      b.sleepTimer = 0; b.sleepCooldown = 0.35; b._supportFail = 0;
+    }
+  }
+}
+
+/* ---------- game flow ---------- */
+function rollWind(exclude) {
+  var w;
+  do { w = Math.floor(Math.random() * 19) - 9; } while (w === exclude || Math.abs(w) < 2);
+  return w;
+}
+function computeDestroyed() {
+  if (!blocks.length) return 0;
+  var c = 0;
+  for (var i = 0; i < blocks.length; i++) {
+    var b = blocks[i];
+    var dx = b.pos.x - b.initialPos.x, dy = b.pos.y - b.initialPos.y, dz = b.pos.z - b.initialPos.z;
+    if (dx * dx + dy * dy + dz * dz > 0.09) { c++; continue; }
+    var dot = Math.abs(b.quat.dot(b.initialQuat));
+    if (dot < 0.989) {
+      var ang = 2 * Math.acos(clamp(dot, -1, 1));
+      if (ang > 0.32) c++;
+    }
+  }
+  return Math.round(c / blocks.length * 1000) / 10;
+}
+function updateMessage() {
+  var txt = '';
+  if (phase === 'aim') txt = 'Aim with \u2190 \u2192 \u00B7 Power with \u2191 \u2193 \u00B7 Fire with SPACE';
+  else if (phase === 'flight') txt = 'Stone away!';
+  else if (phase === 'settling') txt = 'Impact! The castle is crumbling\u2026';
+  el.message.textContent = txt;
+  el.message.style.display = txt ? 'block' : 'none';
+}
+function updateHUD() {
+  el.shotsVal.textContent = shotsLeft;
+  var icons = '';
+  for (var i = 0; i < 6; i++) icons += (i < shotsLeft ? '\u25CF' : '\u25CB');
+  el.shotsIcons.textContent = icons;
+  el.powerVal.textContent = Math.round(power) + '%';
+  el.powerFill.style.width = clamp(power, 0, 100) + '%';
+  el.angleVal.textContent = (angle > 0 ? '+' : '') + Math.round(angle) + '\u00B0';
+  el.windArrow.innerHTML = wind > 0 ? '&rarr;' : (wind < 0 ? '&larr;' : '&bull;');
+  el.windVal.textContent = Math.abs(wind) + ' m/s';
+  el.windDir.textContent = wind > 0 ? 'to the right' : (wind < 0 ? 'to the left' : 'calm');
+  el.windMarker.style.left = ((wind + 9) / 18 * 100) + '%';
+  var d = computeDestroyed();
+  el.destroyedVal.textContent = Math.round(d) + '%';
+  el.destroyedFill.style.width = clamp(d, 0, 100) + '%';
+}
+function computeLaunch(yawDeg, powerVal, outPos, outVel) {
+  var yaw = THREE.MathUtils.degToRad(clamp(yawDeg, -35, 35));
+  var elev = RELEASE_ANGLE;
+  var speed = 11.5 + 0.10 * clamp(powerVal, 0, 100);
+  outPos.set(0,
+    ARM_PIVOT_Y + ATTACH_L * Math.cos(elev),
+    ARM_PIVOT_Z + ATTACH_L * Math.sin(elev));
+  outPos.applyAxisAngle(UP_AXIS, -yaw).add(CATAPULT_POS);
+  outVel.set(
+    Math.sin(yaw) * Math.cos(elev),
+    Math.sin(elev),
+    -Math.cos(yaw) * Math.cos(elev)).multiplyScalar(speed);
+}
+function attemptFire() {
+  if (phase !== 'aim' || shotsLeft <= 0) return false;
+  shotsLeft--;
+  capturedYaw = angle; capturedPower = power;
+  phase = 'flight';
+  armMode = 'swinging'; armSwingT = 0;
+  ballReleased = false; ballAttached = true; ballActive = false;
+  windFlight = wind;
+  playCatapultCreak();
+  updateHUD(); updateMessage();
+  return true;
+}
+function launchBall() {
+  ballAttached = false; ballActive = true; ballReleased = true;
+  computeLaunch(capturedYaw, capturedPower, ballBody.pos, ballBody.vel);
+  ballBody.angVel.set(0, 0, 0);
+  ballMesh.position.copy(ballBody.pos);
+  flightLaunchT = tGlobal;
+  playWhoosh();
+}
+function onBallFirstImpact(point, impactSpeed) {
+  if (phase !== 'flight') return;
+  phase = 'settling';
+  settlingStartT = tGlobal;
+  spawnDust(point, clamp(Math.round(impactSpeed * 1.1), 6, 20), Math.min(4.5, impactSpeed * 0.4));
+  spawnChips(point, clamp(Math.round(impactSpeed * 0.8), 4, 14), Math.min(7.5, impactSpeed * 0.55));
+  playStoneImpact(clamp(impactSpeed / 12, 0.25, 1));
+  trauma = Math.min(1, trauma + 0.1 + impactSpeed * 0.025);
+  wind = rollWind(wind);
+  previewDirty = true;
+  updateHUD(); updateMessage();
+}
+function winGame() {
+  phase = 'won';
+  var d = Math.round(computeDestroyed());
+  el.endTitle.textContent = 'VICTORY';
+  el.endText.textContent = 'The castle has fallen! Both flags are down, with ' + d +
+    '% of its blocks knocked out of place. You took the castle with ' + shotsLeft + ' shot' + (shotsLeft === 1 ? '' : 's') + ' to spare.';
+  el.endOverlay.classList.remove('hidden');
+  playWinSound();
+  updateHUD(); updateMessage();
+}
+function loseGame() {
+  phase = 'lost';
+  var d = Math.round(computeDestroyed());
+  el.endTitle.textContent = 'DEFEAT';
+  el.endText.textContent = 'Out of stones! The castle still stands, though ' + d +
+    '% of its blocks were knocked out of place. Rebuild it and try again.';
+  el.endOverlay.classList.remove('hidden');
+  playLoseSound();
+  updateHUD(); updateMessage();
+}
+function finishShot() {
+  if (flags.length === 2 && flags[0].fallen && flags[1].fallen) { winGame(); return; }
+  if (shotsLeft <= 0) { loseGame(); return; }
+  phase = 'aim';
+  armMode = 'cocked';
+  ballAttached = true; ballActive = false; ballReleased = false;
+  ballMesh.quaternion.identity();
+  setArmAngle(COCKED);
+  previewDirty = true;
+  updateHUD(); updateMessage();
+}
+function isWorldCalm() {
+  if (ballActive && !ballAttached && ballBody.vel.lengthSq() > 0.36) return false;
+  for (var i = 0; i < blocks.length; i++) {
+    var b = blocks[i];
+    if (b.sleeping) continue;
+    if (b.vel.lengthSq() > 0.22 || b.angVel.lengthSq() > 0.49) return false;
+    if (!isSupported(b)) return false;
+  }
+  return true;
+}
+function updatePhaseLogic() {
+  if (phase === 'flight' && ballReleased && tGlobal - flightLaunchT > 7) {
+    onBallFirstImpact(ballBody.pos, 5);
+  }
+  if (phase === 'settling') {
+    var elapsed = tGlobal - settlingStartT;
+    if ((elapsed > 0.85 && isWorldCalm()) || elapsed > 3.5) finishShot();
+  }
+  if (phase === 'aim' && shotsLeft >= 0 && flags.length === 2 && flags[0].fallen && flags[1].fallen) {
+    winGame();
+  }
+}
+function updateArm(dt) {
+  if (armMode === 'swinging') {
+    armSwingT += dt / 0.42;
+    var t = Math.min(1, armSwingT);
+    var frac = t * t;
+    var ang = COCKED + (STOP_ANGLE - COCKED) * frac;
+    if (!ballReleased && ang <= RELEASE_ANGLE) {
+      setArmAngle(RELEASE_ANGLE);
+      launchBall();
+      setArmAngle(RELEASE_ANGLE);
+    } else {
+      setArmAngle(ang);
+    }
+    if (t >= 1) { armMode = 'spent'; armBounceT = 0; playClunk(); }
+  } else if (armMode === 'spent') {
+    armBounceT += dt;
+    if (armBounceT < 0.7) {
+      setArmAngle(STOP_ANGLE + Math.sin(armBounceT * 30) * 0.04 * Math.exp(-armBounceT * 7));
+    } else {
+      setArmAngle(STOP_ANGLE);
+    }
+  } else {
+    setArmAngle(COCKED);
+  }
+}
+function resetGame() {
+  phase = 'aim';
+  shotsLeft = 6;
+  angle = 0; power = 58;
+  wind = 3; windFlight = 3;
+  trauma = 0;
+  buildCastleAndFlags();
+  armMode = 'cocked';
+  ballAttached = true; ballActive = false; ballReleased = false;
+  yawGroup.rotation.y = 0;
+  ballMesh.quaternion.identity();
+  setArmAngle(COCKED);
+  camAz = 0.42; camPol = 1.30; camDist = 28;
+  snapCamera = true;
+  el.endOverlay.classList.add('hidden');
+  clearParticles();
+  previewDirty = true; lastPreviewAt = -10;
+  destroyedTimer = 0;
+  updateHUD(); updateMessage();
+}
+
+/* ---------- trajectory preview ---------- */
+var _prevPos = new THREE.Vector3(), _prevVel = new THREE.Vector3(), _prevHit = new THREE.Vector3();
+function updatePreview(force) {
+  if (!force && tGlobal - lastPreviewAt < 0.04) return;
+  computeLaunch(angle, power, _prevPos, _prevVel);
+  var placed = 0;
+  var hit = false;
+  for (var stepN = 0; stepN < 360; stepN++) {
+    integrateBallStep(_prevPos, _prevVel, wind, STEP);
+    if (_prevPos.y <= BALL_R) {
+      _prevPos.y = BALL_R;
+      _prevHit.copy(_prevPos);
+      hit = true;
+      break;
+    }
+    var collided = false;
+    for (var bi = 0; bi < blocks.length; bi++) {
+      var blk = blocks[bi];
+      if (_prevPos.x < blk.minX - BALL_R || _prevPos.x > blk.maxX + BALL_R ||
+          _prevPos.y < blk.minY - BALL_R || _prevPos.y > blk.maxY + BALL_R ||
+          _prevPos.z < blk.minZ - BALL_R || _prevPos.z > blk.maxZ + BALL_R) continue;
+      if (sphereBlockCollision(_prevPos, blk, BALL_R, _closestPoint)) {
+        _prevHit.copy(_closestPoint);
+        collided = true;
+        break;
+      }
+    }
+    if (collided) { hit = true; break; }
+    if (stepN % 5 === 0 && placed < dots.length) {
+      dots[placed].position.copy(_prevPos);
+      placed++;
+    }
+  }
+  if (!hit) _prevHit.copy(_prevPos);
+  previewDotCount = placed;
+  markerGroup.position.copy(_prevHit);
+  lastPreviewAt = tGlobal;
+  previewDirty = false;
+}
+
+/* ---------- aiming / input ---------- */
+function applyAimVisuals() {
+  yawGroup.rotation.y = -THREE.MathUtils.degToRad(angle);
+  if (ballAttached) setArmAngle(currentArmAngle);
+  previewDirty = true;
+  updateHUD();
+}
+function adjustAim(dAngle, dPower) {
+  if (phase === 'won' || phase === 'lost') return;
+  angle = clamp(angle + dAngle, -35, 35);
+  power = clamp(power + dPower, 0, 100);
+  applyAimVisuals();
+}
+function apiFire(a, p) {
+  if (typeof a === 'number' && isFinite(a)) {
+    var ang = a;
+    if (Math.abs(ang) <= 0.65) ang *= 180 / Math.PI;
+    angle = clamp(ang, -35, 35);
+  }
+  if (typeof p === 'number' && isFinite(p)) {
+    var pw = p;
+    if (pw >= 0 && pw <= 1) pw *= 100;
+    power = clamp(pw, 0, 100);
+  }
+  applyAimVisuals();
+  return attemptFire();
+}
+window.addEventListener('keydown', function (e) {
+  var k = e.key;
+  if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown' || k === ' ' || e.code === 'Space') {
+    e.preventDefault();
+  }
+  initAudio();
+  if (k === 'ArrowLeft') adjustAim(-2, 0);
+  else if (k === 'ArrowRight') adjustAim(2, 0);
+  else if (k === 'ArrowUp') adjustAim(0, 2);
+  else if (k === 'ArrowDown') adjustAim(0, -2);
+  else if (k === ' ' || k === 'Spacebar' || e.code === 'Space') { if (!e.repeat) attemptFire(); }
+  else if (k && k.toLowerCase() === 'r') { if (!e.repeat) resetGame(); }
+});
+
+var dragging = false, lastPX = 0, lastPY = 0;
+renderer.domElement.addEventListener('pointerdown', function (e) {
+  initAudio();
+  dragging = true; lastPX = e.clientX; lastPY = e.clientY;
+  if (renderer.domElement.setPointerCapture && e.pointerId !== undefined) {
+    try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) {}
+  }
+});
+window.addEventListener('pointermove', function (e) {
+  if (!dragging) return;
+  var dx = e.clientX - lastPX, dy = e.clientY - lastPY;
+  lastPX = e.clientX; lastPY = e.clientY;
+  camAz -= dx * 0.0052;
+  camPol = clamp(camPol + dy * 0.0052, 0.18, 1.52);
+});
+window.addEventListener('pointerup', function () { dragging = false; });
+window.addEventListener('pointercancel', function () { dragging = false; });
+renderer.domElement.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  camDist = clamp(camDist * Math.exp(e.deltaY * 0.001), 9, 48);
+}, { passive: false });
+function onRebuildClicked(e) {
+  initAudio();
+  resetGame();
+  if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+}
+$('rebuildBtn').addEventListener('click', onRebuildClicked);
+$('endBtn').addEventListener('click', onRebuildClicked);
+window.addEventListener('resize', function () {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------- camera ---------- */
+var orbitTarget = new THREE.Vector3(0, 2.1, 0.2);
+var camPosSm = new THREE.Vector3(11, 9, 24);
+var lookSm = new THREE.Vector3(0, 2, 0);
+var _desiredCam = new THREE.Vector3(), _desiredLook = new THREE.Vector3();
+function updateCamera(dt) {
+  var follow = phase === 'flight' && !ballAttached;
+  if (follow) {
+    _desiredLook.copy(ballBody.pos).addScaledVector(ballBody.vel, 0.12);
+  } else {
+    _desiredLook.copy(orbitTarget);
+  }
+  var dist = follow ? clamp(camDist * 0.38, 8, 13) : camDist;
+  var sp = Math.sin(camPol), cp = Math.cos(camPol);
+  _desiredCam.copy(_desiredLook);
+  _desiredCam.x += dist * sp * Math.sin(camAz);
+  _desiredCam.y += dist * cp;
+  _desiredCam.z += dist * sp * Math.cos(camAz);
+  if (_desiredCam.y < 1.2) _desiredCam.y = 1.2;
+  if (snapCamera) {
+    camPosSm.copy(_desiredCam); lookSm.copy(_desiredLook); snapCamera = false;
+  }
+  var kp = 1 - Math.exp(-(follow ? 7 : 3.2) * dt);
+  var kl = 1 - Math.exp(-(follow ? 10 : 4) * dt);
+  camPosSm.lerp(_desiredCam, kp);
+  lookSm.lerp(_desiredLook, kl);
+  camera.position.copy(camPosSm);
+  trauma = Math.max(0, trauma - dt * 1.3);
+  if (trauma > 0.001) {
+    camera.position.x += (Math.random() - 0.5) * trauma * 0.45;
+    camera.position.y += (Math.random() - 0.5) * trauma * 0.35;
+    camera.position.z += (Math.random() - 0.5) * trauma * 0.45;
+  }
+  camera.lookAt(lookSm);
+  if (trauma > 0.001) camera.rotation.z += (Math.random() - 0.5) * trauma * 0.06;
+}
+
+/* ---------- environment animation ---------- */
+function updateEnvironment(dt) {
+  for (var i = 0; i < clouds.length; i++) {
+    var c = clouds[i];
+    c.group.position.x += (0.4 + wind * 0.35) * c.speed * dt;
+    if (c.group.position.x > 80) c.group.position.x = -80;
+    if (c.group.position.x < -80) c.group.position.x = 80;
+  }
+  var sway = 0.4 + Math.abs(wind) * 0.12;
+  for (var j = 0; j < swayingTrees.length; j++) {
+    var t = swayingTrees[j];
+    t.group.rotation.z = Math.sin(tGlobal * 1.2 + t.phase) * 0.01 * sway;
+    t.group.rotation.x = Math.cos(tGlobal * 0.9 + t.phase) * 0.006 * sway;
+  }
+}
+
+/* ---------- main loop ---------- */
+var clock = new THREE.Clock();
+var physicsAcc = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  var dt = clock.getDelta();
+  if (dt > 0.05) dt = 0.05;
+  if (dt < 0) dt = 0;
+  tGlobal += dt;
+
+  updateArm(dt);
+
+  physicsAcc += dt;
+  var steps = 0;
+  while (physicsAcc >= STEP && steps < 5) {
+    stepPhysics(STEP);
+    physicsAcc -= STEP;
+    steps++;
+  }
+  if (steps >= 5) physicsAcc = 0;
+
+  ballMesh.position.copy(ballBody.pos);
+  if (ballActive && !ballAttached) {
+    var bsp = ballBody.angVel.length();
+    if (bsp > 0.001) {
+      _qAxis.copy(ballBody.angVel).divideScalar(bsp);
+      _qDelta.setFromAxisAngle(_qAxis, bsp * dt);
+      ballMesh.quaternion.premultiply(_qDelta);
+    }
+  }
+
+  updateFlags(dt);
+  updatePhaseLogic();
+
+  var i;
+  if (phase === 'aim') {
+    if (previewDirty) updatePreview(false);
+    for (i = 0; i < dots.length; i++) dots[i].visible = i < previewDotCount;
+    markerGroup.visible = true;
+    var ms = 1 + Math.sin(tGlobal * 5) * 0.13;
+    markerGroup.scale.set(ms, ms, ms);
+  } else {
+    for (i = 0; i < dots.length; i++) dots[i].visible = false;
+    markerGroup.visible = false;
+  }
+
+  updateParticles(dt);
+  updateEnvironment(dt);
+  updateCamera(dt);
+
+  destroyedTimer -= dt;
+  if (destroyedTimer <= 0) { updateHUD(); destroyedTimer = 0.15; }
+
+  renderer.render(scene, camera);
+}
+
+/* ---------- boot & test API ---------- */
+resetGame();
+
+window.siege = {
+  state: function () {
+    var arr = [];
+    for (var i = 0; i < blocks.length; i++) {
+      arr.push({ x: blocks[i].pos.x, y: blocks[i].pos.y, z: blocks[i].pos.z });
+    }
+    return {
+      phase: phase,
+      shots: shotsLeft,
+      power: power,
+      angle: angle,
+      wind: wind,
+      destroyed: computeDestroyed(),
+      blocks: arr
+    };
+  },
+  fire: function (a, p) { return apiFire(a, p); }
+};
+
+animate();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Procedural Bioluminescent Aquarium</title>
+<style>
+    body, html {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: #000;
+    }
+    canvas {
+        display: block;
+    }
+</style>
+</head>
+<body>
+<canvas id="aquarium"></canvas>
+<script>
+    const canvas = document.getElementById('aquarium');
+    const ctx = canvas.getContext('2d');
+    let width, height;
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // --- UTILS ---
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function hexToRgb(hex) {
+        let bigint = parseInt(hex.replace('#',''), 16);
+        return [(bigint >> 16) & 255, (bigint >> 8) & 255, bigint & 255];
+    }
+    function lerpColor(c1, c2, t) {
+        let r = Math.round(lerp(c1[0], c2[0], t));
+        let g = Math.round(lerp(c1[1], c2[1], t));
+        let b = Math.round(lerp(c1[2], c2[2], t));
+        return `rgb(${r},${g},${b})`;
+    }
+    function getSandY(x) {
+        let base = height - 80;
+        let wave = Math.sin(x * 0.005) * 30 + Math.sin(x * 0.015) * 15 + Math.sin(x * 0.05) * 5;
+        return base + wave;
+    }
+
+    class Vector {
+        constructor(x, y) { this.x = x; this.y = y; }
+        add(v) { this.x += v.x; this.y += v.y; return this; }
+        sub(v) { this.x -= v.x; this.y -= v.y; return this; }
+        mult(n) { this.x *= n; this.y *= n; return this; }
+        div(n) { this.x /= n; this.y /= n; return this; }
+        magSq() { return this.x*this.x + this.y*this.y; }
+        mag() { return Math.sqrt(this.magSq()); }
+        normalize() {
+            let m = this.mag();
+            if (m !== 0) this.div(m);
+            return this;
+        }
+        setMag(n) { this.normalize().mult(n); return this; }
+        limit(max) {
+            if (this.magSq() > max*max) {
+                this.normalize().mult(max);
+            }
+            return this;
+        }
+    }
+
+    // --- ENTITIES ---
+    let boids = [], predators = [], foods = [], bubbles = [], seaweeds = [], rocks = [], dust = [], rays = [], sparkles = [];
+    let crab;
+    let time = 0;
+    let lastTime = performance.now();
+    let boidIdCounter = 0;
+
+    class Ray {
+        constructor() {
+            this.x = Math.random() * width;
+            this.w = Math.random() * 60 + 20;
+            this.speed = Math.random() * 0.5 + 0.2;
+            this.phase = Math.random() * Math.PI * 2;
+        }
+        draw(ctx, intensity) {
+            if (intensity < 0.05) return;
+            let sway1 = Math.sin(time * this.speed + this.phase) * 80;
+            let sway2 = Math.sin(time * this.speed * 1.5 + this.phase + 1) * 60;
+            
+            let grad = ctx.createLinearGradient(0, 0, 0, height);
+            grad.addColorStop(0, `rgba(180, 255, 255, ${0.1 * intensity})`);
+            grad.addColorStop(1, `rgba(180, 255, 255, 0)`);
+            ctx.fillStyle = grad;
+            
+            ctx.beginPath();
+            ctx.moveTo(this.x, 10);
+            ctx.lineTo(this.x + this.w, 10);
+            ctx.lineTo(this.x + this.w + sway1 + 100, height);
+            ctx.lineTo(this.x + sway2 + 100, height);
+            ctx.fill();
+        }
+    }
+
+    class Dust {
+        constructor() {
+            this.x = Math.random() * width;
+            this.y = Math.random() * height;
+            this.size = Math.random() * 1.5 + 0.5;
+            this.speedY = Math.random() * 0.2 + 0.1;
+            this.speedX = (Math.random() - 0.5) * 0.2;
+        }
+        update(dt) {
+            let fpsScale = dt * 60;
+            this.y += this.speedY * fpsScale;
+            this.x += this.speedX * fpsScale;
+            if (this.y > height) { this.y = 0; this.x = Math.random() * width; }
+            if (this.x > width) this.x = 0;
+            if (this.x < 0) this.x = width;
+        }
+        draw(ctx, intensity) {
+            ctx.fillStyle = `rgba(255,255,255,${0.1 + 0.2 * intensity})`;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+            ctx.fill();
+        }
+    }
+
+    class Seaweed {
+        constructor() {
+            this.x = Math.random() * width;
+            this.y = getSandY(this.x);
+            this.len = Math.random() * 200 + 100;
+            this.segments = 30;
+            this.phase = Math.random() * Math.PI * 2;
+            this.speed = Math.random() * 0.8 + 0.4;
+            this.baseWidth = Math.random() * 8 + 4;
+        }
+        draw(ctx, intensity) {
+            this.y = getSandY(this.x);
+            let grad = ctx.createLinearGradient(0, this.y, 0, this.y - this.len);
+            grad.addColorStop(0, lerpColor(hexToRgb('#003300'), hexToRgb('#228B22'), intensity));
+            grad.addColorStop(1, lerpColor(hexToRgb('#00FF88'), hexToRgb('#32CD32'), intensity));
+            
+            let points = [];
+            for (let i = 0; i <= this.segments; i++) {
+                let p = i / this.segments;
+                let swayX = Math.sin(time * this.speed + this.phase + p * 4) * 40 * p * p;
+                points.push({x: this.x + swayX, y: this.y - p * this.len, w: this.baseWidth * (1 - p)});
+            }
+            
+            ctx.beginPath();
+            for (let i = 0; i <= this.segments; i++) {
+                let p = points[i];
+                if (i === 0) ctx.moveTo(p.x - p.w/2, p.y);
+                else ctx.lineTo(p.x - p.w/2, p.y);
+            }
+            for (let i = this.segments; i >= 0; i--) {
+                let p = points[i];
+                ctx.lineTo(p.x + p.w/2, p.y);
+            }
+            ctx.closePath();
+            
+            ctx.fillStyle = grad;
+            if (intensity < 0.5) {
+                let glow = (0.5 - intensity) * 2;
+                ctx.shadowBlur = 15 * glow;
+                ctx.shadowColor = `rgb(0,255,136)`;
+            }
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    class Rock {
+        constructor() {
+            this.x = Math.random() * width;
+            this.y = getSandY(this.x);
+            this.w = Math.random() * 50 + 20;
+            this.h = Math.random() * 40 + 15;
+            this.colorDay = hexToRgb('#708090');
+            this.colorNight = hexToRgb('#0A1018');
+        }
+        draw(ctx, intensity) {
+            this.y = getSandY(this.x);
+            ctx.fillStyle = lerpColor(this.colorNight, this.colorDay, intensity);
+            ctx.beginPath();
+            ctx.ellipse(this.x, this.y - this.h/4, this.w, this.h, 0, Math.PI, 0);
+            ctx.fill();
+        }
+    }
+
+    class Bubble {
+        constructor(x, y) {
+            this.x = x !== undefined ? x : Math.random() * width;
+            this.y = y !== undefined ? y : height + Math.random() * 100;
+            this.r = Math.random() * 3 + 1;
+            this.speed = Math.random() * 0.5 + 0.5;
+            this.phase = Math.random() * Math.PI * 2;
+        }
+        update(dt) {
+            let fpsScale = dt * 60;
+            this.y -= this.speed * fpsScale;
+            this.x += Math.sin(time * 2 + this.phase) * 0.5 * fpsScale;
+            if (this.y < -10) {
+                this.y = height + 10;
+                this.x = Math.random() * width;
+            }
+        }
+        draw(ctx, intensity) {
+            ctx.strokeStyle = `rgba(255,255,255,${0.2 + 0.3 * intensity})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.r, 0, Math.PI*2);
+            ctx.stroke();
+            ctx.fillStyle = `rgba(255,255,255,${0.1 + 0.2 * intensity})`;
+            ctx.fill();
+        }
+    }
+
+    class Food {
+        constructor(x, y) {
+            this.x = x; this.y = y;
+            this.life = 1;
+            this.phase = Math.random() * Math.PI * 2;
+        }
+    }
+
+    class Sparkle {
+        constructor(x, y) {
+            this.x = x; this.y = y;
+            this.life = 1;
+        }
+        update(dt) { this.life -= 0.02 * dt * 60; }
+        draw(ctx) {
+            if (this.life <= 0) return;
+            ctx.fillStyle = `rgba(255, 255, 200, ${this.life})`;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, 3 * this.life, 0, Math.PI*2);
+            ctx.fill();
+        }
+    }
+    function createSparkle(x,y) { sparkles.push(new Sparkle(x,y)); }
+
+    class Boid {
+        constructor() {
+            this.id = boidIdCounter++;
+            this.pos = new Vector(Math.random() * width, Math.random() * height * 0.8);
+            this.vel = new Vector(Math.random()*2-1, Math.random()*2-1).setMag(2);
+            this.acc = new Vector(0,0);
+            this.size = Math.random() * 4 + 6;
+            this.maxSpeed = 3;
+            this.maxForce = 0.05;
+            this.currentMaxSpeed = this.maxSpeed;
+            this.phase = Math.random() * Math.PI * 2;
+            
+            if (Math.random() < 0.5) {
+                this.colorDay = hexToRgb('#FF8C00');
+                this.colorNight = hexToRgb('#FF00FF');
+            } else {
+                this.colorDay = hexToRgb('#1E90FF');
+                this.colorNight = hexToRgb('#00FFFF');
+            }
+        }
+        
+        flock(boids, predators, foods) {
+            let sep = new Vector(0,0), ali = new Vector(0,0), coh = new Vector(0,0);
+            let total = 0;
+            
+            for (let other of boids) {
+                let d = Math.hypot(this.pos.x - other.pos.x, this.pos.y - other.pos.y);
+                if (d > 0 && d < 60) {
+                    sep.add(new Vector((this.pos.x - other.pos.x)/d, (this.pos.y - other.pos.y)/d).div(d));
+                    ali.add(other.vel);
+                    coh.add(other.pos);
+                    total++;
+                }
+            }
+            
+            if (total > 0) {
+                sep.div(total).setMag(this.maxSpeed).sub(this.vel).limit(this.maxForce * 1.5);
+                ali.div(total).setMag(this.maxSpeed).sub(this.vel).limit(this.maxForce);
+                coh.div(total).sub(this.pos).setMag(this.maxSpeed).sub(this.vel).limit(this.maxForce);
+                this.acc.add(sep).add(ali).add(coh);
+            }
+            
+            // Flee predators
+            let flee = new Vector(0,0), fleeTotal = 0;
+            this.currentMaxSpeed = this.maxSpeed;
+            for (let pred of predators) {
+                let d = Math.hypot(this.pos.x - pred.pos.x, this.pos.y - pred.pos.y);
+                if (d < 250) {
+                    let mag = d || 1;
+                    flee.add(new Vector((this.pos.x - pred.pos.x)/mag, (this.pos.y - pred.pos.y)/mag).div(d));
+                    fleeTotal++;
+                }
+            }
+            if (fleeTotal > 0) {
+                this.currentMaxSpeed = this.maxSpeed * 2.5;
+                flee.div(fleeTotal).setMag(this.currentMaxSpeed).sub(this.vel).limit(this.maxForce * 6);
+                this.acc.add(flee);
+            }
+            
+            // Seek food
+            let targetFood = null, minD = Infinity;
+            for (let food of foods) {
+                if (food.life <= 0) continue;
+                let d = Math.hypot(this.pos.x - food.x, this.pos.y - food.y);
+                if (d < minD) { minD = d; targetFood = food; }
+            }
+            if (targetFood && minD < 400) {
+                let dx = targetFood.x - this.pos.x;
+                let dy = targetFood.y - this.pos.y;
+                let mag = Math.hypot(dx, dy);
+                if (mag > 0) {
+                    let seek = new Vector(dx/mag, dy/mag).setMag(this.maxSpeed).sub(this.vel).limit(this.maxForce * 3);
+                    this.acc.add(seek);
+                }
+                if (minD < 15) {
+                    targetFood.life = 0;
+                    createSparkle(targetFood.x, targetFood.y);
+                }
+            }
+            
+            // Bounds
+            let bounds = new Vector(0,0);
+            let margin = 60, turn = this.maxForce * 3;
+            if (this.pos.x < margin) bounds.x += turn;
+            if (this.pos.x > width - margin) bounds.x -= turn;
+            if (this.pos.y < margin) bounds.y += turn;
+            if (this.pos.y > getSandY(this.pos.x) - 20) bounds.y -= turn;
+            this.acc.add(bounds);
+        }
+        
+        update(dt) {
+            let fpsScale = dt * 60;
+            this.vel.add(this.acc).limit(this.currentMaxSpeed);
+            this.pos.add(new Vector(this.vel.x * fpsScale, this.vel.y * fpsScale));
+            this.acc.mult(0);
+        }
+        
+        draw(ctx, intensity) {
+            ctx.save();
+            ctx.translate(this.pos.x, this.pos.y);
+            ctx.rotate(Math.atan2(this.vel.y, this.vel.x));
+            
+            let grad = ctx.createLinearGradient(-this.size/2, 0, this.size/2, 0);
+            grad.addColorStop(0, lerpColor(this.colorNight, this.colorDay, intensity));
+            grad.addColorStop(1, '#FFF');
+            ctx.fillStyle = grad;
+            
+            if (intensity < 0.5) {
+                let glow = (0.5 - intensity) * 2 * (0.8 + 0.2 * Math.sin(time * 5 + this.phase));
+                ctx.shadowBlur = 10 * glow;
+                ctx.shadowColor = `rgb(${this.colorNight.join(',')})`;
+            }
+            
+            let wiggle = Math.sin(time * 15 + this.phase) * 0.6;
+            ctx.save();
+            ctx.translate(-this.size/2, 0);
+            ctx.rotate(wiggle);
+            ctx.beginPath();
+            ctx.moveTo(0,0);
+            ctx.lineTo(-this.size*0.6, -this.size*0.4);
+            ctx.lineTo(-this.size*0.4, 0);
+            ctx.lineTo(-this.size*0.6, this.size*0.4);
+            ctx.fill();
+            ctx.restore();
+            
+            ctx.beginPath();
+            ctx.ellipse(0, 0, this.size/2, this.size/3, 0, 0, Math.PI*2);
+            ctx.fill();
+            
+            ctx.beginPath();
+            ctx.moveTo(-this.size/4, 0);
+            ctx.lineTo(-this.size/2, this.size/2);
+            ctx.lineTo(this.size/4, this.size/4);
+            ctx.fill();
+            
+            ctx.fillStyle = '#000';
+            ctx.beginPath(); ctx.arc(this.size/3, -this.size/8, 1.5, 0, Math.PI*2); ctx.fill();
+            
+            ctx.restore();
+        }
+    }
+
+    class Predator {
+        constructor() {
+            this.pos = new Vector(Math.random() * width, height * 0.4);
+            this.vel = new Vector(Math.random()*2-1, Math.random()*2-1).setMag(1);
+            this.acc = new Vector(0,0);
+            this.maxSpeed = 1.2;
+            this.maxForce = 0.02;
+            this.size = 90;
+            this.colorDay = hexToRgb('#3A4F5A');
+            this.colorNight = hexToRgb('#111820');
+        }
+        update(dt) {
+            let fpsScale = dt * 60;
+            if (Math.random() < 0.01 * fpsScale) {
+                this.acc.add(new Vector(Math.random()*2-1, Math.random()*2-1).setMag(this.maxForce));
+            }
+            let margin = 150;
+            if (this.pos.x < margin) this.acc.x += this.maxForce;
+            if (this.pos.x > width - margin) this.acc.x -= this.maxForce;
+            if (this.pos.y < margin) this.acc.y += this.maxForce;
+            if (this.pos.y > getSandY(this.pos.x) - 50) this.acc.y -= this.maxForce * 2;
+
+            this.vel.add(this.acc).limit(this.maxSpeed);
+            this.pos.add(new Vector(this.vel.x * fpsScale, this.vel.y * fpsScale));
+            this.acc.mult(0);
+        }
+        draw(ctx, intensity) {
+            ctx.save();
+            ctx.translate(this.pos.x, this.pos.y);
+            ctx.rotate(Math.atan2(this.vel.y, this.vel.x));
+            
+            let c = lerpColor(this.colorNight, this.colorDay, intensity);
+            ctx.fillStyle = c;
+            let wiggle = Math.sin(time * 4) * 0.3;
+            
+            ctx.save();
+            ctx.translate(-this.size/2, 0);
+            ctx.rotate(wiggle);
+            ctx.beginPath();
+            ctx.moveTo(0,0); ctx.lineTo(-this.size*0.5, -this.size*0.4);
+            ctx.lineTo(-this.size*0.3, 0); ctx.lineTo(-this.size*0.5, this.size*0.4);
+            ctx.fill();
+            ctx.restore();
+            
+            ctx.beginPath(); ctx.moveTo(-this.size*0.2, -this.size*0.2);
+            ctx.lineTo(-this.size*0.4, -this.size*0.6); ctx.lineTo(this.size*0.1, -this.size*0.2); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(-this.size*0.2, this.size*0.2);
+            ctx.lineTo(-this.size*0.4, this.size*0.5); ctx.lineTo(this.size*0.1, this.size*0.2); ctx.fill();
+            
+            let grad = ctx.createLinearGradient(0, -this.size/4, 0, this.size/4);
+            grad.addColorStop(0, c);
+            grad.addColorStop(0.5, lerpColor(c, hexToRgb('#FFFFFF'), 0.1));
+            grad.addColorStop(1, c);
+            ctx.fillStyle = grad;
+            ctx.beginPath(); ctx.ellipse(0, 0, this.size/2, this.size/4, 0, 0, Math.PI*2); ctx.fill();
+            
+            ctx.fillStyle = '#FFF';
+            ctx.beginPath(); ctx.moveTo(this.size/2 - 10, 0); ctx.lineTo(this.size/2 - 15, 5); ctx.lineTo(this.size/2 - 5, 5); ctx.fill();
+            
+            ctx.fillStyle = intensity < 0.5 ? '#FF0000' : '#FF8800';
+            if (intensity < 0.5) {
+                ctx.shadowBlur = 10; ctx.shadowColor = '#FF0000';
+            }
+            ctx.beginPath(); ctx.arc(this.size/3, -this.size/8, 5, 0, Math.PI*2); ctx.fill();
+            
+            ctx.fillStyle = '#000'; ctx.shadowBlur = 0;
+            ctx.beginPath(); ctx.arc(this.size/3+1, -this.size/8, 2, 0, Math.PI*2); ctx.fill();
+            
+            ctx.restore();
+        }
+    }
+
+    class Crab {
+        constructor() {
+            this.x = width / 2;
+            this.dir = 1;
+            this.speed = 70;
+            this.phase = 0;
+            this.color = '#FF4500';
+            this.y = getSandY(this.x);
+        }
+        update(dt) {
+            this.x += this.dir * this.speed * dt;
+            if (this.x > width - 60) { this.x = width - 60; this.dir = -1; }
+            if (this.x < 60) { this.x = 60; this.dir = 1; }
+            this.y = getSandY(this.x);
+            this.phase += dt * 8;
+            
+            if (Math.random() < 0.01 * dt * 60) {
+                bubbles.push(new Bubble(this.x + this.dir * 25, this.y - 10));
+            }
+        }
+        draw(ctx, intensity) {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.scale(this.dir, 1);
+            
+            // Legs
+            ctx.lineWidth = 3; ctx.lineCap = 'round';
+            for (let i = 0; i < 3; i++) {
+                let move = Math.sin(this.phase + i * Math.PI/3) * 6;
+                ctx.strokeStyle = '#cc3300';
+                ctx.beginPath(); ctx.moveTo(-5 - i*4, -2); ctx.lineTo(-10 - i*6, 8 + i*2 - move); ctx.lineTo(-15 - i*8, 15 + i*2 - move); ctx.stroke();
+                ctx.strokeStyle = this.color;
+                ctx.beginPath(); ctx.moveTo(-5 - i*4, -2); ctx.lineTo(-10 - i*6, 10 + i*2 + move); ctx.lineTo(-15 - i*8, 17 + i*2 + move); ctx.stroke();
+            }
+            
+            // Back Claw
+            ctx.fillStyle = '#cc3300';
+            ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(15, -15); ctx.lineTo(20, -10); ctx.lineTo(10, 5); ctx.fill();
+            ctx.save(); ctx.translate(20, -12); ctx.rotate(Math.sin(this.phase)*0.2);
+            ctx.beginPath(); ctx.ellipse(0, 0, 8, 5, 0.5, 0, Math.PI*2); ctx.fill(); ctx.restore();
+
+            // Front Claw
+            ctx.fillStyle = this.color;
+            ctx.beginPath(); ctx.moveTo(10, -2); ctx.lineTo(20, -12); ctx.lineTo(28, -6); ctx.lineTo(15, 5); ctx.fill();
+            ctx.save(); ctx.translate(28, -8); ctx.rotate(Math.sin(this.phase+1)*0.2);
+            ctx.beginPath(); ctx.ellipse(0, 0, 9, 6, 0.3, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = '#8B0000'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(3, -4); ctx.lineTo(9, -5); ctx.stroke(); ctx.restore();
+            
+            // Body
+            ctx.fillStyle = this.color;
+            ctx.beginPath(); ctx.ellipse(0, -5, 15, 8, 0, 0, Math.PI * 2); ctx.fill();
+            
+            // Eyes
+            ctx.strokeStyle = this.color; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(8, -10); ctx.lineTo(10, -22); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(2, -12); ctx.lineTo(2, -24); ctx.stroke();
+            ctx.fillStyle = '#000';
+            ctx.beginPath(); ctx.arc(10, -22, 3, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(2, -24, 3, 0, Math.PI*2); ctx.fill();
+            
+            ctx.restore();
+        }
+    }
+
+    // --- INIT ---
+    function init() {
+        for (let i=0; i<60; i++) boids.push(new Boid());
+        for (let i=0; i<2; i++) predators.push(new Predator());
+        for (let i=0; i<10; i++) seaweeds.push(new Seaweed());
+        for (let i=0; i<15; i++) rocks.push(new Rock());
+        for (let i=0; i<100; i++) dust.push(new Dust());
+        for (let i=0; i<8; i++) rays.push(new Ray());
+        for (let i=0; i<30; i++) bubbles.push(new Bubble());
+        crab = new Crab();
+    }
+
+    window.addEventListener('mousedown', (e) => {
+        for (let i=0; i<10; i++) {
+            foods.push(new Food(e.clientX + (Math.random()*40-20), e.clientY + (Math.random()*40-20)));
+        }
+    });
+
+    // --- DRAW ENVIRONMENT ---
+    function drawSurface(ctx, intensity) {
+        ctx.fillStyle = lerpColor(hexToRgb('#0A1A2A'), hexToRgb('#50B4D4'), intensity);
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        for (let x = 0; x <= width; x += 20) {
+            let y = Math.sin(x * 0.02 + time * 2) * 5 + Math.sin(x * 0.05 - time * 3) * 2;
+            ctx.lineTo(x, y + 10);
+        }
+        ctx.lineTo(width, 0); ctx.fill();
+        
+        ctx.strokeStyle = `rgba(255,255,255,${0.3 * intensity})`;
+        ctx.lineWidth = 2; ctx.beginPath();
+        for (let x = 0; x <= width; x += 20) {
+            let y = Math.sin(x * 0.02 + time * 2) * 5 + Math.sin(x * 0.05 - time * 3) * 2;
+            if (x===0) ctx.moveTo(x, y+10); else ctx.lineTo(x, y+10);
+        }
+        ctx.stroke();
+    }
+
+    function drawSand(ctx, intensity) {
+        let grad = ctx.createLinearGradient(0, height - 150, 0, height);
+        grad.addColorStop(0, lerpColor(hexToRgb('#0A1018'), hexToRgb('#E4D8B4'), intensity));
+        grad.addColorStop(1, lerpColor(hexToRgb('#05080D'), hexToRgb('#C2B280'), intensity));
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.moveTo(0, height);
+        for (let x = 0; x <= width; x += 10) ctx.lineTo(x, getSandY(x));
+        ctx.lineTo(width, height); ctx.fill();
+        
+        ctx.strokeStyle = lerpColor(hexToRgb('#1A2530'), hexToRgb('#F5DEB3'), intensity);
+        ctx.lineWidth = 3; ctx.beginPath();
+        for (let x = 0; x <= width; x += 10) {
+            if (x === 0) ctx.moveTo(x, getSandY(x)); else ctx.lineTo(x, getSandY(x));
+        }
+        ctx.stroke();
+    }
+
+    function drawBackground(ctx, intensity) {
+        let grad = ctx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0, lerpColor(hexToRgb('#020611'), hexToRgb('#2A7B9B'), intensity));
+        grad.addColorStop(1, lerpColor(hexToRgb('#010308'), hexToRgb('#0D324D'), intensity));
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+    }
+
+    function updateFoods(dt) {
+        let fpsScale = dt * 60;
+        for (let i = foods.length - 1; i >= 0; i--) {
+            let f = foods[i];
+            f.y += 0.4 * fpsScale;
+            f.x += Math.sin(time * 3 + f.phase) * 0.5 * fpsScale;
+            if (f.y > getSandY(f.x)) f.life = 0;
+            if (f.life <= 0) foods.splice(i, 1);
+        }
+    }
+
+    function animate(now) {
+        requestAnimationFrame(animate);
+        let dt = (now - lastTime) / 1000;
+        lastTime = now;
+        if (dt > 0.1) dt = 0.1;
+        time += dt;
+        
+        // 60-second day/night cycle: peak at t=0, trough at t=30
+        let intensity = (Math.cos(time * Math.PI * 2 / 60) + 1) / 2;
+        
+        ctx.clearRect(0, 0, width, height);
+        
+        drawBackground(ctx, intensity);
+        drawSurface(ctx, intensity);
+        for (let ray of rays) ray.draw(ctx, intensity);
+        for (let d of dust) { d.update(dt); d.draw(ctx, intensity); }
+        
+        for (let sw of seaweeds) sw.draw(ctx, intensity);
+        for (let r of rocks) r.draw(ctx, intensity);
+        drawSand(ctx, intensity);
+        
+        if (Math.random() < 0.05 * dt * 60) {
+            let rx = Math.random() * width;
+            bubbles.push(new Bubble(rx, getSandY(rx)));
+        }
+        for (let b of bubbles) { b.update(dt); b.draw(ctx, intensity); }
+        
+        updateFoods(dt);
+        ctx.fillStyle = `rgb(255, 200, 100)`;
+        for (let f of foods) {
+            ctx.beginPath(); ctx.ellipse(f.x, f.y, 3, 1.5, Math.sin(time*5+f.phase), 0, Math.PI*2); ctx.fill();
+        }
+        
+        for (let i = sparkles.length-1; i>=0; i--) {
+            let s = sparkles[i]; s.update(dt); s.draw(ctx);
+            if (s.life <= 0) sparkles.splice(i, 1);
+        }
+        
+        for (let p of predators) { p.update(dt); p.draw(ctx, intensity); }
+        for (let b of boids) { b.flock(boids, predators, foods); b.update(dt); b.draw(ctx, intensity); }
+        
+        crab.update(dt);
+        crab.draw(ctx, intensity);
+        
+        if (intensity < 0.5) {
+            ctx.fillStyle = `rgba(0, 0, 30, ${(0.5 - intensity) * 0.4})`;
+            ctx.fillRect(0, 0, width, height);
+        }
+        
+        ctx.fillStyle = `rgba(255,255,255,${0.2 + 0.3 * intensity})`;
+        ctx.font = '14px sans-serif';
+        ctx.fillText('Click to feed the fish', 20, 30);
+    }
+
+    init();
+    requestAnimationFrame(animate);
+</script>
+</body>
+</html>

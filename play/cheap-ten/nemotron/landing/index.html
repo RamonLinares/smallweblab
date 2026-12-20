@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lumen</title>
+<style>
+/* ==== Reset ==== */
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+	font-family:system-ui,sans-serif;
+	line-height:1.6;
+	color:#333;
+	background:#fafafa;
+	padding-top:60px
+}
+a{text-decoration:none;color:inherit}
+ul{list-style:none}
+
+/* ==== Nav ==== */
+.navbar{
+	position:sticky;
+	top:0;
+	width:100%;
+	background:rgba(255,255,255,0.9);
+	z-index:100;
+	display:flex;
+	align-items:center;
+	padding:0 1rem;
+	height:60px
+}
+.nav-brand{font-weight:bold;font-size:1.2rem}
+.nav-links{display:flex;gap:1.5rem}
+.nav-links a{font-size:0.95rem}
+@media (max-width:600px){
+	.nav-links{display:none;position:absolute;top:100%;left:0;width:100%;background:var(--nav-bg,#fff);flex-direction:column;padding:1rem;max-height:0;overflow:hidden;transition:max-height .3s ease}
+	.nav-links.open{max-height:300px}
+	.hamburger{display:block;cursor:pointer}
+	.hamburger span{display:block;width:25px;height:3px;margin:5px auto;background:#333}
+}
+
+/* ==== Hero ==== */
+.hero{min-height:100vh;position:relative;display:flex;align-items:center;justify-content:center}
+.hero h1{font-size:3rem;font-weight:300;text-align:center}
+.hero-svg{width:300px;height:200px}
+@media (max-width:600px){.hero-svg{width:150px;height:100px}}
+
+/* ==== Features ==== */
+.features{padding:4rem 1rem}
+.card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1.5rem}
+.card{background:#fff;border:1px solid #e0e0e0;padding:1.5rem;text-align:center}
+
+/* ==== Specs ==== */
+.specs{padding:4rem 1rem}
+.specs table{width:100%;border-collapse:collapse}
+.specs th,.specs td{border:1px solid #ddd;padding:0.75rem;text-align:left}
+.specs th{width:40%}
+
+/* ==== Pricing ==== */
+.pricing{padding:4rem 1rem;text-align:center}
+.price-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:1rem}
+.price-card{background:#fff;padding:2rem 1.5rem;border:1px solid #e0e0e0;width:200px}
+.price-card h3{margin-bottom:0.5rem;font-size:1.1rem}
+.price-card .price{font-size:2rem;font-weight:bold;margin:0.5rem 0}
+.price-card .badge{display:inline-block;margin-left:0.5rem;font-size:0.8rem;background:#ffd300;color:#000;padding:0.2rem 0.5rem;border-radius:3px}
+@media (max-width:600px){.price-card{width:100%}}
+
+ /* ==== FAQ ==== */
+.faq{padding:4rem 1rem}
+.faq-list{margin-top:1rem}
+.faq-q{width:100%;text-align:left;background:none;border:none;font-size:1rem;cursor:pointer}
+.faq-a{max-height:0;overflow:hidden;transition:max-height .3s ease;background:#fafafa;padding:0.5rem}
+.faq-a.open{max-height:200px}
+
+/* ==== Footer ==== */
+footer{text-align:center;padding:2rem 1rem;font-size:0.85rem;color:#777}
+
+/* ==== Dark mode ==== */
+body.dark-mode{color:#f0f0f0;background:#121212}
+body.dark-mode .navbar{background:rgba(18,18,18,0.9)}
+body.dark-mode .specs th,body.dark-mode .specs td{border-color:#333}
+body.dark-mode footer{color:#aaa}
+</style>
+</head>
+<body class="light-mode" id="body">
+
+<!-- Nav -->
+<nav class="navbar" aria-label="Main">
+	<span class="nav-brand">Lumen</span>
+	<ul class="nav-links" id="nav-links">
+		<li><a href="#features">Features</a></li>
+		<li><a href="#specs">Specs</a></li>
+		<li><a href="#pricing">Pricing</a></li>
+		<li><a href="#faq">FAQ</a></li>
+	</ul>
+	<button class="hamburger" id="hamburger" aria-label="Menu">
+		<span></span><span></span><span></span>
+	</button>
+</nav>
+
+<!-- Hero -->
+<section id="hero" class="hero">
+	<h1>Light that follows your day.</h1>
+	<svg class="hero-svg" viewBox="0 0 300 200" aria-labelledby="lamp-title">
+		<g id="lamp">
+			<rect x="130" y="120" width="40" height="30" fill="#222" rx="3"/>
+			<circle id="light" cx="150" cy="80" r="20" fill="#f7c08a"/>
+			<defs>
+				<radialGradient id="glow" cx="50%" cy="50%">
+					<stop offset="0%" stop-color="#f7c08a"/>
+					<stop offset="100%" stop-color="transparent"/>
+				</radialGradient>
+			</defs>
+			<path d="M150 40 Q150 10 150 10" stroke="#555" stroke-width="2" fill="none"/>
+		</g>
+	</svg>
+</section>
+
+<!-- Features -->
+<section id="features" class="features">
+	<h2>Features</h2>
+	<div class="card-grid">
+		<div class="card"><h3>Circadian mode</h3><p>Adjusts colour temperature throughout the day.</p></div>
+		<div class="card"><h3>Focus timer</h3><p>Built‑in timer to help you concentrate.</p></div>
+		<div class="card"><h3>Wireless charging base</h3><p>Charge compatible devices simply by placing them on the base.</p></div>
+	</div>
+</section>
+
+<!-- Specs -->
+<section id="specs" class="specs">
+	<h2>Specs</h2>
+	<table>
+		<thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+		<tbody>
+			<tr><td>Brightness</td><td>800 lm</td></tr>
+			<tr><td>Colour temperature</td><td>2700–6500 K</td></tr>
+			<tr><td>Power</td><td>12 W</td></tr>
+			<tr><td>Height</td><td>45 cm</td></tr>
+			<tr><td>Weight</td><td>1.2 kg</td></tr>
+			<tr><td>Warranty</td><td>2 years</td></tr>
+		</tbody>
+	</table>
+</section>
+
+<!-- Pricing -->
+<section id="pricing" class="pricing">
+	<h2>Pricing</h2>
+	<div class="price-grid" id="price-grid">
+		<div class="price-card"><h3>Lumen</h3><span class="price" data-usd="$49">$49</span></div>
+		<div class="price-card"><h3>Lumen Pro</h3><span class="price" data-usd="$89">$89</span><span class="badge">Most popular</span></div>
+		<div class="price-card"><h3>Lumen Studio</h3><span class="price" data-usd="$129">$129</span></div>
+	</div>
+	<button id="currency-switch" aria-label="Switch currency">USD/EUR</button>
+</section>
+
+<!-- FAQ -->
+<section id="faq" class="faq">
+	<h2>FAQ</h2>
+	<ul class="faq-list">
+		<li>
+			<button class="faq-q" aria-controls="q1" aria-expanded="false">How do I adjust the brightness?</button>
+			<div class="faq-a" id="q1">Turn the dial on the base clockwise to increase brightness and counter‑clockwise to decrease.</div>
+		</li>
+		<li>
+			<button class="faq-q" aria-controls="q2" aria-expanded="false">Does the lamp remember my last setting?</button>
+			<div class="faq-a" id="q2">Yes, the lamp stores your preferred brightness and colour temperature.</div>
+		</li>
+		<li>
+			<button class="faq-q" aria-controls="q3" aria-expanded="false">Can I use the lamp while it’s charging?</button>
+			<div class="faq-a" id="q3">Yes, the lamp operates on mains power while connected.</div>
+		</li>
+		<li>
+			<button class="faq-q" aria-controls="q4" aria-expanded="false">What is the warranty period?</button>
+			<div class="faq-a" id="q4">Two years from the date of purchase, covering material and workmanship defects.</div>
+		</li>
+		<li>
+			<button class="faq-q" aria-controls="q5" aria-expanded="false">Is the wireless charging base compatible with all phones?</button>
+			<div class="faq-a" id="q5">It supports Qi‑standard devices; most modern smartphones work out‑of‑the‑box.</div>
+		</li>
+	</ul>
+</section>
+
+<footer>
+	© 2026 Lumen Labs
+</footer>
+
+<script>
+	// ==== Helper functions ====
+	function hexToRgb(hex){
+		const stripped = hex.replace('#','');
+		const bigint = parseInt(stripped,16);
+		return {r:(bigint>>16)&255,g:(bigint>>8)&255,b:bigint&255};
+	}
+	function lerpColor(c1,c2,t){
+		const r1=hexToRgb(c1).r,g1=hexToRgb(c1).g,b1=hexToRgb(c1).b;
+		const r2=hexToRgb(c2).r,g2=hexToRgb(c2).g,b2=hexToRgb(c2).b;
+		const r=Math.round(r1+(r2-r1)*t);
+		const g=Math.round(g1+(g2-g1)*t);
+		const b=Math.round(b1+(b2-b1)*t);
+		return `rgb(${r},${g},${b})`;
+	}
+
+	// ==== Hero light scroll ====
+	(()=>{
+		const hero = document.getElementById('hero');
+		const light = document.getElementById('light');
+		const warm = '#f7c08a';
+		const cool = '#e0e0e0';
+		function updateLight(){
+			const rect = hero.getBoundingClientRect();
+			const heroTop = rect.top + window.scrollY;
+			const heroHeight = rect.height;
+			const scrollY = window.scrollY;
+			const ratio = Math.min(Math.max((scrollY - heroTop)/heroHeight,0),1);
+			light.style.fill = lerpColor(warm, cool, ratio);
+		}
+		window.addEventListener('scroll',updateLight);
+		updateLight();
+	})();
+
+	// ==== Dark mode toggle ====
+	(()=>{
+		const body = document.body;
+		const darkKey = 'theme';
+		function applyTheme(){
+			const dark = localStorage.getItem(darkKey) === 'dark';
+			if(dark) body.classList.add('dark-mode');
+			else body.classList.remove('dark-mode');
+		}
+		applyTheme();
+		const tBtn = document.createElement('button');
+		tBtn.type='button';
+		tBtn.id='dark-mode-toggle';
+		tBtn.ariaLabel='Dark mode';
+		tBtn.textContent='Dark mode';
+		tBtn.addEventListener('click',()=>{
+			body.classList.toggle('dark-mode');
+			localStorage.setItem(darkKey, body.classList.contains('dark-mode') ? 'dark' : 'light');
+		});
+		footer.after(tBtn);
+	})();
+
+	// ==== USD/EUR switch ====
+	(()=>{
+		const switchBtn = document.getElementById('currency-switch');
+		const priceSpans = document.querySelectorAll('.price');
+		const currencyKey = 'currency';
+		function updatePrices(currency){
+			const rates = {usd:1,eur:0.92};
+			priceSpans.forEach(span=>{
+				const usd = parseFloat(span.getAttribute('data-usd'));
+				if(currency === 'eur'){
+					const eur = Math.round(usd * rates.eur);
+					span.textContent = `${eur} €`;
+				}else{
+					span.textContent = `$${usd}`;
+				}
+			});
+			switchBtn.textContent = currency === 'eur' ? 'USD/EUR' : 'USD/EUR';
+		}
+		const pref = localStorage.getItem(currencyKey);
+		if(pref === 'eur') updatePrices('eur');
+		else updatePrices('usd');
+		switchBtn.addEventListener('click',()=>{
+			const next = localStorage.getItem(currencyKey) === 'eur' ? 'usd' : 'eur';
+			localStorage.setItem(currencyKey, next);
+			updatePrices(next);
+		});
+	})();
+
+	// ==== FAQ accordion ====
+	(()=>{
+		const faqButtons = document.querySelectorAll('.faq-q');
+		function toggleAllClosed(){
+			faqButtons.forEach(b=> b.setAttribute('aria-expanded','false'));
+			document.querySelectorAll('.faq-a').forEach(a=> { a.classList.remove('open'); a.style.maxHeight='0'; });
+		}
+		faqButtons.forEach(b=>{
+			b.addEventListener('click',()=>{
+				toggleAllClosed();
+				const targetId = b.getAttribute('aria-controls');
+				const target = document.getElementById(targetId);
+				target.classList.add('open');
+				target.style.maxHeight = target.scrollHeight + 'px';
+				b.setAttribute('aria-expanded','true');
+			});
+		});
+	})();
+
+	// ==== Hamburger menu ====
+	(()=>{
+		const navLinks = document.getElementById('nav-links');
+		const hamburger = document.getElementById('hamburger');
+		function toggleNav(){
+			navLinks.classList.toggle('open');
+			hamburger.setAttribute('aria-expanded',navLinks.classList.contains('open'));
+		}
+		hamburger.addEventListener('click',toggleNav);
+		navLinks.querySelectorAll('a').forEach(a=>{
+			a.addEventListener('click',()=>{ navLinks.classList.remove('open'); hamburger.setAttribute('aria-expanded','false'); });
+		});
+	})();
+</script>
+</body>
+</html>

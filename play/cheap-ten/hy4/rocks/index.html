@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vector Space Rocks</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<script>
+(function () {
+  'use strict';
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  let width, height;
+
+  function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  /* ---------------- WebAudio ---------------- */
+  let audioCtx = null;
+  let thrustOsc = null, thrustGain = null;
+
+  function initAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playShoot() {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(220, audioCtx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.12);
+  }
+
+  function playExplosion(big) {
+    if (!audioCtx) return;
+    const dur = big ? 0.5 : 0.3;
+    const len = Math.floor(audioCtx.sampleRate * dur);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = big ? 800 : 1600;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    src.connect(filter).connect(gain).connect(audioCtx.destination);
+    src.start();
+  }
+
+  function setThrust(on) {
+    if (!audioCtx) return;
+    if (on && !thrustOsc) {
+      thrustOsc = audioCtx.createOscillator();
+      thrustGain = audioCtx.createGain();
+      thrustOsc.type = 'sawtooth';
+      thrustOsc.frequency.value = 70;
+      thrustGain.gain.value = 0;
+      thrustOsc.connect(thrustGain).connect(audioCtx.destination);
+      thrustOsc.start();
+      thrustGain.gain.setTargetAtTime(0.06, audioCtx.currentTime, 0.05);
+    } else if (!on && thrustOsc) {
+      thrustGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.04);
+      const osc = thrustOsc;
+      setTimeout(() => { try { osc.stop(); } catch (e) {} }, 200);
+      thrustOsc = null;
+    }
+  }
+
+  /* ---------------- Game State ---------------- */
+  const STATE_START = 0, STATE_PLAY = 1, STATE_PAUSE = 2, STATE_OVER = 3;
+  let state = STATE_START;
+  let score = 0;
+  let highScore = parseInt(localStorage.getItem('vectorSpaceRocksHighScore')) || 0;
+  let lives = 3;
+  let wave = 1;
+  let lastTime = 0;
+  let waveDelay = 0;
+
+  let ship, bullets, rocks, particles;
+
+  /* ---------------- Input ---------------- */
+  const keys = { ArrowLeft: false, ArrowRight: false, ArrowUp: false, Space: false };
+
+  window.addEventListener('keydown', e => {
+    if (['ArrowLeft','ArrowRight','ArrowUp','Space','KeyP','Enter'].includes(e.code)) e.preventDefault();
+    if (e.code === 'Enter') {
+      initAudio();
+      if (state === STATE_START || state === STATE_OVER) startGame();
+    }
+    if (e.code === 'KeyP' && !e.repeat) {
+      if (state === STATE_PLAY) { state = STATE_PAUSE; setThrust(false); }
+      else if (state === STATE_PAUSE) state = STATE_PLAY;
+    }
+    if (e.code === 'ArrowUp' && state === STATE_PLAY) setThrust(true);
+    if (keys.hasOwnProperty(e.code)) keys[e.code] = true;
+  });
+
+  window.addEventListener('keyup', e => {
+    if (e.code === 'ArrowUp') setThrust(false);
+    if (keys.hasOwnProperty(e.code)) keys[e.code] = false;
+  });
+
+  /* ---------------- Helpers ---------------- */
+  function wrappedDist(x1, y1, x2, y2) {
+    let dx = Math.abs(x1 - x2), dy = Math.abs(y1 - y2);
+    if (dx > width / 2) dx = width - dx;
+    if (dy > height / 2) dy = height - dy;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  function wrap(o) {
+    if (o.x < -o.r) o.x = width + o.r;
+    else if (o.x > width + o.r) o.x = -o.r;
+    if (o.y < -o.r) o.y = height + o.r;
+    else if (o.y > height + o.r) o.y = -o.r;
+  }
+
+  /* ---------------- Factories ---------------- */
+  function createShip() {
+    return { x: width / 2, y: height / 2, vx: 0, vy: 0, angle: 0, r: 15, invuln: 2, blink: 0 };
+  }
+
+  function createRock(x, y, level) {
+    const base = { 3: 55, 2: 28, 1: 14 }[level] || 14;
+    const verts = [];
+    const n = 8 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < n; i++) verts.push(base * (0.7 + Math.random() * 0.6));
+    const spd = 25 + Math.random() * 35 + (3 - level) * 15;
+    const dir = Math.random() * Math.PI * 2;
+    return {
+      x, y,
+      vx: Math.cos(dir) * spd,
+      vy: Math.sin(dir) * spd,
+      r: base,
+      level,
+      angle: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 1.6,
+      verts
+    };
+  }
+
+  function spawnWave() {
+    const count = 3 + wave; // wave 1 => 4, wave 2 => 5, ...
+    for (let i = 0; i < count; i++) {
+      let x, y, d;
+      do {
+        x = Math.random() * width;
+        y = Math.random() * height;
+        d = wrappedDist(x, y, ship.x, ship.y);
+      } while (d < 150);
+      rocks.push(createRock(x, y, 3));
+    }
+  }
+
+  function startGame() {
+    score = 0; lives = 3; wave = 1; waveDelay = 0;
+    ship = createShip();
+    bullets = []; rocks = []; particles = [];
+    spawnWave();
+    state = STATE_PLAY;
+    lastTime = performance.now();
+  }
+
+  function fireBullet() {
+    if (bullets.length >= 4) return;
+    const nx = ship.x + Math.cos(ship.angle) * ship.r;
+    const ny = ship.y + Math.sin(ship.angle) * ship.r;
+    const spd = 480;
+    bullets.push({
+      x: nx, y: ny,
+      vx: ship.vx + Math.cos(ship.angle) * spd,
+      vy: ship.vy + Math.sin(ship.angle) * spd,
+      r: 3, life: 1.3
+    });
+    playShoot();
+  }
+
+  function explode(x, y, count, spread) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = Math.random() * spread;
+      particles.push({
+        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        life: 0.4 + Math.random() * 0.5
+      });
+    }
+  }
+
+  function splitRock(index) {
+    const rock = rocks[index];
+    rocks.splice(index, 1);
+    if (rock.level > 1) {
+      for (let i = 0; i < 2; i++) {
+        const nr = createRock(rock.x, rock.y, rock.level - 1);
+        const a = Math.random() * Math.PI * 2;
+        nr.vx += Math.cos(a) * 70;
+        nr.vy += Math.sin(a) * 70;
+        rocks.push(nr);
+      }
+    }
+    explode(rock.x, rock.y, rock.level * 8 + 12, 100 + rock.level * 40);
+    playExplosion(rock.level === 3);
+    score += rock.level === 3 ? 20 : rock.level === 2 ? 50 : 100;
+  }
+
+  function loseLife() {
+    explode(ship.x, ship.y, 45, 220);
+    playExplosion(true);
+    lives--;
+    if (lives <= 0) {
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('vectorSpaceRocksHighScore', highScore);
+      }
+      state = STATE_OVER;
+      setThrust(false);
+    } else {
+      ship = createShip(); // centre, 2s invulnerability
+    }
+  }
+
+  /* ---------------- Update ---------------- */
+  function update(dt) {
+    if (state !== STATE_PLAY) return;
+
+    // Ship controls
+    if (keys.ArrowLeft) ship.angle -= 4 * dt;
+    if (keys.ArrowRight) ship.angle += 4 * dt;
+    if (keys.ArrowUp) {
+      ship.vx += Math.cos(ship.angle) * 320 * dt;
+      ship.vy += Math.sin(ship.angle) * 320 * dt;
+    }
+    ship.vx *= Math.pow(0.8, dt);   // slight drag
+    ship.vy *= Math.pow(0.8, dt);
+    ship.x += ship.vx * dt;
+    ship.y += ship.vy * dt;
+    wrap(ship);
+
+    if (ship.invuln > 0) {
+      ship.invuln -= dt;
+      ship.blink += dt;
+    }
+
+    if (keys.Space) fireBullet();
+
+    // Bullets
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      wrap(b);
+      if (b.life <= 0) bullets.splice(i, 1);
+    }
+
+    // Rocks
+    for (let i = 0; i < rocks.length; i++) {
+      const r = rocks[i];
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      r.angle += r.rotSpeed * dt;
+      wrap(r);
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Bullet <-> rock collisions
+    for (let bi = bullets.length - 1; bi >= 0; bi--) {
+      let removed = false;
+      for (let ri = 0; ri < rocks.length; ri++) {
+        if (wrappedDist(bullets[bi].x, bullets[bi].y, rocks[ri].x, rocks[ri].y) < bullets[bi].r + rocks[ri].r) {
+          bullets.splice(bi, 1);
+          splitRock(ri);
+          removed = true;
+          break;
+        }
+      }
+      if (removed) continue;
+    }
+
+    // Ship <-> rock collisions
+    if (ship.invuln <= 0) {
+      for (let ri = 0; ri < rocks.length; ri++) {
+        if (wrappedDist(ship.x, ship.y, rocks[ri].x, rocks[ri].y) < ship.r + rocks[ri].r) {
+          loseLife();
+          break;
+        }
+      }
+    }
+
+    // Wave progression
+    if (rocks.length === 0) {
+      waveDelay += dt;
+      if (waveDelay > 2) {
+        wave++;
+        spawnWave();
+        waveDelay = 0;
+      }
+    } else {
+      waveDelay = 0;
+    }
+  }
+
+  /* ---------------- Draw ---------------- */
+  function drawShip() {
+    if (ship.invuln > 0 && Math.floor(ship.blink * 10) % 2 === 0) return;
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(ship.angle);
+    ctx.strokeStyle = '#0ff';
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = '#0ff';
+    ctx.beginPath();
+    ctx.moveTo(ship.r, 0);
+    ctx.lineTo(-ship.r, -ship.r * 0.72);
+    ctx.lineTo(-ship.r * 0.4, 0);
+    ctx.lineTo(-ship.r, ship.r * 0.72);
+    ctx.closePath();
+    ctx.stroke();
+
+    if (keys.ArrowUp && state === STATE_PLAY) {
+      ctx.strokeStyle = '#ff8800';
+      ctx.shadowColor = '#ff8800';
+      ctx.beginPath();
+      ctx.moveTo(-ship.r * 0.5, -ship.r * 0.3);
+      ctx.lineTo(-ship.r * 1.9 - Math.random() * 8, 0);
+      ctx.lineTo(-ship.r * 0.5, ship.r * 0.3);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawRock(r) {
+    ctx.save();
+    ctx.translate(r.x, r.y);
+    ctx.rotate(r.angle);
+    ctx.strokeStyle = '#bdbdbd';
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 6;
+    ctx.shadowColor = '#fff';
+    ctx.beginPath();
+    for (let i = 0; i < r.verts.length; i++) {
+      const a = (i / r.verts.length) * Math.PI * 2;
+      const x = Math.cos(a) * r.verts[i];
+      const y = Math.sin(a) * r.verts[i];
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, width, height);
+
+    if (state === STATE_START) {
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = '#0ff';
+      ctx.font = 'bold 64px monospace';
+      ctx.fillText('VECTOR SPACE ROCKS', width / 2, height / 2 - 50);
+      ctx.shadowBlur = 0;
+      ctx.font = '24px monospace';
+      ctx.fillText('Press Enter to start', width / 2, height / 2 + 20);
+      ctx.fillText('High Score: ' + highScore, width / 2, height / 2 + 60);
+      return;
+    }
+
+    // Particles
+    ctx.shadowBlur = 0;
+    particles.forEach(p => {
+      ctx.fillStyle = '#fff';
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillRect(p.x, p.y, 2, 2);
+    });
+    ctx.globalAlpha = 1;
+
+    // Bullets
+    bullets.forEach(b => {
+      ctx.strokeStyle = '#ff0';
+      ctx.lineWidth = 2;
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = '#ff0';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.shadowBlur = 0;
+
+    rocks.forEach(drawRock);
+    if (state === STATE_PLAY || state === STATE_PAUSE) drawShip();
+
+    // HUD
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'left';
+    ctx.font = '20px monospace';
+    ctx.fillText('SCORE: ' + score, 20, 30);
+    ctx.fillText('WAVE: ' + wave, 20, 55);
+    ctx.fillText('LIVES: ' + lives, 20, 80);
+
+    if (state === STATE_PAUSE) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.font = '48px monospace';
+      ctx.fillText('PAUSED', width / 2, height / 2);
+      ctx.font = '20px monospace';
+      ctx.fillText('Press P to resume', width / 2, height / 2 + 40);
+    } else if (state === STATE_OVER) {
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.font = '48px monospace';
+      ctx.fillText('GAME OVER', width / 2, height / 2 - 40);
+      ctx.font = '28px monospace';
+      ctx.fillText('Score: ' + score, width / 2, height / 2 + 10);
+      ctx.fillText('High Score: ' + highScore, width / 2, height / 2 + 50);
+      ctx.font = '20px monospace';
+      ctx.fillText('Press Enter to play again', width / 2, height / 2 + 100);
+    }
+  }
+
+  /* ---------------- Loop ---------------- */
+  function loop(t) {
+    const dt = Math.min((t - lastTime) / 1000, 0.05);
+    lastTime = t;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

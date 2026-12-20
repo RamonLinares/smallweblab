@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vector Void</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #05060e;
+  }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     Constants & helpers
+     ========================================================= */
+  const TAU = Math.PI * 2;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const pad = (n, len) => {
+    let s = String(Math.max(0, Math.floor(n)));
+    while (s.length < len) s = '0' + s;
+    return s;
+  };
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  const MAX_BULLETS   = 4;
+  const THRUST_ACC    = 300;
+  const DRAG          = 0.55;
+  const MAX_SPEED     = 430;
+  const TURN_SPEED    = 3.8;
+  const BULLET_SPEED  = 560;
+  const FIRE_CD       = 0.16;
+  const SHIP_R        = 15;
+  const SAFE_DIST     = 150;
+  const INVULN_TIME   = 2.0;
+
+  const HS_KEY = 'vectorVoid.highScore.v1';
+
+  const ROCK_DEF = [
+    { r: 46, speed: [40, 80],   pts: 20,  color: '#ff7a59' },
+    { r: 27, speed: [60, 110],  pts: 50,  color: '#ffab6b' },
+    { r: 15, speed: [90, 160],  pts: 100, color: '#ffd39b' }
+  ];
+
+  /* =========================================================
+     State
+     ========================================================= */
+  let W = 1, H = 1, DPR = 1;
+  let time = 0;
+  let lastTs = 0;
+
+  let stars = [];
+  let bullets = [];
+  let rocks = [];
+  let particles = [];
+  let shockwaves = [];
+
+  let waveDelay = -1;
+  let fireCooldown = 0;
+
+  const ship = {
+    x: 0, y: 0, vx: 0, vy: 0,
+    angle: -Math.PI / 2,
+    alive: false,
+    thrusting: false,
+    invuln: 0
+  };
+
+  const Game = {
+    state: 'start',       // start | playing | paused | gameover
+    score: 0,
+    high: 0,
+    lives: 3,
+    wave: 1,
+    newHigh: false,
+    lock: 0
+  };
+
+  const keys = { left: false, right: false, up: false, space: false };
+
+  /* =========================================================
+     Storage
+     ========================================================= */
+  function loadHigh() {
+    try {
+      const v = parseInt(window.localStorage.getItem(HS_KEY), 10);
+      return (isNaN(v) || v < 0) ? 0 : v;
+    } catch (e) {
+      return 0;
+    }
+  }
+  function saveHigh() {
+    try {
+      window.localStorage.setItem(HS_KEY, String(Game.high));
+    } catch (e) { /* storage unavailable */ }
+  }
+  Game.high = loadHigh();
+
+  /* =========================================================
+     Canvas / stars
+     ========================================================= */
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(W * DPR));
+    canvas.height = Math.max(1, Math.round(H * DPR));
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    makeStars();
+  }
+
+  function makeStars() {
+    stars = [];
+    const count = Math.min(280, Math.round((W * H) / 9000));
+    for (let i = 0; i < count; i++) {
+      stars.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: rand(0.6, 1.9),
+        a: rand(0.15, 0.7),
+        tw: rand(0, TAU),
+        sp: rand(0.4, 1.8)
+      });
+    }
+  }
+
+  /* =========================================================
+     Geometry helpers
+     ========================================================= */
+  function wrapObj(o, m) {
+    const spanX = W + 2 * m;
+    const spanY = H + 2 * m;
+    if (o.x < -m) o.x += spanX;
+    else if (o.x > W + m) o.x -= spanX;
+    if (o.y < -m) o.y += spanY;
+    else if (o.y > H + m) o.y -= spanY;
+  }
+
+  function safeRandomPoint(r) {
+    const pad = r + 4;
+    let best = null, bestD = -1;
+    for (let i = 0; i < 60; i++) {
+      const x = rand(pad, Math.max(pad + 1, W - pad));
+      const y = rand(pad, Math.max(pad + 1, H - pad));
+      let d = Infinity;
+      if (ship.alive) {
+        const dx = x - ship.x, dy = y - ship.y;
+        d = Math.sqrt(dx * dx + dy * dy);
+      }
+      if (d >= SAFE_DIST) return { x: x, y: y };
+      if (d > bestD) { bestD = d; best = { x: x, y: y }; }
+    }
+    return best || { x: W / 2, y: H / 2 };
+  }
+
+  function ensureAwayFromShip(x, y) {
+    if (!ship.alive) return { x: x, y: y };
+    let dx = x - ship.x;
+    let dy = y - ship.y;
+    let d = Math.sqrt(dx * dx + dy * dy);
+    if (d >= SAFE_DIST) return { x: x, y: y };
+    if (d < 0.0001) {
+      const a = Math.random() * TAU;
+      dx = Math.cos(a); dy = Math.sin(a); d = 1;
+    }
+    const ux = dx / d, uy = dy / d;
+    const nx = clamp(ship.x + ux * (SAFE_DIST + 10), 20, W - 20);
+    const ny = clamp(ship.y + uy * (SAFE_DIST + 10), 20, H - 20);
+    return { x: nx, y: ny };
+  }
+
+  /* =========================================================
+     Rocks
+     ========================================================= */
+  function makeShape(size) {
+    const n = size === 0 ? 12 : (size === 1 ? 10 : 8);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      pts.push({
+        a: (i / n) * TAU + rand(-0.12, 0.12),
+        d: rand(0.74, 1.06)
+      });
+    }
+    return pts;
+  }
+
+  function spawnRock(size, x, y) {
+    const def = ROCK_DEF[size];
+    const a = Math.random() * TAU;
+    const sp = rand(def.speed[0], def.speed[1]);
+    rocks.push({
+      x: x, y: y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      r: def.r,
+      size: size,
+      angle: Math.random() * TAU,
+      spin: rand(-1.6, 1.6),
+      shape: makeShape(size),
+      color: def.color,
+      pts: def.pts
+    });
+  }
+
+  function splitRock(rock) {
+    const next = rock.size + 1;
+    if (next > 2) return;
+    for (let i = 0; i < 2; i++) {
+      let p = { x: rock.x + rand(-12, 12), y: rock.y + rand(-12, 12) };
+      p = ensureAwayFromShip(p.x, p.y);
+      spawnRock(next,
+        clamp(p.x, 12, Math.max(13, W - 12)),
+        clamp(p.y, 12, Math.max(13, H - 12)));
+    }
+  }
+
+  function destroyRock(rock) {
+    const idx = rocks.indexOf(rock);
+    if (idx >= 0) rocks.splice(idx, 1);
+    Game.score += rock.pts;
+    makeExplosion(rock.x, rock.y, rock.color, rock.r);
+    playExplosionSound(rock.r);
+    splitRock(rock);
+  }
+
+  function updateRocks(dt) {
+    for (let i = 0; i < rocks.length; i++) {
+      const r = rocks[i];
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      r.angle += r.spin * dt;
+      wrapObj(r, r.r);
+    }
+  }
+
+  function spawnWave(n) {
+    const count = 3 + n; // wave 1 -> 4 large rocks
+    for (let i = 0; i < count; i++) {
+      const p = safeRandomPoint(ROCK_DEF[0].r);
+      spawnRock(0, p.x, p.y);
+    }
+  }
+
+  function updateWave(dt) {
+    if (rocks.length === 0) {
+      if (waveDelay < 0) waveDelay = 1.6;
+      waveDelay -= dt;
+      if (waveDelay <= 0) {
+        waveDelay = -1;
+        Game.wave++;
+        spawnWave(Game.wave);
+      }
+    } else {
+      waveDelay = -1;
+    }
+  }
+
+  /* =========================================================
+     Ship
+     ========================================================= */
+  function respawnShip() {
+    ship.x = W / 2;
+    ship.y = H / 2;
+    ship.vx = 0;
+    ship.vy = 0;
+    ship.angle = -Math.PI / 2;
+    ship.alive = true;
+    ship.thrusting = false;
+    ship.invuln = INVULN_TIME;
+  }
+
+  function updateShip(dt) {
+    if (keys.left) ship.angle -= TURN_SPEED * dt;
+    if (keys.right) ship.angle += TURN_SPEED * dt;
+
+    ship.thrusting = !!keys.up;
+    if (ship.thrusting) {
+      ship.vx += Math.cos(ship.angle) * THRUST_ACC * dt;
+      ship.vy += Math.sin(ship.angle) * THRUST_ACC * dt;
+    }
+
+    const damp = Math.exp(-DRAG * dt);
+    ship.vx *= damp;
+    ship.vy *= damp;
+
+    const sp = Math.sqrt(ship.vx * ship.vx + ship.vy * ship.vy);
+    if (sp > MAX_SPEED) {
+      ship.vx = (ship.vx / sp) * MAX_SPEED;
+      ship.vy = (ship.vy / sp) * MAX_SPEED;
+    }
+
+    ship.x += ship.vx * dt;
+    ship.y += ship.vy * dt;
+    wrapObj(ship, SHIP_R);
+
+    if (ship.invuln > 0) {
+      ship.invuln -= dt;
+      if (ship.invuln < 0) ship.invuln = 0;
+    }
+
+    if (keys.space && fireCooldown <= 0 && bullets.length < MAX_BULLETS) {
+      fireBullet();
+    }
+  }
+
+  function fireBullet() {
+    const a = ship.angle;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    bullets.push({
+      x: ship.x + ca * (SHIP_R + 2),
+      y: ship.y + sa * (SHIP_R + 2),
+      vx: ship.vx + ca * BULLET_SPEED,
+      vy: ship.vy + sa * BULLET_SPEED,
+      life: 1.8
+    });
+    fireCooldown = FIRE_CD;
+    playShootSound();
+  }
+
+  function destroyShip() {
+    if (!ship.alive) return;
+    ship.alive = false;
+    ship.thrusting = false;
+    makeShipExplosion(ship.x, ship.y);
+    playShipExplosionSound();
+    Game.lives--;
+    if (Game.lives <= 0) {
+      gameOver();
+    } else {
+      respawnShip();
+    }
+  }
+
+  function gameOver() {
+    Game.state = 'gameover';
+    Game.lock = 0.9;
+    Game.newHigh = false;
+    if (Game.score > Game.high) {
+      Game.high = Game.score;
+      Game.newHigh = true;
+      saveHigh();
+    }
+    setThrustSound(false);
+  }
+
+  function startGame() {
+    Game.score = 0;
+    Game.lives = 3;
+    Game.wave = 1;
+    Game.newHigh = false;
+    Game.lock = 0;
+
+    bullets.length = 0;
+    rocks.length = 0;
+    particles.length = 0;
+    shockwaves.length = 0;
+
+    waveDelay = -1;
+    fireCooldown = 0;
+
+    respawnShip();
+    spawnWave(1);
+
+    Game.state = 'playing';
+  }
+
+  /* =========================================================
+     Bullets
+     ========================================================= */
+  function updateBullets(dt) {
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      wrapObj(b, 4);
+      if (b.life <= 0) bullets.splice(i, 1);
+    }
+  }
+
+  /* =========================================================
+     Collisions
+     ========================================================= */
+  function handleCollisions() {
+    // bullets vs rocks
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      for (let j = rocks.length - 1; j >= 0; j--) {
+        const r = rocks[j];
+        const rr = r.r * 0.9 + 3;
+        const dx = b.x - r.x, dy = b.y - r.y;
+        if (dx * dx + dy * dy < rr * rr) {
+          bullets.splice(i, 1);
+          destroyRock(r);
+          break;
+        }
+      }
+    }
+
+    // ship vs rocks
+    if (ship.alive && ship.invuln <= 0) {
+      for (let j = rocks.length - 1; j >= 0; j--) {
+        const r = rocks[j];
+        const rr = r.r * 0.9 + 9;
+        const dx = ship.x - r.x, dy = ship.y - r.y;
+        if (dx * dx + dy * dy < rr * rr) {
+          destroyShip();
+          break;
+        }
+      }
+    }
+  }
+
+  /* =========================================================
+     Particles & shockwaves
+     ========================================================= */
+  function addShockwave(x, y, r0, r1, color, life) {
+    shockwaves.push({ x: x, y: y, rad: r0, r0: r0, r1: r1, life: life, maxLife: life, color: color });
+  }
+
+  function makeExplosion(x, y, color, r) {
+    const n = Math.round(8 + r * 0.35);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU;
+      const sp = rand(40, 60 + r * 3.5);
+      const life = rand(0.35, 0.9);
+      particles.push({
+        x: x, y: y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: life, maxLife: life,
+        size: rand(1.2, 2.8),
+        color: color
+      });
+    }
+    addShockwave(x, y, r * 0.4, r * 2.6, color, 0.42);
+  }
+
+  function makeShipExplosion(x, y) {
+    const cols = ['#8ff9ff', '#ffffff', '#ffd479', '#ff9a6b'];
+    for (let i = 0; i < 48; i++) {
+      const a = Math.random() * TAU;
+      const sp = rand(30, 330);
+      const life = rand(0.4, 1.3);
+      particles.push({
+        x: x, y: y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: life, maxLife: life,
+        size: rand(1.2, 3.4),
+        color: cols[(Math.random() * cols.length) | 0]
+      });
+    }
+    addShockwave(x, y, 8, 170, '#8ff9ff', 0.6);
+    addShockwave(x, y, 4, 90, '#ffffff', 0.35);
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const d = Math.exp(-2.2 * dt);
+      p.vx *= d;
+      p.vy *= d;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function updateShockwaves(dt) {
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const s = shockwaves[i];
+      s.life -= dt;
+      if (s.life <= 0) { shockwaves.splice(i, 1); continue; }
+      const t = 1 - s.life / s.maxLife;
+      s.rad = s.r0 + (s.r1 - s.r0) * t;
+    }
+  }
+
+  /* =========================================================
+     Audio (WebAudio only, no files)
+     ========================================================= */
+  let actx = null;
+  let audioOut = null;
+  let noiseBuf = null;
+  let thrustNode = null;
+
+  function ensureAudio() {
+    if (actx) {
+      if (actx.state === 'suspended') { actx.resume().catch(function () {}); }
+      return;
+    }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      actx = new AC();
+    } catch (e) {
+      actx = null;
+      return;
+    }
+
+    try {
+      audioOut = actx.createDynamicsCompressor();
+      audioOut.threshold.value = -14;
+      audioOut.knee.value = 12;
+      audioOut.ratio.value = 8;
+      audioOut.attack.value = 0.003;
+      audioOut.release.value = 0.2;
+      audioOut.connect(actx.destination);
+
+      const len = Math.floor(actx.sampleRate * 1.5);
+      noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+      const src = actx.createBufferSource();
+      src.buffer = noiseBuf;
+      src.loop = true;
+      const filt = actx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 340;
+      filt.Q.value = 0.9;
+      const gain = actx.createGain();
+      gain.gain.value = 0;
+      src.connect(filt);
+      filt.connect(gain);
+      gain.connect(audioOut);
+      src.start(0);
+      thrustNode = { gain: gain, filt: filt };
+    } catch (e) {
+      // audio not available — game continues silently
+    }
+
+    if (actx.state === 'suspended') { actx.resume().catch(function () {}); }
+  }
+
+  function setThrustSound(on) {
+    if (!actx || !thrustNode) return;
+    const t = actx.currentTime;
+    const target = on ? 0.05 : 0.0;
+    thrustNode.gain.gain.setTargetAtTime(target, t, 0.06);
+    thrustNode.filt.frequency.setTargetAtTime(on ? 620 : 300, t, 0.09);
+  }
+
+  function playShootSound() {
+    if (!actx || !audioOut) return;
+    const t = actx.currentTime;
+    const o = actx.createOscillator();
+    o.type = 'square';
+    o.frequency.setValueAtTime(780, t);
+    o.frequency.exponentialRampToValueAtTime(180, t + 0.08);
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.085, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    o.connect(g);
+    g.connect(audioOut);
+    o.start(t);
+    o.stop(t + 0.13);
+  }
+
+  function playExplosionSound(r) {
+    if (!actx || !audioOut || !noiseBuf) return;
+    const t = actx.currentTime;
+    const dur = 0.22 + r * 0.004;
+
+    const src = actx.createBufferSource();
+    src.buffer = noiseBuf;
+    const filt = actx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(1700, t);
+    filt.frequency.exponentialRampToValueAtTime(140, t + dur);
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.min(0.28, 0.09 + r * 0.004), t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(audioOut);
+    src.start(t);
+    src.stop(t + dur + 0.05);
+
+    const o = actx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + dur * 0.85);
+    const og = actx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.15, t + 0.012);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(og);
+    og.connect(audioOut);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  function playShipExplosionSound() {
+    if (!actx || !audioOut || !noiseBuf) return;
+    const t = actx.currentTime;
+    const dur = 0.75;
+
+    const src = actx.createBufferSource();
+    src.buffer = noiseBuf;
+    const filt = actx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(2400, t);
+    filt.frequency.exponentialRampToValueAtTime(90, t + dur);
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.32, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(audioOut);
+    src.start(t);
+    src.stop(t + dur + 0.05);
+
+    const o = actx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(320, t);
+    o.frequency.exponentialRampToValueAtTime(40, t + dur * 0.8);
+    const og = actx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.14, t + 0.02);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.9);
+    o.connect(og);
+    og.connect(audioOut);
+    o.start(t);
+    o.stop(t + dur);
+  }
+
+  /* =========================================================
+     Update
+     ========================================================= */
+  function update(dt) {
+    if (Game.lock > 0) Game.lock -= dt;
+    if (fireCooldown > 0) fireCooldown -= dt;
+
+    updateParticles(dt);
+    updateShockwaves(dt);
+
+    if (Game.state === 'start') {
+      updateRocks(dt);
+      setThrustSound(false);
+      return;
+    }
+
+    if (Game.state !== 'playing') {
+      setThrustSound(false);
+      return;
+    }
+
+    updateShip(dt);
+    updateBullets(dt);
+    updateRocks(dt);
+    handleCollisions();
+    updateWave(dt);
+
+    setThrustSound(ship.alive && ship.thrusting);
+  }
+
+  /* =========================================================
+     Draw
+     ========================================================= */
+  function drawStars(t) {
+    ctx.fillStyle = '#cfe6ff';
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      const a = s.a * (0.6 + 0.4 * Math.sin(t * s.sp + s.tw));
+      ctx.globalAlpha = a > 0 ? a : 0;
+      ctx.fillRect(s.x, s.y, s.r, s.r);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawShockwaves() {
+    for (let i = 0; i < shockwaves.length; i++) {
+      const s = shockwaves[i];
+      const t = Math.max(0, s.life / s.maxLife);
+      ctx.globalAlpha = t * 0.55;
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.rad, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawParticles() {
+    if (particles.length === 0) return;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const t = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = t;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.35 + 0.65 * t), 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function drawRocks() {
+    for (let i = 0; i < rocks.length; i++) {
+      const r = rocks[i];
+      ctx.save();
+      ctx.translate(r.x, r.y);
+      ctx.rotate(r.angle);
+      ctx.beginPath();
+      const s = r.shape;
+      for (let k = 0; k < s.length; k++) {
+        const p = s[k];
+        const x = Math.cos(p.a) * r.r * p.d;
+        const y = Math.sin(p.a) * r.r * p.d;
+        if (k === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = 0.16;
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawBullets() {
+    for (let i = 0; i < bullets.length; i++) {
+      const b = bullets[i];
+      const tx = b.x - b.vx * 0.018;
+      const ty = b.y - b.vy * 0.018;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(tx, ty);
+      ctx.strokeStyle = '#e8fbff';
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawShip() {
+    if (!ship.alive) return;
+    if (ship.invuln > 0 && Math.floor(time * 10) % 2 === 0) return;
+
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(ship.angle);
+
+    // shield ring while invulnerable
+    if (ship.invuln > 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, SHIP_R * 1.7, 0, TAU);
+      ctx.strokeStyle = 'rgba(143, 249, 255, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // thruster flame
+    if (ship.thrusting) {
+      const flick = 0.7 + Math.random() * 0.6;
+      const fl = SHIP_R * (1.5 + flick * 0.8);
+      ctx.beginPath();
+      ctx.moveTo(-SHIP_R * 0.75, -SHIP_R * 0.34);
+      ctx.lineTo(-fl, 0);
+      ctx.lineTo(-SHIP_R * 0.75, SHIP_R * 0.34);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(-fl, 0, -SHIP_R * 0.75, 0);
+      g.addColorStop(0, 'rgba(255, 110, 60, 0.12)');
+      g.addColorStop(0.6, 'rgba(255, 190, 90, 0.65)');
+      g.addColorStop(1, 'rgba(255, 245, 190, 0.98)');
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+
+    // hull
+    ctx.beginPath();
+    ctx.moveTo(SHIP_R, 0);
+    ctx.lineTo(-SHIP_R * 0.72, SHIP_R * 0.62);
+    ctx.lineTo(-SHIP_R * 0.38, 0);
+    ctx.lineTo(-SHIP_R * 0.72, -SHIP_R * 0.62);
+    ctx.closePath();
+    ctx.strokeStyle = '#8ff9ff';
+    ctx.globalAlpha = 0.2;
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+  function drawHUD() {
+    ctx.save();
+    ctx.textBaseline = 'top';
+
+    ctx.font = '600 18px ' + MONO;
+    ctx.fillStyle = '#9fd8ff';
+    ctx.textAlign = 'left';
+    ctx.fillText('SCORE ' + pad(Game.score, 6), 28, 26);
+
+    ctx.textAlign = 'right';
+    ctx.fillText('WAVE ' + Game.wave, W - 28, 26);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd479';
+    ctx.fillText('HIGH ' + pad(Math.max(Game.high, Game.score), 6), W / 2, 26);
+
+    ctx.textAlign = 'left';
+    ctx.font = '600 13px ' + MONO;
+    ctx.fillStyle = 'rgba(159, 216, 255, 0.65)';
+    ctx.fillText('LIVES', 30, H - 58);
+
+    for (let i = 0; i < Game.lives; i++) {
+      const x = 42 + i * 26;
+      const y = H - 32;
+      const s = 9;
+      ctx.beginPath();
+      ctx.moveTo(x + s, y);
+      ctx.lineTo(x - s * 0.75, y + s * 0.62);
+      ctx.lineTo(x - s * 0.35, y);
+      ctx.lineTo(x - s * 0.75, y - s * 0.62);
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(143, 249, 255, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawStartScreen() {
+    ctx.fillStyle = 'rgba(5, 6, 14, 0.58)';
+    ctx.fillRect(0, 0, W, H);
+
+    const cx = W / 2;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // title
+    const ty = H * 0.32;
+    ctx.save();
+    ctx.font = '700 ' + Math.round(Math.min(W * 0.09, 120)) + 'px ' + MONO;
+    ctx.shadowColor = 'rgba(120, 240, 255, 0.9)';
+    ctx.shadowBlur = 30;
+    ctx.fillStyle = '#d9fbff';
+    ctx.fillText('VECTOR VOID', cx, ty);
+    ctx.restore();
+
+    // subtitle
+    ctx.font = '500 17px ' + MONO;
+    ctx.fillStyle = 'rgba(150, 210, 255, 0.7)';
+    ctx.fillText('A  S P A C E - R O C K  S H O O T E R', cx, ty + 86);
+
+    // press enter
+    const blink = 0.55 + 0.45 * Math.sin(time * 3.5);
+    ctx.globalAlpha = blink;
+    ctx.font = '600 26px ' + MONO;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('PRESS ENTER TO START', cx, H * 0.55);
+    ctx.globalAlpha = 1;
+
+    // high score
+    ctx.font = '600 20px ' + MONO;
+    ctx.fillStyle = '#ffd479';
+    ctx.fillText('HIGH SCORE  ' + pad(Game.high, 6), cx, H * 0.65);
+
+    // controls
+    ctx.font = '500 15px ' + MONO;
+    ctx.fillStyle = 'rgba(140, 180, 220, 0.6)';
+    ctx.fillText('LEFT / RIGHT  ROTATE      UP  THRUST      SPACE  FIRE      P  PAUSE', cx, H - 60);
+  }
+
+  function drawPause() {
+    ctx.fillStyle = 'rgba(5, 6, 14, 0.55)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.save();
+    ctx.font = '700 72px ' + MONO;
+    ctx.shadowColor = 'rgba(120, 240, 255, 0.85)';
+    ctx.shadowBlur = 26;
+    ctx.fillStyle = '#d9fbff';
+    ctx.fillText('PAUSED', W / 2, H * 0.45);
+    ctx.restore();
+
+    ctx.font = '500 18px ' + MONO;
+    ctx.fillStyle = 'rgba(150, 210, 255, 0.7)';
+    ctx.fillText('PRESS P TO RESUME', W / 2, H * 0.45 + 72);
+  }
+
+  function drawGameOver() {
+    ctx.fillStyle = 'rgba(5, 6, 14, 0.64)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.save();
+    ctx.font = '700 ' + Math.round(Math.min(W * 0.07, 96)) + 'px ' + MONO;
+    ctx.shadowColor = 'rgba(255, 110, 90, 0.9)';
+    ctx.shadowBlur = 28;
+    ctx.fillStyle = '#ffd9d0';
+    ctx.fillText('GAME OVER', W / 2, H * 0.33);
+    ctx.restore();
+
+    ctx.font = '600 24px ' + MONO;
+    ctx.fillStyle = '#9fd8ff';
+    ctx.fillText('SCORE  ' + pad(Game.score, 6), W / 2, H * 0.47);
+
+    ctx.fillStyle = '#ffd479';
+    if (Game.newHigh) {
+      ctx.fillText('NEW HIGH SCORE!', W / 2, H * 0.56);
+    } else {
+      ctx.fillText('HIGH SCORE  ' + pad(Game.high, 6), W / 2, H * 0.56);
+    }
+
+    if (Game.lock <= 0) {
+      ctx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 3.5);
+      ctx.font = '600 22px ' + MONO;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('PRESS ENTER TO PLAY AGAIN', W / 2, H * 0.68);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function draw() {
+    ctx.fillStyle = '#05060e';
+    ctx.fillRect(0, 0, W, H);
+    drawStars(time);
+
+    if (Game.state === 'start') {
+      drawRocks();
+      drawShockwaves();
+      drawParticles();
+      drawStartScreen();
+      return;
+    }
+
+    drawShockwaves();
+    drawParticles();
+    drawRocks();
+    drawBullets();
+    if (ship.alive) drawShip();
+    drawHUD();
+
+    if (Game.state === 'paused') drawPause();
+    else if (Game.state === 'gameover') drawGameOver();
+  }
+
+  /* =========================================================
+     Main loop
+     ========================================================= */
+  function loop(ts) {
+    requestAnimationFrame(loop);
+    if (!lastTs) lastTs = ts;
+    let dt = (ts - lastTs) / 1000;
+    lastTs = ts;
+    if (dt > 0.05) dt = 0.05;
+    if (dt < 0) dt = 0;
+    time += dt;
+
+    update(dt);
+    draw();
+  }
+
+  /* =========================================================
+     Input
+     ========================================================= */
+  window.addEventListener('keydown', function (e) {
+    const k = e.key;
+
+    if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' ||
+        k === 'ArrowDown' || k === ' ') {
+      e.preventDefault();
+    }
+
+    switch (k) {
+      case 'ArrowLeft': case 'a': case 'A': keys.left = true; break;
+      case 'ArrowRight': case 'd': case 'D': keys.right = true; break;
+      case 'ArrowUp': case 'w': case 'W': keys.up = true; break;
+      case ' ': keys.space = true; break;
+      default: break;
+    }
+
+    if (k === 'Enter') {
+      if (Game.state === 'start') {
+        ensureAudio();
+        startGame();
+      } else if (Game.state === 'gameover' && Game.lock <= 0) {
+        ensureAudio();
+        startGame();
+      }
+    } else if (k === 'p' || k === 'P') {
+      if (Game.state === 'playing') {
+        Game.state = 'paused';
+        setThrustSound(false);
+      } else if (Game.state === 'paused') {
+        Game.state = 'playing';
+      }
+    }
+  });
+
+  window.addEventListener('keyup', function (e) {
+    const k = e.key;
+    switch (k) {
+      case 'ArrowLeft': case 'a': case 'A': keys.left = false; break;
+      case 'ArrowRight': case 'd': case 'D': keys.right = false; break;
+      case 'ArrowUp': case 'w': case 'W': keys.up = false; break;
+      case ' ': keys.space = false; break;
+      default: break;
+    }
+  });
+
+  window.addEventListener('blur', function () {
+    keys.left = false;
+    keys.right = false;
+    keys.up = false;
+    keys.space = false;
+    setThrustSound(false);
+  });
+
+  window.addEventListener('resize', resize);
+
+  /* =========================================================
+     Attract-mode rocks for the start screen
+     ========================================================= */
+  function initAttract() {
+    rocks.length = 0;
+    for (let i = 0; i < 7; i++) {
+      const roll = Math.random();
+      const size = roll < 0.45 ? 0 : (roll < 0.85 ? 1 : 2);
+      const def = ROCK_DEF[size];
+      const a = Math.random() * TAU;
+      const sp = rand(18, 55);
+      rocks.push({
+        x: rand(0, W),
+        y: rand(0, H),
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        r: def.r,
+        size: size,
+        angle: Math.random() * TAU,
+        spin: rand(-1, 1),
+        shape: makeShape(size),
+        color: def.color,
+        pts: def.pts
+      });
+    }
+  }
+
+  /* =========================================================
+     Boot
+     ========================================================= */
+  resize();
+  initAttract();
+  requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

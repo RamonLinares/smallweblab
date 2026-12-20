@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>KESSLER</title>
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; background:#04070a; overflow:hidden; }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+'use strict';
+
+/* ============================== canvas ============================== */
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  buildStars();
+}
+window.addEventListener('resize', resize);
+
+/* ============================== palette ============================== */
+const COL = {
+  bg:'#04070a', ship:'#f2ede3', rock:'#8aa0ad', bullet:'#ffb347',
+  ui:'#c3d5dc', uiDim:'#5f7580', accent:'#ffb347'
+};
+
+/* ==================== custom stroke font (4x6 grid) ==================== */
+const FONT = {
+'A':[[[0,6],[2,0],[4,6]],[[0.9,4],[3.1,4]]],
+'B':[[[0,0],[0,6]],[[0,0],[3.3,0],[3.3,2.8],[0,2.8]],[[0,2.8],[4,2.8],[4,6],[0,6]]],
+'C':[[[4,0.6],[3,0],[1,0],[0,1],[0,5],[1,6],[3,6],[4,5.4]]],
+'D':[[[0,0],[0,6],[2.4,6],[4,4.4],[4,1.6],[2.4,0],[0,0]]],
+'E':[[[4,0],[0,0],[0,6],[4,6]],[[0,3],[2.9,3]]],
+'F':[[[4,0],[0,0],[0,6]],[[0,3],[2.9,3]]],
+'G':[[[4,1],[3,0],[1,0],[0,1],[0,5],[1,6],[3,6],[4,5],[4,3.4],[2.4,3.4]]],
+'H':[[[0,0],[0,6]],[[4,0],[4,6]],[[0,3],[4,3]]],
+'I':[[[1,0],[3,0]],[[2,0],[2,6]],[[1,6],[3,6]]],
+'J':[[[4,0],[4,4.8],[3,6],[1.2,6],[0,4.8]]],
+'K':[[[0,0],[0,6]],[[4,0],[0.3,3.1],[4,6]]],
+'L':[[[0,0],[0,6],[4,6]]],
+'M':[[[0,6],[0,0],[2,2.4],[4,0],[4,6]]],
+'N':[[[0,6],[0,0],[4,6],[4,0]]],
+'O':[[[1,0],[3,0],[4,1],[4,5],[3,6],[1,6],[0,5],[0,1],[1,0]]],
+'P':[[[0,6],[0,0],[3.2,0],[4,1],[4,2.4],[3.2,3.4],[0,3.4]]],
+'Q':[[[1,0],[3,0],[4,1],[4,5],[3,6],[1,6],[0,5],[0,1],[1,0]],[[2.6,4.4],[4.1,6]]],
+'R':[[[0,6],[0,0],[3.2,0],[4,1],[4,2.4],[3.2,3.4],[0,3.4]],[[1.8,3.4],[4,6]]],
+'S':[[[4,1],[3,0],[1,0],[0,1],[0,2.2],[1,3],[3,3],[4,3.8],[4,5],[3,6],[1,6],[0,5]]],
+'T':[[[0,0],[4,0]],[[2,0],[2,6]]],
+'U':[[[0,0],[0,4.8],[1,6],[3,6],[4,4.8],[4,0]]],
+'V':[[[0,0],[2,6],[4,0]]],
+'W':[[[0,0],[0.9,6],[2,2.8],[3.1,6],[4,0]]],
+'X':[[[0,0],[4,6]],[[4,0],[0,6]]],
+'Y':[[[0,0],[2,2.8],[4,0]],[[2,2.8],[2,6]]],
+'Z':[[[0,0],[4,0],[0,6],[4,6]]],
+'0':[[[1,0],[3,0],[4,1],[4,5],[3,6],[1,6],[0,5],[0,1],[1,0]],[[0.7,5.3],[3.3,0.7]]],
+'1':[[[0.9,1.2],[2.1,0],[2.1,6]],[[1,6],[3.2,6]]],
+'2':[[[0,1],[1,0],[3,0],[4,1],[4,2.2],[0,6],[4,6]]],
+'3':[[[0,0],[4,0],[4,6],[0,6]],[[2.2,3],[4,3]]],
+'4':[[[3.1,6],[3.1,0],[0,4.1],[4,4.1]]],
+'5':[[[4,0],[0,0],[0,3],[4,3],[4,6],[0,6]]],
+'6':[[[3.4,0.8],[2.6,0],[1,0],[0,1],[0,5],[1,6],[3,6],[4,5],[4,4.2],[3,3],[0,3]]],
+'7':[[[0,0],[4,0],[1.6,6]]],
+'8':[[[1,0],[3,0],[4,1],[4,2.2],[3.1,3],[4,3.8],[4,5],[3,6],[1,6],[0,5],[0,3.8],[0.9,3],[0,2.2],[0,1],[1,0]]],
+'9':[[[4,3],[0.9,3],[0,3.8],[0,5],[1,6],[3,6],[4,5],[4,1],[3,0],[1,0],[0,0.8]]],
+'-':[[[0.6,3],[3.4,3]]],
+'.':[[[1.9,5.8],[2.1,5.8]]],
+':':[[[2,1.8],[2,2.1]],[[2,4.2],[2,4.5]]],
+'!':[[[2,0],[2,3.8]],[[2,5.4],[2,5.7]]],
+'/':[[[0.5,6],[3.5,0]]]
+};
+function measure(s, size, spacing){
+  if (spacing === undefined) spacing = 1.6;
+  return (s.length * (4 + spacing) - spacing) * (size / 6);
+}
+function drawText(s, x, y, size, color, alpha, spacing, align){
+  if (alpha === undefined) alpha = 1;
+  if (spacing === undefined) spacing = 1.6;
+  const scale = size / 6, adv = (4 + spacing) * scale;
+  const total = (s.length * (4 + spacing) - spacing) * scale;
+  let cx = x;
+  if (align === 'center') cx = x - total / 2;
+  else if (align === 'right') cx = x - total;
+  const lw = Math.max(1.5, size * 0.04);
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color;
+  for (let i = 0; i < s.length; i++){
+    const g = FONT[s[i]];
+    if (g){
+      ctx.save();
+      ctx.translate(cx, y);
+      ctx.scale(scale, scale);
+      ctx.lineWidth = lw / scale;
+      for (let p = 0; p < g.length; p++){
+        const path = g[p];
+        ctx.beginPath();
+        ctx.moveTo(path[0][0], path[0][1]);
+        for (let k = 1; k < path.length; k++) ctx.lineTo(path[k][0], path[k][1]);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    cx += adv;
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ============================== starfield ============================== */
+let stars = [];
+function buildStars(){
+  stars = [];
+  const n = Math.round(W * H / 6200);
+  for (let i = 0; i < n; i++){
+    stars.push({
+      x: Math.random() * W, y: Math.random() * H,
+      d: Math.random() < 0.6 ? 0.3 : 0.75,
+      a: 0.18 + Math.random() * 0.55,
+      tw: 0.4 + Math.random() * 1.6,
+      ph: Math.random() * 6.283,
+      s: Math.random() < 0.85 ? 1 : 2,
+      warm: Math.random() < 0.12
+    });
+  }
+}
+const par = { x: 0, y: 0 };
+function mod(v, m){ return ((v % m) + m) % m; }
+function drawStars(t){
+  for (const s of stars){
+    const sx = mod(s.x + par.x * s.d, W);
+    const sy = mod(s.y + par.y * s.d, H);
+    const a = s.a * (0.72 + 0.28 * Math.sin(t * s.tw + s.ph));
+    ctx.fillStyle = (s.warm ? 'rgba(255,196,140,' : 'rgba(168,198,210,') + a.toFixed(3) + ')';
+    ctx.fillRect(sx, sy, s.s, s.s);
+  }
+}
+
+/* ===================== synthesized audio (WebAudio) ===================== */
+const AU = {
+  ctx:null, out:null, nbuf:null, thr:null, thrF:null, muted:false,
+  ensure(){
+    if (this.ctx) return;
+    try{
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.out = this.ctx.createGain();
+      this.out.gain.value = this.muted ? 0 : 0.5;
+      this.out.connect(this.ctx.destination);
+      const sr = this.ctx.sampleRate, len = Math.floor(sr * 1.2);
+      const buf = this.ctx.createBuffer(1, len, sr);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.nbuf = buf;
+      // continuous thrust rumble: looped noise -> lowpass -> gain
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = 340; f.Q.value = 0.4;
+      const g = this.ctx.createGain(); g.gain.value = 0;
+      src.connect(f); f.connect(g); g.connect(this.out);
+      src.start(0, Math.random() * 1.1);
+      this.thr = g; this.thrF = f;
+    }catch(e){ this.ctx = null; }
+  },
+  resume(){ if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); },
+  setMute(m){
+    this.muted = m;
+    if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.5, this.ctx.currentTime, 0.02);
+  },
+  thrust(on){
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.thr.gain.cancelScheduledValues(t);
+    this.thr.gain.setTargetAtTime(on ? 0.27 : 0, t, on ? 0.035 : 0.09);
+    if (on) this.thrF.frequency.setTargetAtTime(300 + Math.random() * 220, t, 0.08);
+  },
+  shoot(){
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); o.type = 'square';
+    o.frequency.setValueAtTime(840, t);
+    o.frequency.exponentialRampToValueAtTime(170, t + 0.11);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.2, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    o.connect(g); g.connect(this.out);
+    o.start(t); o.stop(t + 0.13);
+  },
+  boom(size){ // 0 small, 1 medium, 2 large, 3 ship
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const dur = [0.3, 0.45, 0.7, 1.05][size];
+    const f0  = [1300, 950, 680, 520][size];
+    const vol = [0.28, 0.38, 0.48, 0.58][size];
+    const s = this.ctx.createBufferSource();
+    s.buffer = this.nbuf; s.loop = true;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(55, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.out);
+    s.start(t, Math.random() * 1.1); s.stop(t + dur + 0.05);
+    if (size >= 2){
+      const o = this.ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(size === 3 ? 110 : 82, t);
+      o.frequency.exponentialRampToValueAtTime(34, t + 0.5);
+      const og = this.ctx.createGain();
+      og.gain.setValueAtTime(size === 3 ? 0.5 : 0.32, t);
+      og.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      o.connect(og); og.connect(this.out);
+      o.start(t); o.stop(t + 0.6);
+    }
+  },
+  thump(hi){
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(hi ? 58 : 46, t);
+    o.frequency.exponentialRampToValueAtTime(30, t + 0.12);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.2, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    o.connect(g); g.connect(this.out);
+    o.start(t); o.stop(t + 0.16);
+  }
+};
+
+/* ============================== game state ============================== */
+let state = 'title';            // title | playing | gameover
+let paused = false;
+let score = 0, high = loadHigh(), lives = 0, wave = 0, newHigh = false;
+let ship = null;
+let rocks = [], bullets = [], parts = [], rings = [], pops = [];
+let fireCd = 0, shake = 0;
+let waveMsgT = 0, waveSweep = 0;
+let pendingWave = false, waveDelay = 0, waveTotal = 1;
+let gameOverIn = 0, gameOverT = 0;
+let beatT = 0.8, beatAlt = false;
+let titleRocks = [], titleShip = null, titleShipT = 2.5;
+let tGlobal = 0;
+
+const PTS = [100, 50, 20];      // index = size: 0 small, 1 medium, 2 large
+const RAD = [15, 27, 46];
+const ROT_SPEED = 3.6, THRUST = 350, DRAG = 0.6, MAXV = 460, BULLET_V = 540;
+const SWEEP = 0.85;
+
+function loadHigh(){
+  try{
+    const v = parseInt(window.localStorage.getItem('kessler.high'), 10);
+    return isFinite(v) && v > 0 ? v : 0;
+  }catch(e){ return 0; }
+}
+function saveHigh(){
+  try{ window.localStorage.setItem('kessler.high', String(high)); }catch(e){}
+}
+
+/* ============================== entities ============================== */
+function makeRock(x, y, size, vx, vy, age){
+  const R = RAD[size];
+  const n = 8 + Math.floor(Math.random() * 5);
+  const verts = [];
+  for (let i = 0; i < n; i++){
+    const ang = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+    const rr = R * (0.72 + Math.random() * 0.4);
+    verts.push([Math.cos(ang) * rr, Math.sin(ang) * rr]);
+  }
+  const cracks = [];
+  const nc = size === 0 ? 1 : 2;
+  for (let i = 0; i < nc; i++){
+    const a = Math.floor(Math.random() * n);
+    let b = Math.floor(Math.random() * n), guard = 0;
+    while ((b === a || (n + b - a) % n < 2 || (n + a - b) % n < 2) && guard++ < 20){
+      b = Math.floor(Math.random() * n);
+    }
+    if (b !== a) cracks.push([a, b]);
+  }
+  return {
+    x, y, size, r:R, cr:R * 0.86, vx, vy,
+    rot: Math.random() * Math.PI * 2,
+    rs: (0.25 + Math.random() * 0.85) * (Math.random() < 0.5 ? -1 : 1),
+    verts, cracks,
+    age: age === undefined ? 0 : age
+  };
+}
+function wrapObj(o, m){
+  if (o.x < -m) o.x = W + m; else if (o.x > W + m) o.x = -m;
+  if (o.y < -m) o.y = H + m; else if (o.y > H + m) o.y = -m;
+}
+function spawnWave(n){
+  const count = 3 + n;
+  const ref = (ship && !ship.dead) ? ship : { x: W / 2, y: H / 2 };
+  const speedMul = Math.min(1.6, 1 + (n - 1) * 0.07);
+  for (let i = 0; i < count; i++){
+    let bx = 60, by = 60, best = -1;
+    for (let t = 0; t < 220; t++){
+      const x = 60 + Math.random() * (W - 120);
+      const y = 60 + Math.random() * (H - 120);
+      const d = Math.hypot(x - ref.x, y - ref.y);
+      if (d > best){ best = d; bx = x; by = y; }
+      if (d > 170) break;
+    }
+    if (best < 150){ // guaranteed-safe fallback (always >= 220 px from the ship)
+      const a = Math.random() * Math.PI * 2;
+      const rr = 220 + Math.random() * 60;
+      bx = mod(ref.x + Math.cos(a) * rr, W);
+      by = mod(ref.y + Math.sin(a) * rr, H);
+    }
+    const ang = Math.random() * Math.PI * 2;
+    const sp = (45 + Math.random() * 65) * speedMul;
+    // negative age = materializes when the wave scan sweep passes its x position
+    rocks.push(makeRock(bx, by, 2, Math.cos(ang) * sp, Math.sin(ang) * sp, -(bx / W) * SWEEP));
+  }
+  waveTotal = count;
+}
+function explode(x, y, n, sp0, sp1, cols, l0, l1, len){
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * Math.PI * 2;
+    const sp = sp0 + Math.random() * (sp1 - sp0);
+    const L = l0 + Math.random() * (l1 - l0);
+    parts.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      life: L, maxL: L,
+      col: cols[i % cols.length],
+      len: len * (0.6 + Math.random() * 0.8), w: 2
+    });
+  }
+}
+function ring(x, y, vr, life, col){
+  rings.push({ x, y, r: 5, vr, life, maxL: life, col });
+}
+function destroyRock(idx){
+  const r = rocks[idx];
+  rocks.splice(idx, 1);
+  explode(r.x, r.y, [12, 16, 22][r.size], 40, 150 + r.size * 70,
+    ['#9db3bf', '#c2d2d9', '#5c707b'], 0.35, 0.9, 5 + r.size * 3);
+  ring(r.x, r.y, 200 + r.size * 70, 0.4, '#9db6c2');
+  AU.boom(r.size);
+  shake = Math.max(shake, [1.5, 2.5, 4][r.size]);
+  const pts = PTS[r.size];
+  score += pts;
+  pops.push({ x: r.x, y: r.y, t: 0, txt: String(pts) });
+  if (r.size > 0){
+    const base = Math.random() * Math.PI * 2;
+    const parentSp = Math.hypot(r.vx, r.vy);
+    for (let k = 0; k < 2; k++){
+      const a = base + k * Math.PI + (Math.random() - 0.5) * 0.7;
+      const sp = parentSp * 0.5 + 50 + Math.random() * 70;
+      rocks.push(makeRock(
+        r.x + Math.cos(a) * r.r * 0.4,
+        r.y + Math.sin(a) * r.r * 0.4,
+        r.size - 1,
+        r.vx * 0.45 + Math.cos(a) * sp,
+        r.vy * 0.45 + Math.sin(a) * sp
+      ));
+    }
+  }
+}
+function killShip(){
+  if (!ship || ship.dead || ship.invuln > 0) return;
+  explode(ship.x, ship.y, 34, 60, 340,
+    ['#f2ede3', '#ffc36b', '#ff8a2a', '#9aa8b0'], 0.5, 1.1, 8);
+  ring(ship.x, ship.y, 380, 0.55, '#f2ede3');
+  ring(ship.x, ship.y, 230, 0.45, '#ff8a2a');
+  AU.boom(3);
+  shake = 8;
+  ship.dead = true;
+  ship.thrusting = false;
+  AU.thrust(false);
+  lives--;
+  if (lives > 0){
+    ship.respawn = 1.5;
+  } else {
+    gameOverIn = 1.3;
+  }
+}
+function endGame(){
+  state = 'gameover';
+  gameOverT = 0;
+  newHigh = score > high && score > 0;
+  if (newHigh) high = score;
+  saveHigh();
+}
+function startGame(){
+  score = 0; lives = 3; wave = 1; newHigh = false;
+  rocks.length = 0; bullets.length = 0; parts.length = 0; rings.length = 0; pops.length = 0;
+  ship = { x: W / 2, y: H / 2, a: -Math.PI / 2, vx: 0, vy: 0, dead: false, invuln: 1.2, respawn: 0, thrusting: false };
+  fireCd = 0; shake = 0;
+  pendingWave = false; waveDelay = 0; gameOverIn = 0; gameOverT = 0;
+  beatT = 0.8; beatAlt = false;
+  spawnWave(1);
+  waveMsgT = 1.9; waveSweep = SWEEP;
+  state = 'playing'; paused = false;
+}
+function setPaused(v){
+  if (state !== 'playing') return;
+  paused = v;
+  if (v && ship){ ship.thrusting = false; AU.thrust(false); }
+}
+
+/* ============================== input ============================== */
+const keys = {};
+const GATED = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','Enter','KeyP','KeyM','KeyA','KeyD','KeyW'];
+window.addEventListener('keydown', function(e){
+  if (GATED.indexOf(e.code) !== -1) e.preventDefault();
+  keys[e.code] = true;
+  if (e.repeat) return;
+  if (e.code === 'Enter'){
+    AU.ensure(); AU.resume();
+    if (state === 'title' || state === 'gameover') startGame();
+  } else if (e.code === 'KeyP'){
+    AU.resume();
+    if (state === 'playing') setPaused(!paused);
+  } else if (e.code === 'KeyM'){
+    AU.ensure(); AU.resume();
+    AU.setMute(!AU.muted);
+  }
+});
+window.addEventListener('keyup', function(e){ keys[e.code] = false; });
+window.addEventListener('blur', function(){ if (state === 'playing') setPaused(true); });
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden && state === 'playing') setPaused(true);
+});
+
+/* ============================== update ============================== */
+function update(dt){
+  par.x += 2.4 * dt; par.y += 0.7 * dt;
+
+  if (state === 'title'){
+    for (const r of titleRocks){
+      r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.rs * dt;
+      wrapObj(r, r.cr + 4);
+    }
+    if (titleShip){
+      titleShip.x += Math.cos(titleShip.a) * titleShip.v * dt;
+      titleShip.y += Math.sin(titleShip.a) * titleShip.v * dt;
+      if (titleShip.x > W + 140 || titleShip.y < -140 || titleShip.y > H + 140){
+        titleShip = null; titleShipT = 5 + Math.random() * 5;
+      }
+    } else {
+      titleShipT -= dt;
+      if (titleShipT <= 0){
+        titleShip = {
+          x: -120, y: H * (0.2 + Math.random() * 0.55),
+          a: (Math.random() - 0.5) * 0.24, v: 150 + Math.random() * 70
+        };
+      }
+    }
+    return;
+  }
+
+  if (paused) return;
+
+  // rocks
+  for (const r of rocks){
+    r.age += dt;
+    r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.rs * dt;
+    wrapObj(r, r.cr + 4);
+  }
+  if (waveSweep > 0) waveSweep -= dt;
+
+  // bullets
+  for (let i = bullets.length - 1; i >= 0; i--){
+    const b = bullets[i];
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    wrapObj(b, 6);
+    b.life -= dt;
+    if (b.life <= 0) bullets.splice(i, 1);
+  }
+
+  // particles / rings / popups
+  for (let i = parts.length - 1; i >= 0; i--){
+    const p = parts[i];
+    p.life -= dt;
+    if (p.life <= 0){ parts.splice(i, 1); continue; }
+    const dr = Math.exp(-1.1 * dt);
+    p.vx *= dr; p.vy *= dr;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+  }
+  for (let i = rings.length - 1; i >= 0; i--){
+    const rg = rings[i];
+    rg.life -= dt; rg.r += rg.vr * dt;
+    if (rg.life <= 0) rings.splice(i, 1);
+  }
+  for (let i = pops.length - 1; i >= 0; i--){
+    pops[i].t += dt;
+    if (pops[i].t > 0.9) pops.splice(i, 1);
+  }
+  if (shake > 0) shake = Math.max(0, shake - 16 * dt);
+
+  if (state === 'gameover'){
+    gameOverT = Math.min(1, gameOverT + dt * 2.2);
+    return;
+  }
+
+  // ----- ship -----
+  if (ship.dead){
+    if (ship.respawn > 0){
+      ship.respawn -= dt;
+      if (ship.respawn <= 0){
+        ship.x = W / 2; ship.y = H / 2;
+        ship.vx = 0; ship.vy = 0;
+        ship.a = -Math.PI / 2;
+        ship.dead = false;
+        ship.invuln = 2;   // 2 seconds of blinking invulnerability
+      }
+    }
+  } else {
+    const left = keys['ArrowLeft'] || keys['KeyA'];
+    const right = keys['ArrowRight'] || keys['KeyD'];
+    const up = keys['ArrowUp'] || keys['KeyW'];
+    const firing = keys['Space'];
+
+    ship.a += ((right ? 1 : 0) - (left ? 1 : 0)) * ROT_SPEED * dt;
+
+    const thr = !!up;
+    if (thr){
+      ship.vx += Math.cos(ship.a) * THRUST * dt;
+      ship.vy += Math.sin(ship.a) * THRUST * dt;
+      if (Math.random() < 0.8){ // exhaust sparks
+        const rx = ship.x - Math.cos(ship.a) * 11;
+        const ry = ship.y - Math.sin(ship.a) * 11;
+        const back = ship.a + Math.PI + (Math.random() - 0.5) * 0.5;
+        const sp = 110 + Math.random() * 90;
+        parts.push({
+          x: rx, y: ry,
+          vx: ship.vx * 0.3 + Math.cos(back) * sp,
+          vy: ship.vy * 0.3 + Math.sin(back) * sp,
+          life: 0.28, maxL: 0.28, col: '#ff9d3a', len: 4, w: 1.6
+        });
+      }
+    }
+    if (thr !== ship.thrusting){
+      ship.thrusting = thr;
+      AU.thrust(thr);
+    }
+
+    const dr = Math.exp(-DRAG * dt);   // slight drag
+    ship.vx *= dr; ship.vy *= dr;
+    const sp = Math.hypot(ship.vx, ship.vy);
+    if (sp > MAXV){ ship.vx *= MAXV / sp; ship.vy *= MAXV / sp; }
+
+    ship.x += ship.vx * dt; ship.y += ship.vy * dt;
+    wrapObj(ship, 16);
+
+    if (ship.invuln > 0) ship.invuln -= dt;
+
+    fireCd -= dt;
+    if (firing && bullets.length < 4 && fireCd <= 0){  // max 4 bullets on screen
+      fireCd = 0.16;
+      bullets.push({
+        x: ship.x + Math.cos(ship.a) * 16,
+        y: ship.y + Math.sin(ship.a) * 16,
+        vx: ship.vx + Math.cos(ship.a) * BULLET_V,
+        vy: ship.vy + Math.sin(ship.a) * BULLET_V,
+        life: 1.05
+      });
+      AU.shoot();
+    }
+  }
+
+  // ----- collisions -----
+  for (let i = rocks.length - 1; i >= 0; i--){
+    const r = rocks[i];
+    if (r.age < 0.35) continue;   // still materializing
+    let hit = false;
+    for (let j = bullets.length - 1; j >= 0; j--){
+      const b = bullets[j];
+      const dx = b.x - r.x, dy = b.y - r.y, rr = r.cr + 2;
+      if (dx * dx + dy * dy < rr * rr){
+        bullets.splice(j, 1);
+        hit = true;
+        break;
+      }
+    }
+    if (hit){ destroyRock(i); continue; }
+    if (ship && !ship.dead && ship.invuln <= 0){
+      const dx = ship.x - r.x, dy = ship.y - r.y, rr = r.cr + 9;
+      if (dx * dx + dy * dy < rr * rr) killShip();
+    }
+  }
+
+  // ----- wave flow -----
+  if (rocks.length === 0 && lives > 0){
+    if (!pendingWave){ pendingWave = true; waveDelay = 1.3; }
+    else {
+      waveDelay -= dt;
+      if (waveDelay <= 0){
+        pendingWave = false;
+        wave++;
+        spawnWave(wave);
+        waveMsgT = 1.9; waveSweep = SWEEP;
+        beatT = Math.max(beatT, 0.5);
+      }
+    }
+  }
+  if (waveMsgT > 0) waveMsgT -= dt;
+
+  // ----- game over countdown -----
+  if (gameOverIn > 0){
+    gameOverIn -= dt;
+    if (gameOverIn <= 0) endGame();
+  }
+
+  // ----- heartbeat (quickens as the field is cleared) -----
+  if (rocks.length > 0){
+    beatT -= dt;
+    if (beatT <= 0){
+      AU.thump(beatAlt);
+      beatAlt = !beatAlt;
+      const frac = Math.min(1, rocks.length / Math.max(1, waveTotal));
+      beatT = Math.max(0.32, 0.95 - (1 - frac) * 0.4 - wave * 0.02);
+    }
+  }
+}
+
+/* ============================== drawing ============================== */
+function drawRocks(list, alphaMul){
+  for (const r of list){
+    if (r.age < 0) continue;
+    const m = Math.min(1, r.age / 0.35);
+    const sc = 0.4 + 0.6 * (1 - Math.pow(1 - m, 3));
+    const al = alphaMul * (0.25 + 0.75 * m);
+    ctx.save();
+    ctx.translate(r.x, r.y);
+    ctx.rotate(r.rot);
+    ctx.scale(sc, sc);
+    ctx.globalAlpha = al;
+    ctx.strokeStyle = COL.rock;
+    ctx.lineWidth = 2 / sc;
+    ctx.beginPath();
+    ctx.moveTo(r.verts[0][0], r.verts[0][1]);
+    for (let i = 1; i < r.verts.length; i++) ctx.lineTo(r.verts[i][0], r.verts[i][1]);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.globalAlpha = al * 0.35;
+    for (const c of r.cracks){
+      ctx.beginPath();
+      ctx.moveTo(r.verts[c[0]][0] * 0.8, r.verts[c[0]][1] * 0.8);
+      ctx.lineTo(r.verts[c[1]][0] * 0.8, r.verts[c[1]][1] * 0.8);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawBullets(){
+  ctx.strokeStyle = COL.bullet;
+  ctx.lineWidth = 2.5;
+  for (const b of bullets){
+    const s = Math.hypot(b.vx, b.vy) || 1;
+    const ux = b.vx / s, uy = b.vy / s;
+    ctx.globalAlpha = Math.min(1, b.life / 0.2);
+    ctx.beginPath();
+    ctx.moveTo(b.x - ux * 5, b.y - uy * 5);
+    ctx.lineTo(b.x + ux * 6, b.y + uy * 6);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawShipBody(x, y, a, s, alpha, lw, thrust){
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.scale(s, s);
+  ctx.globalAlpha = alpha;
+  if (thrust){ // flickering exhaust flame
+    const f = 0.5 + Math.random() * 0.5;
+    ctx.fillStyle = 'rgba(255,138,44,0.85)';
+    ctx.beginPath();
+    ctx.moveTo(-7, 3.6);
+    ctx.lineTo(-12.5 - f * 8, 0);
+    ctx.lineTo(-7, -3.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,224,160,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(-7, 1.7);
+    ctx.lineTo(-9.5 - f * 4.5, 0);
+    ctx.lineTo(-7, -1.7);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.strokeStyle = COL.ship;
+  ctx.lineWidth = lw / s;
+  ctx.beginPath();
+  ctx.moveTo(16, 0);
+  ctx.lineTo(-11, -10);
+  ctx.lineTo(-6.5, -4);
+  ctx.lineTo(-6.5, 4);
+  ctx.lineTo(-11, 10);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(6, 0);
+  ctx.lineTo(-2.5, 0);
+  ctx.stroke();
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+function drawParticles(){
+  for (const p of parts){
+    const k = p.life / p.maxL;
+    const s = Math.hypot(p.vx, p.vy) || 1;
+    const L = p.len * (0.35 + 0.65 * k);
+    ctx.globalAlpha = Math.min(1, k * 1.4);
+    ctx.strokeStyle = p.col;
+    ctx.lineWidth = p.w;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x - (p.vx / s) * L, p.y - (p.vy / s) * L);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawRingsFx(){
+  for (const rg of rings){
+    const k = rg.life / rg.maxL;
+    ctx.globalAlpha = k * 0.7;
+    ctx.strokeStyle = rg.col;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(rg.x, rg.y, rg.r, 0, 6.2832);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawPops(){
+  for (const p of pops){
+    const k = 1 - p.t / 0.9;
+    drawText(p.txt, p.x, p.y - p.t * 30, 14, '#ffc36b', k, 1.2, 'center');
+  }
+}
+function drawSweep(){
+  const p = 1 - waveSweep / SWEEP;
+  const x = W * p;
+  const a = Math.max(0, Math.min(1, (SWEEP - waveSweep) / 0.08, waveSweep / 0.12));
+  ctx.fillStyle = 'rgba(150,190,205,' + (0.05 * a).toFixed(3) + ')';
+  ctx.fillRect(x - 110, 0, 110, H);
+  ctx.fillStyle = 'rgba(190,225,235,' + (0.5 * a).toFixed(3) + ')';
+  ctx.fillRect(x - 1, 0, 2, H);
+}
+function drawHUD(){
+  drawText('SCORE', 26, 22, 11, COL.uiDim, 0.9, 1.8);
+  drawText(String(score).padStart(6, '0'), 26, 40, 24, COL.ui, 1, 1.8);
+  drawText('HIGH', W / 2, 22, 11, COL.uiDim, 0.9, 1.8, 'center');
+  drawText(String(Math.max(high, score)).padStart(6, '0'), W / 2, 40, 15, COL.uiDim, 0.9, 1.8, 'center');
+  drawText('WAVE', W - 26, 22, 11, COL.uiDim, 0.9, 1.8, 'right');
+  drawText(String(wave).padStart(2, '0'), W - 26, 40, 24, COL.ui, 1, 1.8, 'right');
+  for (let i = 0; i < lives; i++){
+    drawShipBody(42 + i * 32, H - 34, -Math.PI / 2, 0.8, 0.8, 2.2, false);
+  }
+  if (AU.muted) drawText('MUTED - PRESS M', W - 26, H - 44, 11, COL.uiDim, 0.8, 1.8, 'right');
+}
+function drawPause(){
+  ctx.fillStyle = 'rgba(4,7,10,0.55)';
+  ctx.fillRect(0, 0, W, H);
+  drawText('PAUSED', W / 2, H * 0.42, 46, COL.ui, 1, 4, 'center');
+  const blink = 0.45 + 0.35 * Math.sin(tGlobal * 4);
+  drawText('PRESS P TO RESUME', W / 2, H * 0.42 + 70, 13, COL.uiDim, blink, 2, 'center');
+}
+function drawTitle(){
+  const cx = W / 2;
+  const ts = Math.min(108, Math.max(64, W * 0.062));
+  const ty = H * 0.24;
+  drawText('KESSLER', cx, ty, ts, COL.ship, 1, 3.2, 'center');
+  const tw = measure('KESSLER', ts, 3.2);
+  ctx.globalAlpha = 0.7;
+  ctx.strokeStyle = COL.uiDim;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - tw / 2, ty + ts + 14);
+  ctx.lineTo(cx + tw / 2, ty + ts + 14);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  drawText('SURVIVE THE DEBRIS CASCADE', cx, ty + ts + 30, 14, COL.accent, 0.95, 2.6, 'center');
+
+  const blink = 0.5 + 0.5 * Math.sin(tGlobal * 3.2);
+  drawText('PRESS ENTER TO START', cx, H * 0.5, 21, COL.ui, 0.35 + 0.6 * blink, 2.4, 'center');
+
+  const y2 = H * 0.575;
+  const l1 = 'HIGH SCORE';
+  const l2 = String(high).padStart(6, '0');
+  const w1 = measure(l1, 15, 1.8), w2 = measure(l2, 15, 1.8);
+  const x0 = cx - (w1 + 16 + w2) / 2;
+  drawText(l1, x0, y2, 15, COL.uiDim, 0.95, 1.8);
+  drawText(l2, x0 + w1 + 16, y2, 15, COL.ui, 0.95, 1.8);
+
+  const rows = [
+    ['LEFT / RIGHT', 'ROTATE'],
+    ['UP', 'THRUST'],
+    ['SPACE', 'FIRE'],
+    ['P / M', 'PAUSE - SOUND']
+  ];
+  let y = H * 0.68;
+  for (const row of rows){
+    const wk = measure(row[0], 14, 1.8);
+    const rest = '  -  ' + row[1];
+    const wr = measure(rest, 14, 1.8);
+    const rx = cx - (wk + wr) / 2;
+    drawText(row[0], rx, y, 14, COL.ui, 0.95, 1.8);
+    drawText(rest, rx + wk, y, 14, COL.uiDim, 0.9, 1.8);
+    y += 27;
+  }
+}
+function drawGameOver(){
+  const a = gameOverT;
+  ctx.fillStyle = 'rgba(4,7,10,' + (0.62 * a).toFixed(3) + ')';
+  ctx.fillRect(0, 0, W, H);
+  const cx = W / 2;
+  drawText('GAME OVER', cx, H * 0.3, 58, COL.ui, a, 4, 'center');
+  drawText('FINAL SCORE', cx, H * 0.45, 13, COL.uiDim, a, 2.4, 'center');
+  drawText(String(score).padStart(6, '0'), cx, H * 0.45 + 26, 38, COL.ship, a, 2.4, 'center');
+  const blink = 0.5 + 0.5 * Math.sin(tGlobal * 4);
+  if (newHigh){
+    drawText('NEW HIGH SCORE', cx, H * 0.575, 17, COL.accent, a * (0.45 + 0.55 * blink), 2.4, 'center');
+  } else {
+    drawText('HIGH SCORE  ' + String(high).padStart(6, '0'), cx, H * 0.575, 14, COL.uiDim, a * 0.95, 1.8, 'center');
+  }
+  drawText('PRESS ENTER TO PLAY AGAIN', cx, H * 0.66, 17, COL.ui, a * (0.35 + 0.6 * blink), 2.2, 'center');
+}
+
+/* ============================== render ============================== */
+function render(){
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.fillStyle = COL.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  drawStars(tGlobal);
+
+  ctx.save();
+  if (shake > 0.2) ctx.translate((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake);
+
+  if (state === 'title'){
+    drawRocks(titleRocks, 0.5);
+    if (titleShip) drawShipBody(titleShip.x, titleShip.y, titleShip.a, 0.9, 0.75, 2.2, true);
+  } else {
+    drawRocks(rocks, 1);
+    drawBullets();
+    if (state === 'playing' && ship && !ship.dead){
+      const blink = ship.invuln > 0 && Math.floor(ship.invuln * 9) % 2 === 1;
+      if (!blink) drawShipBody(ship.x, ship.y, ship.a, 1, 1, 2.2, ship.thrusting);
+    }
+  }
+  drawParticles();
+  drawRingsFx();
+  drawPops();
+  ctx.restore();
+
+  if (state === 'playing' && waveSweep > 0) drawSweep();
+
+  if (state === 'playing'){
+    drawHUD();
+    if (waveMsgT > 0){
+      const a = Math.max(0, Math.min(1, (1.9 - waveMsgT) / 0.25, waveMsgT / 0.5));
+      drawText('WAVE ' + wave, W / 2, H * 0.22, 38, COL.ui, a, 3, 'center');
+    }
+    if (paused) drawPause();
+  } else if (state === 'title'){
+    drawTitle();
+  } else {
+    drawGameOver();
+  }
+}
+
+/* ============================== main loop ============================== */
+let last = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.05) dt = 0.05;
+  if (dt < 0) dt = 0;
+  tGlobal += dt;
+  update(dt);
+  render();
+}
+
+/* ============================== init ============================== */
+resize();
+(function seedTitleRocks(){
+  for (let i = 0; i < 5; i++){
+    const size = i < 2 ? 2 : (i < 4 ? 1 : 0);
+    const a = Math.random() * Math.PI * 2;
+    const sp = 12 + Math.random() * 26;
+    titleRocks.push(makeRock(Math.random() * W, Math.random() * H, size,
+      Math.cos(a) * sp, Math.sin(a) * sp, 10));
+  }
+})();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

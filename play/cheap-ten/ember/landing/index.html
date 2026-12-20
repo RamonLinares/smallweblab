@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen — Smart Desk Lamp</title>
+<meta name="description" content="Lumen is a smart desk lamp with circadian lighting, a focus timer and a wireless charging base.">
+<script>
+(function () {
+  var saved = null;
+  try {
+    saved = localStorage.getItem('lumen-theme');
+  } catch (error) {
+    saved = null;
+  }
+  if (saved === null) {
+    var parts = document.cookie.split(';');
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i].trim();
+      if (part.indexOf('lumen-theme=') === 0) {
+        saved = part.substring('lumen-theme='.length);
+      }
+    }
+  }
+  if (saved === 'dark' || saved === 'light') {
+    document.documentElement.setAttribute('data-theme', saved);
+  }
+}());
+</script>
+<style>
+:root {
+  --bg: #faf7f1;
+  --bg-soft: #f2ecdf;
+  --surface: #ffffff;
+  --ink: #191c1f;
+  --muted: #68707a;
+  --border: #e5ddce;
+  --accent: #b45f06;
+  --accent-soft: #fdf0d5;
+  --lamp-metal: #30363f;
+  --lamp-metal-dark: #1f242b;
+  --shadow: 0 18px 45px rgba(56, 40, 14, .10);
+  --shadow-strong: 0 26px 65px rgba(56, 40, 14, .16);
+  --nav-bg: rgba(250, 247, 241, .90);
+  --light: rgb(255, 170, 55);
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg: #0f1216;
+  --bg-soft: #141920;
+  --surface: #192029;
+  --ink: #eef3f8;
+  --muted: #a9b4c0;
+  --border: #283240;
+  --accent: #ffb04d;
+  --accent-soft: #2b2110;
+  --lamp-metal: #d7dee7;
+  --lamp-metal-dark: #aeb9c5;
+  --shadow: 0 18px 45px rgba(0, 0, 0, .32);
+  --shadow-strong: 0 26px 65px rgba(0, 0, 0, .45);
+  --nav-bg: rgba(15, 18, 22, .90);
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+}
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color .35s ease, color .35s ease;
+}
+a {
+  color: inherit;
+}
+button {
+  font: inherit;
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+::selection {
+  background: var(--accent);
+  color: var(--bg);
+}
+.container {
+  width: min(1240px, calc(100% - 48px));
+  margin: 0 auto;
+}
+.section {
+  padding: 104px 0;
+  scroll-margin-top: 72px;
+}
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--nav-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+}
+.nav {
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  position: relative;
+}
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 780;
+  letter-spacing: -.03em;
+  flex: none;
+}
+.logo-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff3d6, var(--light) 55%, #d97706);
+  box-shadow: 0 0 18px var(--light);
+  flex: none;
+}
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nav-links a {
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 620;
+  padding: 9px 15px;
+  border-radius: 999px;
+  color: var(--muted);
+  transition: color .25s ease, background-color .25s ease;
+}
+.nav-links a:hover {
+  color: var(--ink);
+  background: var(--bg-soft);
+}
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 7px 13px 7px 8px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.theme-track {
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--border);
+  position: relative;
+  transition: background-color .3s ease;
+  flex: none;
+}
+.theme-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+  transition: transform .3s ease;
+}
+html[data-theme="dark"] .theme-track {
+  background: var(--accent);
+}
+html[data-theme="dark"] .theme-knob {
+  transform: translateX(16px);
+}
+.hamburger {
+  display: none;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 12px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0;
+}
+.hamburger span {
+  display: block;
+  width: 18px;
+  height: 2px;
+  background: var(--ink);
+  border-radius: 2px;
+  transition: transform .3s ease, opacity .3s ease;
+}
+.hamburger.active span:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+.hamburger.active span:nth-child(2) {
+  opacity: 0;
+}
+.hamburger.active span:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+.hero {
+  height: 175vh;
+  position: relative;
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg-soft) 100%);
+}
+.hero-sticky {
+  position: sticky;
+  top: 68px;
+  height: calc(100vh - 68px);
+  height: calc(100svh - 68px);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.hero-sticky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 76% 42%, var(--light), transparent 55%);
+  opacity: .14;
+  pointer-events: none;
+}
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.02fr .98fr;
+  gap: 56px;
+  align-items: center;
+  position: relative;
+  z-index: 1;
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  text-transform: uppercase;
+  letter-spacing: .16em;
+  font-size: 12.5px;
+  font-weight: 760;
+  color: var(--accent);
+  margin: 0 0 20px;
+}
+.eyebrow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: 0 0 12px var(--light);
+  flex: none;
+}
+h1 {
+  font-size: clamp(52px, 5.6vw, 84px);
+  line-height: .98;
+  letter-spacing: -.045em;
+  margin: 0 0 24px;
+  font-weight: 800;
+}
+.hero-sub {
+  font-size: 20px;
+  line-height: 1.65;
+  color: var(--muted);
+  max-width: 580px;
+  margin: 0 0 34px;
+}
+.button {
+  border-radius: 999px;
+  padding: 14px 24px;
+  border: 1px solid transparent;
+  font-weight: 700;
+  font-size: 15.5px;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease, background-color .25s ease, color .25s ease;
+}
+.button:hover {
+  transform: translateY(-2px);
+}
+.button-primary {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: var(--shadow);
+}
+.button-secondary {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink);
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 42px;
+}
+.hero-stats {
+  display: flex;
+  border-top: 1px solid var(--border);
+  padding-top: 24px;
+  max-width: 560px;
+}
+.stat {
+  flex: 1;
+  padding-right: 18px;
+}
+.stat + .stat {
+  border-left: 1px solid var(--border);
+  padding-left: 18px;
+}
+.stat strong {
+  display: block;
+  font-size: 21px;
+  letter-spacing: -.02em;
+}
+.stat span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.scroll-cue {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13.5px;
+  margin: 30px 0 0;
+  font-weight: 600;
+}
+.scroll-arrow {
+  animation: bob 1.8s ease-in-out infinite;
+  color: var(--accent);
+}
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(5px); }
+}
+.lamp-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.lamp-glow {
+  position: absolute;
+  top: 4%;
+  left: 12%;
+  width: 75%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--light) 0%, transparent 65%);
+  opacity: .30;
+  filter: blur(18px);
+  pointer-events: none;
+}
+.lamp-svg {
+  width: min(560px, 100%);
+  height: auto;
+  display: block;
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+}
+.lamp-arm {
+  fill: none;
+  stroke: var(--lamp-metal);
+  stroke-width: 14;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lamp-shade {
+  fill: var(--lamp-metal);
+}
+.lamp-rim {
+  stroke: var(--lamp-metal-dark);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.lamp-joint {
+  fill: var(--lamp-metal);
+}
+.lamp-base {
+  fill: var(--lamp-metal);
+}
+.lamp-shadow {
+  fill: var(--ink);
+  opacity: .14;
+}
+.desk-surface {
+  fill: var(--border);
+}
+.cable {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: .55;
+}
+.temp-readout {
+  width: min(440px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px 20px 16px;
+  box-shadow: var(--shadow);
+  position: relative;
+  z-index: 2;
+  margin-top: -6px;
+}
+.temp-readout-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.temp-value {
+  font-size: 20px;
+  font-weight: 780;
+  letter-spacing: -.02em;
+}
+.temp-mode {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  text-align: right;
+}
+.temp-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+}
+.temp-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffb037, #ffe3b0 45%, #bce0ff);
+}
+.temp-dot {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 3px solid var(--ink);
+  transform: translate(-50%, -50%);
+  box-shadow: var(--shadow);
+}
+.temp-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 9px;
+}
+.section-head {
+  max-width: 720px;
+  margin-bottom: 52px;
+}
+.section-head h2,
+.specs-copy h2,
+.cta-panel h2 {
+  font-size: clamp(36px, 4vw, 54px);
+  line-height: 1.05;
+  letter-spacing: -.035em;
+  margin: 0 0 16px;
+}
+.section-head p,
+.specs-copy p {
+  color: var(--muted);
+  font-size: 17.5px;
+  line-height: 1.7;
+  margin: 0;
+}
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+.feature-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 32px;
+  box-shadow: var(--shadow);
+  transition: transform .3s ease, box-shadow .3s ease;
+  display: flex;
+  flex-direction: column;
+  min-height: 330px;
+}
+.feature-card:hover {
+  transform: translateY(-5px);
+  box-shadow: var(--shadow-strong);
+}
+.feature-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24px;
+  flex: none;
+}
+.feature-icon svg {
+  width: 30px;
+  height: 30px;
+}
+.feature-card h3 {
+  font-size: 23px;
+  margin: 0 0 12px;
+  letter-spacing: -.02em;
+}
+.feature-card p {
+  color: var(--muted);
+  line-height: 1.7;
+  margin: 0 0 24px;
+}
+.feature-foot {
+  margin-top: auto;
+}
+.mini-spectrum {
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff9d2e, #ffd98a 35%, #cfe6ff 65%, #8fc1f5);
+  margin-bottom: 9px;
+}
+.mini-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 650;
+}
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.feature-note {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+  font-size: 15px;
+  margin: 0;
+}
+.feature-note strong {
+  color: var(--ink);
+}
+.specs {
+  background: var(--bg-soft);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.specs-grid {
+  display: grid;
+  grid-template-columns: .85fr 1.15fr;
+  gap: 64px;
+  align-items: start;
+}
+.specs-points {
+  list-style: none;
+  padding: 0;
+  margin: 30px 0 0;
+  display: grid;
+  gap: 14px;
+}
+.specs-points li {
+  display: flex;
+  gap: 12px;
+  color: var(--muted);
+  align-items: flex-start;
+  line-height: 1.6;
+}
+.specs-points li::before {
+  content: "✓";
+  color: var(--accent);
+  font-weight: 800;
+  flex: none;
+  margin-top: 1px;
+}
+.specs-table-wrap {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.specs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16.5px;
+}
+.specs-table th,
+.specs-table td {
+  padding: 19px 24px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.specs-table tbody tr:last-child th,
+.specs-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.specs-table tbody tr {
+  transition: background-color .25s ease;
+}
+.specs-table tbody tr:hover {
+  background: var(--bg-soft);
+}
+.specs-table th {
+  color: var(--muted);
+  font-weight: 600;
+  width: 48%;
+}
+.specs-table td {
+  text-align: right;
+  font-weight: 730;
+  letter-spacing: -.01em;
+}
+.specs-note {
+  color: var(--muted);
+  font-size: 13.5px;
+  margin: 14px 4px 0;
+  text-align: right;
+}
+.pricing-head {
+  text-align: center;
+  max-width: 760px;
+  margin: 0 auto 36px;
+}
+.pricing-head p {
+  color: var(--muted);
+  font-size: 17.5px;
+  line-height: 1.7;
+  margin: 0;
+}
+.pricing-head h2 {
+  margin-bottom: 16px;
+}
+.currency-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.currency-label {
+  font-weight: 700;
+}
+.currency-switch {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 4px;
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+}
+.currency-button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 9px 22px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 760;
+  min-width: 76px;
+  transition: background-color .25s ease, color .25s ease;
+}
+.currency-button.active {
+  background: var(--ink);
+  color: var(--bg);
+}
+.currency-note {
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0 auto 44px;
+  min-height: 22px;
+}
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  align-items: stretch;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.pricing-tier {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  padding: 34px 30px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow);
+}
+.pricing-tier.popular {
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow-strong);
+  transform: translateY(-10px);
+}
+.pricing-tier.selected {
+  box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow-strong);
+}
+.badge {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--accent);
+  color: var(--bg);
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.pricing-tier h3 {
+  font-size: 22px;
+  margin: 4px 0 8px;
+  letter-spacing: -.02em;
+}
+.tier-desc {
+  color: var(--muted);
+  margin: 0 0 24px;
+  min-height: 52px;
+  line-height: 1.6;
+}
+.price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+.price {
+  font-size: 46px;
+  font-weight: 820;
+  letter-spacing: -.04em;
+  line-height: 1;
+}
+.once {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 650;
+}
+.tier-note {
+  color: var(--muted);
+  font-size: 13.5px;
+  margin: 0 0 24px;
+}
+.tier-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 30px;
+  display: grid;
+  gap: 12px;
+  color: var(--muted);
+}
+.tier-list li {
+  position: relative;
+  padding-left: 30px;
+  line-height: 1.55;
+}
+.tier-list li::before {
+  content: "✓";
+  color: var(--accent);
+  font-weight: 800;
+  position: absolute;
+  left: 2px;
+  top: 0;
+}
+.plan-button {
+  margin-top: auto;
+  width: 100%;
+}
+.plan-message {
+  min-height: 28px;
+  text-align: center;
+  margin: 26px auto 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+.faq {
+  background: var(--bg-soft);
+  border-top: 1px solid var(--border);
+}
+.faq-head {
+  text-align: center;
+  max-width: 720px;
+  margin: 0 auto 44px;
+}
+.faq-head h2 {
+  font-size: clamp(36px, 4vw, 52px);
+  line-height: 1.08;
+  letter-spacing: -.035em;
+  margin: 0 0 14px;
+}
+.faq-head p {
+  color: var(--muted);
+  font-size: 17px;
+  margin: 0;
+}
+.faq-wrap {
+  max-width: 840px;
+  margin: 0 auto;
+}
+.faq-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  transition: border-color .3s ease;
+}
+.faq-item.open {
+  border-color: var(--accent);
+}
+.faq-question {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  text-align: left;
+  padding: 21px 24px;
+  font-size: 16.5px;
+  font-weight: 720;
+  cursor: pointer;
+}
+.faq-icon {
+  font-size: 25px;
+  font-weight: 500;
+  color: var(--accent);
+  transition: transform .3s ease;
+  flex: none;
+  line-height: 1;
+}
+.faq-item.open .faq-icon {
+  transform: rotate(45deg);
+}
+.faq-panel {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height .35s ease;
+}
+.faq-item.open .faq-panel {
+  max-height: 280px;
+}
+.faq-panel p {
+  margin: 0;
+  padding: 0 24px 22px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.cta-section {
+  padding-top: 24px;
+}
+.cta-panel {
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 30px;
+  padding: 56px;
+  display: grid;
+  grid-template-columns: 1.3fr .7fr;
+  gap: 32px;
+  align-items: center;
+  overflow: hidden;
+  position: relative;
+}
+.cta-panel::after {
+  content: "";
+  position: absolute;
+  right: -90px;
+  top: -90px;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--light), transparent 65%);
+  opacity: .35;
+  pointer-events: none;
+}
+.cta-copy {
+  position: relative;
+  z-index: 1;
+}
+.cta-panel h2 {
+  margin: 0 0 12px;
+}
+.cta-panel p {
+  color: var(--bg);
+  opacity: .75;
+  margin: 0;
+  max-width: 560px;
+  font-size: 17px;
+  line-height: 1.7;
+}
+.cta-panel .button {
+  position: relative;
+  z-index: 1;
+}
+.button-light {
+  background: var(--bg);
+  color: var(--ink);
+  justify-self: end;
+  box-shadow: var(--shadow);
+}
+.site-footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  text-align: center;
+  padding: 28px 20px;
+  font-size: 14.5px;
+  font-weight: 620;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    transition: none;
+    animation: none;
+  }
+}
+@media (max-width: 980px) {
+  .hero {
+    height: auto;
+  }
+  .hero-sticky {
+    position: static;
+    height: auto;
+    padding: 72px 0 84px;
+    overflow: visible;
+  }
+  .hero-grid {
+    grid-template-columns: 1fr;
+    text-align: center;
+    gap: 42px;
+  }
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .hero-sub {
+    max-width: 680px;
+  }
+  .hero-stats {
+    width: 100%;
+    max-width: 640px;
+    text-align: left;
+  }
+  .lamp-stage {
+    width: min(620px, 100%);
+    margin: 0 auto;
+  }
+  .section {
+    padding: 84px 0;
+  }
+  .features-grid {
+    grid-template-columns: 1fr;
+    max-width: 640px;
+    margin: 0 auto;
+  }
+  .feature-card {
+    min-height: 0;
+  }
+  .specs-grid {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+  .pricing-grid {
+    grid-template-columns: 1fr;
+    max-width: 600px;
+  }
+  .pricing-tier.popular {
+    transform: none;
+  }
+  .cta-panel {
+    grid-template-columns: 1fr;
+    padding: 44px 36px;
+  }
+  .button-light {
+    justify-self: start;
+  }
+  .cta-section {
+    padding-top: 24px;
+  }
+}
+@media (max-width: 600px) {
+  .container {
+    width: calc(100% - 36px);
+  }
+  .section {
+    padding: 72px 0;
+  }
+  .nav {
+    height: 64px;
+  }
+  .logo {
+    font-size: 20px;
+  }
+  .theme-label {
+    display: none;
+  }
+  .theme-toggle {
+    padding: 7px;
+  }
+  .hamburger {
+    display: flex;
+  }
+  .nav-links {
+    display: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 12px;
+    box-shadow: var(--shadow-strong);
+    z-index: 120;
+  }
+  .nav-links.open {
+    display: flex;
+  }
+  .nav-links a {
+    padding: 14px 16px;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+  .hero-sticky {
+    padding: 56px 0 68px;
+  }
+  h1 {
+    font-size: 44px;
+  }
+  .hero-sub {
+    font-size: 17.5px;
+  }
+  .hero-actions {
+    width: 100%;
+  }
+  .hero-actions .button {
+    flex: 1;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .stat strong {
+    font-size: 18px;
+  }
+  .stat span {
+    font-size: 12px;
+  }
+  .section-head h2,
+  .specs-copy h2,
+  .faq-head h2 {
+    font-size: 34px;
+  }
+  .feature-card {
+    padding: 26px;
+    border-radius: 22px;
+  }
+  .specs-table {
+    font-size: 15.5px;
+  }
+  .specs-table th,
+  .specs-table td {
+    padding: 16px 18px;
+  }
+  .specs-table th {
+    width: 52%;
+  }
+  .pricing-tier {
+    padding: 30px 24px;
+  }
+  .faq-question {
+    padding: 18px;
+    font-size: 16px;
+  }
+  .faq-panel p {
+    padding: 0 18px 20px;
+  }
+  .cta-panel {
+    padding: 36px 26px;
+    border-radius: 24px;
+  }
+  .cta-panel h2 {
+    font-size: 32px;
+  }
+  .button-light {
+    width: 100%;
+    justify-self: stretch;
+  }
+  .cta-section {
+    padding-top: 24px;
+    padding-bottom: 72px;
+  }
+}
+</style>
+</head>
+<body>
+<header class="site-header">
+  <nav class="nav container" aria-label="Primary">
+    <span class="logo"><span class="logo-mark" aria-hidden="true"></span>Lumen</span>
+    <div class="nav-links" id="navLinks">
+      <a href="#features">Features</a>
+      <a href="#specs">Specs</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <div class="nav-actions">
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle dark mode" aria-pressed="false" title="Toggle dark mode">
+        <span class="theme-track" aria-hidden="true"><span class="theme-knob"></span></span>
+        <span class="theme-label">Dark mode</span>
+      </button>
+      <button class="hamburger" id="hamburger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navLinks">
+        <span aria-hidden="true"></span>
+        <span aria-hidden="true"></span>
+        <span aria-hidden="true"></span>
+      </button>
+    </div>
+  </nav>
+</header>
+<main>
+  <section class="hero" id="hero">
+    <div class="hero-sticky">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Smart desk lamp</p>
+          <h1>Light that follows your day.</h1>
+          <p class="hero-sub">Lumen adjusts brightness and colour temperature throughout the day, moving from a warm start to clear daylight at midday and back to a gentle evening glow. One lamp, tuned to the hour, without constant adjustments.</p>
+          <div class="hero-actions">
+            <button class="button button-primary" id="heroPricingBtn" type="button">See pricing</button>
+            <button class="button button-secondary" id="heroSpecsBtn" type="button">Explore the specs</button>
+          </div>
+          <div class="hero-stats">
+            <div class="stat"><strong>800 lm</strong><span>Brightness</span></div>
+            <div class="stat"><strong>2700–6500 K</strong><span>Colour temperature</span></div>
+            <div class="stat"><strong>12 W</strong><span>Power draw</span></div>
+          </div>
+          <p class="scroll-cue"><span>Scroll to shift the light</span><span class="scroll-arrow" aria-hidden="true">↓</span></p>
+        </div>
+        <div class="lamp-stage" id="lampStage">
+          <div class="lamp-glow" aria-hidden="true"></div>
+          <svg class="lamp-svg" viewBox="0 0 560 520" role="img" aria-label="Illustration of the Lumen desk lamp sending light to the desk">
+            <defs>
+              <radialGradient id="haloGrad" cx="50%" cy="50%" r="50%">
+                <stop id="haloStop" offset="0%" stop-color="rgb(255, 170, 55)" stop-opacity="0.85"></stop>
+                <stop id="haloStopEnd" offset="100%" stop-color="rgb(255, 170, 55)" stop-opacity="0"></stop>
+              </radialGradient>
+              <linearGradient id="coneGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop id="coneStop" offset="0%" stop-color="rgb(255, 170, 55)" stop-opacity="0.46"></stop>
+                <stop id="coneStopEnd" offset="100%" stop-color="rgb(255, 170, 55)" stop-opacity="0.05"></stop>
+              </linearGradient>
+              <radialGradient id="poolGrad" cx="50%" cy="50%" r="50%">
+                <stop id="poolStop" offset="0%" stop-color="rgb(255, 170, 55)" stop-opacity="0.9"></stop>
+                <stop id="poolStopEnd" offset="100%" stop-color="rgb(255, 170, 55)" stop-opacity="0"></stop>
+              </radialGradient>
+            </defs>
+            <circle cx="219" cy="246" r="110" fill="url(#haloGrad)"></circle>
+            <polygon points="170,228 268,264 352,480 44,480" fill="url(#coneGrad)"></polygon>
+            <rect class="desk-surface" x="20" y="480" width="520" height="7" rx="3.5"></rect>
+            <ellipse cx="198" cy="480" rx="158" ry="18" fill="url(#poolGrad)"></ellipse>
+            <path class="cable" d="M496 470 C518 482 532 482 548 478"></path>
+            <ellipse class="lamp-shadow" cx="438" cy="482" rx="70" ry="8"></ellipse>
+            <path class="lamp-arm" d="M438 458 L375 248 L252 164"></path>
+            <rect class="lamp-base" x="400" y="454" width="76" height="15" rx="7.5"></rect>
+            <ellipse class="lamp-base" cx="438" cy="470" rx="64" ry="13"></ellipse>
+            <circle class="lamp-joint" cx="438" cy="458" r="11"></circle>
+            <circle class="lamp-joint" cx="375" cy="248" r="13"></circle>
+            <circle id="lampBulb" cx="219" cy="246" r="19" fill="rgb(255, 170, 55)"></circle>
+            <polygon class="lamp-shade" points="235,154 266,166 268,264 170,228"></polygon>
+            <line class="lamp-rim" x1="170" y1="228" x2="268" y2="264"></line>
+            <circle class="lamp-joint" cx="252" cy="164" r="9"></circle>
+            <circle id="chargeDot" cx="438" cy="466" r="4" fill="rgb(255, 170, 55)"></circle>
+          </svg>
+          <div class="temp-readout">
+            <div class="temp-readout-top">
+              <span class="temp-value" id="kelvinValue">2700 K</span>
+              <span class="temp-mode" id="lightMode">Warm amber</span>
+            </div>
+            <div class="temp-track" aria-hidden="true">
+              <div class="temp-fill" id="tempFill"></div>
+              <div class="temp-dot" id="tempDot"></div>
+            </div>
+            <div class="temp-labels" aria-hidden="true"><span>2700 K</span><span>6500 K</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="section" id="features">
+    <div class="container">
+      <div class="section-head">
+        <p class="eyebrow">Features</p>
+        <h2>Light that works the way you do</h2>
+        <p>Three considered features help your light, your attention and your desk stay in rhythm from morning to evening.</p>
+      </div>
+      <div class="features-grid">
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+            </svg>
+          </div>
+          <h3>Circadian mode</h3>
+          <p>Colour temperature follows the time of day, from 2700 K warm white in the morning to 6500 K daylight at midday and back again by evening.</p>
+          <div class="feature-foot">
+            <div class="mini-spectrum" aria-hidden="true"></div>
+            <div class="mini-labels"><span>Morning</span><span>Midday</span><span>Evening</span></div>
+          </div>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 2.5h6"></path>
+              <path d="M12 2.5V5"></path>
+              <circle cx="12" cy="13" r="8"></circle>
+              <path d="M12 9v4l2.5 1.8"></path>
+            </svg>
+          </div>
+          <h3>Focus timer</h3>
+          <p>Choose a session length and Lumen holds a steady, cool white while you work. A soft warm pulse at the end marks a natural break.</p>
+          <div class="feature-foot">
+            <div class="chip-row"><span class="chip">25 min</span><span class="chip">50 min</span><span class="chip">90 min</span></div>
+          </div>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13 3 5 13h5l-1 8 8-10h-5l1-8z" fill="currentColor" stroke="none"></path>
+            </svg>
+          </div>
+          <h3>Wireless charging base</h3>
+          <p>Rest a compatible phone or earbuds on the weighted base and charge while you work. The lamp itself runs from a single USB-C cable, keeping the desk clear.</p>
+          <div class="feature-foot">
+            <p class="feature-note"><strong>10 W</strong> wireless charging.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+  <section class="section specs" id="specs">
+    <div class="container specs-grid">
+      <div class="specs-copy">
+        <p class="eyebrow">Specs</p>
+        <h2>Technical specifications</h2>
+        <p>Dimensions and output are measured at full brightness, so the numbers on the box match the light on your desk.</p>
+        <ul class="specs-points">
+          <li><span>One USB-C cable powers the lamp and its charging functions.</span></li>
+          <li><span>An even pool of light across a typical desk surface.</span></li>
+          <li><span>The weighted base stays steady at full extension.</span></li>
+        </ul>
+      </div>
+      <div>
+        <div class="specs-table-wrap">
+          <table class="specs-table" aria-label="Lumen specifications">
+            <tbody>
+              <tr><th scope="row">Brightness</th><td>800 lm</td></tr>
+              <tr><th scope="row">Colour temperature</th><td>2700–6500 K</td></tr>
+              <tr><th scope="row">Power</th><td>12 W</td></tr>
+              <tr><th scope="row">Height</th><td>45 cm</td></tr>
+              <tr><th scope="row">Weight</th><td>1.2 kg</td></tr>
+              <tr><th scope="row">Warranty</th><td>2 years</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="specs-note">Measured at full brightness on a desk surface.</p>
+      </div>
+    </div>
+  </section>
+  <section class="section" id="pricing">
+    <div class="container">
+      <div class="pricing-head">
+        <p class="eyebrow">Pricing</p>
+        <h2>Choose your Lumen</h2>
+        <p>Every model includes Circadian mode, the full 2700–6500 K range and a two year warranty.</p>
+      </div>
+      <div class="currency-controls">
+        <span class="currency-label" id="currencyLabel">Currency</span>
+        <div class="currency-switch" role="group" aria-labelledby="currencyLabel">
+          <button class="currency-button active" id="usdBtn" type="button" aria-pressed="true">USD</button>
+          <button class="currency-button" id="eurBtn" type="button" aria-pressed="false">EUR</button>
+        </div>
+      </div>
+      <p class="currency-note" id="currencyNote">Prices shown in USD.</p>
+      <div class="pricing-grid">
+        <article class="pricing-tier">
+          <h3>Lumen</h3>
+          <p class="tier-desc">The essential Lumen for a personal desk or bedside table.</p>
+          <p class="price-row"><span class="price" data-usd="49">$49</span><span class="once">one-time</span></p>
+          <p class="tier-note">Free returns within 30 days.</p>
+          <ul class="tier-list">
+            <li>800 lm brightness</li>
+            <li>Circadian mode</li>
+            <li>2700–6500 K range</li>
+            <li>USB-C powered</li>
+          </ul>
+          <button class="button button-secondary plan-button" type="button" data-plan="Lumen">Choose Lumen</button>
+        </article>
+        <article class="pricing-tier popular">
+          <span class="badge">Most popular</span>
+          <h3>Lumen Pro</h3>
+          <p class="tier-desc">More control, a focus timer and charging built into the base.</p>
+          <p class="price-row"><span class="price" data-usd="89">$89</span><span class="once">one-time</span></p>
+          <p class="tier-note">Free returns within 30 days.</p>
+          <ul class="tier-list">
+            <li>Everything in Lumen</li>
+            <li>Focus timer with presets</li>
+            <li>Wireless charging base</li>
+            <li>App and voice control</li>
+          </ul>
+          <button class="button button-primary plan-button" type="button" data-plan="Lumen Pro">Choose Lumen Pro</button>
+        </article>
+        <article class="pricing-tier">
+          <h3>Lumen Studio</h3>
+          <p class="tier-desc">The extended setup for larger desks and shared studios.</p>
+          <p class="price-row"><span class="price" data-usd="129">$129</span><span class="once">one-time</span></p>
+          <p class="tier-note">Free returns within 30 days.</p>
+          <ul class="tier-list">
+            <li>Everything in Lumen Pro</li>
+            <li>Extended reach arm</li>
+            <li>Premium matte finish</li>
+            <li>Priority support</li>
+          </ul>
+          <button class="button button-secondary plan-button" type="button" data-plan="Lumen Studio">Choose Lumen Studio</button>
+        </article>
+      </div>
+      <p class="plan-message" id="planMessage" aria-live="polite"></p>
+    </div>
+  </section>
+  <section class="section faq" id="faq">
+    <div class="container">
+      <div class="faq-head">
+        <p class="eyebrow">FAQ</p>
+        <h2>Frequently asked questions</h2>
+        <p>Answers on light, charging and care.</p>
+      </div>
+      <div class="faq-wrap">
+        <div class="faq-item">
+          <button class="faq-question" id="faq-q1" type="button" aria-expanded="false" aria-controls="faq-a1"><span>How does Circadian mode work?</span><span class="faq-icon" aria-hidden="true">+</span></button>
+          <div class="faq-panel" id="faq-a1" role="region" aria-labelledby="faq-q1"><p>Lumen reads the time of day and shifts gradually between 2700 K and 6500 K. Morning light starts warm, midday light is clearer for detail, and evening light returns to warm. You can override the automatic schedule at any time.</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question" id="faq-q2" type="button" aria-expanded="false" aria-controls="faq-a2"><span>What can the wireless charging base charge?</span><span class="faq-icon" aria-hidden="true">+</span></button>
+          <div class="faq-panel" id="faq-a2" role="region" aria-labelledby="faq-q2"><p>The base works with Qi compatible phones and earbuds. Rest the device near the centre of the base for up to 10 W wireless charging while the lamp is on or off.</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question" id="faq-q3" type="button" aria-expanded="false" aria-controls="faq-a3"><span>How does the focus timer work?</span><span class="faq-icon" aria-hidden="true">+</span></button>
+          <div class="faq-panel" id="faq-a3" role="region" aria-labelledby="faq-q3"><p>Pick 25, 50 or 90 minutes from the touch control on the base. Lumen switches to a steady cool white for the session, then eases back to your usual warm light with a gentle pulse when time is up.</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question" id="faq-q4" type="button" aria-expanded="false" aria-controls="faq-a4"><span>What is included in the box?</span><span class="faq-icon" aria-hidden="true">+</span></button>
+          <div class="faq-panel" id="faq-a4" role="region" aria-labelledby="faq-q4"><p>Inside the box you will find the Lumen lamp, a 2 m USB-C cable, a USB-C power adapter and a printed quick start guide.</p></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question" id="faq-q5" type="button" aria-expanded="false" aria-controls="faq-a5"><span>What does the warranty cover?</span><span class="faq-icon" aria-hidden="true">+</span></button>
+          <div class="faq-panel" id="faq-a5" role="region" aria-labelledby="faq-q5"><p>The two year warranty covers defects in materials and electronics, including the light engine, arm mechanism and wireless charging base. It does not cover cosmetic damage from accidents or misuse.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="section cta-section">
+    <div class="container">
+      <div class="cta-panel">
+        <div class="cta-copy">
+          <h2>Ready when your desk is.</h2>
+          <p>Choose the tier that suits your setup and Lumen will be ready for tomorrow morning.</p>
+        </div>
+        <button class="button button-light" id="ctaPricingBtn" type="button">See pricing</button>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="site-footer">© 2026 Lumen Labs</footer>
+<script>
+(function () {
+  var themeToggle = document.getElementById('themeToggle');
+  function syncThemeToggle() {
+    var current = document.documentElement.getAttribute('data-theme');
+    var pressed = 'false';
+    if (current === 'dark') {
+      pressed = 'true';
+    }
+    themeToggle.setAttribute('aria-pressed', pressed);
+  }
+  function storeTheme(value) {
+    try {
+      localStorage.setItem('lumen-theme', value);
+    } catch (error) {
+    }
+    try {
+      document.cookie = 'lumen-theme=' + value + '; path=/; max-age=31536000';
+    } catch (error) {
+    }
+  }
+  if (themeToggle) {
+    syncThemeToggle();
+    themeToggle.addEventListener('click', function () {
+      var current = document.documentElement.getAttribute('data-theme');
+      var next = 'dark';
+      if (current === 'dark') {
+        next = 'light';
+      }
+      document.documentElement.setAttribute('data-theme', next);
+      storeTheme(next);
+      syncThemeToggle();
+    });
+  }
+  var hamburger = document.getElementById('hamburger');
+  var navLinks = document.getElementById('navLinks');
+  function closeMenu() {
+    navLinks.classList.remove('open');
+    hamburger.classList.remove('active');
+    hamburger.setAttribute('aria-expanded', 'false');
+    hamburger.setAttribute('aria-label', 'Open menu');
+  }
+  function openMenu() {
+    navLinks.classList.add('open');
+    hamburger.classList.add('active');
+    hamburger.setAttribute('aria-expanded', 'true');
+    hamburger.setAttribute('aria-label', 'Close menu');
+  }
+  if (hamburger && navLinks) {
+    hamburger.addEventListener('click', function () {
+      if (navLinks.classList.contains('open')) {
+        closeMenu();
+      } else {
+        openMenu();
+      }
+    });
+    var navAnchors = navLinks.querySelectorAll('a');
+    navAnchors.forEach(function (link) {
+      link.addEventListener('click', function () {
+        if (window.innerWidth <= 600) {
+          closeMenu();
+        }
+      });
+    });
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 600) {
+        closeMenu();
+      }
+    });
+  }
+  function scrollToId(id) {
+    var target = document.getElementById(id);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+  var heroPricingBtn = document.getElementById('heroPricingBtn');
+  var heroSpecsBtn = document.getElementById('heroSpecsBtn');
+  var ctaPricingBtn = document.getElementById('ctaPricingBtn');
+  if (heroPricingBtn) {
+    heroPricingBtn.addEventListener('click', function () {
+      scrollToId('pricing');
+    });
+  }
+  if (heroSpecsBtn) {
+    heroSpecsBtn.addEventListener('click', function () {
+      scrollToId('specs');
+    });
+  }
+  if (ctaPricingBtn) {
+    ctaPricingBtn.addEventListener('click', function () {
+      scrollToId('pricing');
+    });
+  }
+  var hero = document.getElementById('hero');
+  var kelvinValue = document.getElementById('kelvinValue');
+  var lightMode = document.getElementById('lightMode');
+  var tempFill = document.getElementById('tempFill');
+  var tempDot = document.getElementById('tempDot');
+  var bulb = document.getElementById('lampBulb');
+  var chargeDot = document.getElementById('chargeDot');
+  var haloStop = document.getElementById('haloStop');
+  var haloStopEnd = document.getElementById('haloStopEnd');
+  var coneStop = document.getElementById('coneStop');
+  var coneStopEnd = document.getElementById('coneStopEnd');
+  var poolStop = document.getElementById('poolStop');
+  var poolStopEnd = document.getElementById('poolStopEnd');
+  function clamp01(value) {
+    if (value < 0) {
+      return 0;
+    }
+    if (value > 1) {
+      return 1;
+    }
+    return value;
+  }
+  function channel(start, end, progress) {
+    return Math.round(start + (end - start) * progress);
+  }
+  function updateLight() {
+    if (hero === null) {
+      return;
+    }
+    var rect = hero.getBoundingClientRect();
+    var scrollable = rect.height - window.innerHeight;
+    var progress = 0;
+    if (scrollable > 10) {
+      progress = clamp01((-rect.top) / scrollable);
+    } else {
+      progress = clamp01(window.scrollY / Math.max(window.innerHeight * 0.6, 1));
+    }
+    var red = channel(255, 188, progress);
+    var green = channel(170, 223, progress);
+    var blue = channel(55, 255, progress);
+    var color = 'rgb(' + red + ', ' + green + ', ' + blue + ')';
+    hero.style.setProperty('--light', color);
+    if (bulb) {
+      bulb.setAttribute('fill', color);
+    }
+    if (chargeDot) {
+      chargeDot.setAttribute('fill', color);
+    }
+    var stops = [haloStop, haloStopEnd, coneStop, coneStopEnd, poolStop, poolStopEnd];
+    stops.forEach(function (stop) {
+      if (stop) {
+        stop.setAttribute('stop-color', color);
+      }
+    });
+    if (coneStop) {
+      coneStop.setAttribute('stop-opacity', (0.46 - progress * 0.1).toFixed(3));
+    }
+    if (poolStop) {
+      poolStop.setAttribute('stop-opacity', (0.9 - progress * 0.2).toFixed(3));
+    }
+    if (haloStop) {
+      haloStop.setAttribute('stop-opacity', (0.85 - progress * 0.3).toFixed(3));
+    }
+    var kelvin = Math.round((2700 + progress * 3800) / 10) * 10;
+    if (kelvinValue) {
+      kelvinValue.textContent = kelvin + ' K';
+    }
+    var mode = 'Cool white';
+    if (progress < 0.34) {
+      mode = 'Warm amber';
+    } else if (progress < 0.67) {
+      mode = 'Balanced white';
+    }
+    if (lightMode) {
+      lightMode.textContent = mode;
+    }
+    var pct = (progress * 100).toFixed(1) + '%';
+    if (tempFill) {
+      tempFill.style.width = pct;
+    }
+    if (tempDot) {
+      tempDot.style.left = pct;
+    }
+  }
+  var ticking = false;
+  function requestUpdate() {
+    if (ticking === false) {
+      ticking = true;
+      window.requestAnimationFrame(function () {
+        updateLight();
+        ticking = false;
+      });
+    }
+  }
+  window.addEventListener('scroll', requestUpdate, { passive: true });
+  window.addEventListener('resize', requestUpdate);
+  updateLight();
+  var usdBtn = document.getElementById('usdBtn');
+  var eurBtn = document.getElementById('eurBtn');
+  var currencyNote = document.getElementById('currencyNote');
+  var priceEls = document.querySelectorAll('.price');
+  function setCurrency(currency) {
+    var isUsd = currency === 'usd';
+    if (usdBtn) {
+      usdBtn.classList.toggle('active', isUsd);
+      usdBtn.setAttribute('aria-pressed', isUsd ? 'true' : 'false');
+    }
+    if (eurBtn) {
+      eurBtn.classList.toggle('active', isUsd === false);
+      eurBtn.setAttribute('aria-pressed', isUsd ? 'false' : 'true');
+    }
+    priceEls.forEach(function (priceEl) {
+      var usd = Number(priceEl.getAttribute('data-usd'));
+      if (isUsd) {
+        priceEl.textContent = '$' + usd;
+      } else {
+        priceEl.textContent = '€' + Math.round(usd * 0.92);
+      }
+    });
+    if (currencyNote) {
+      if (isUsd) {
+        currencyNote.textContent = 'Prices shown in USD.';
+      } else {
+        currencyNote.textContent = 'Prices shown in EUR. Euro prices are dollar prices multiplied by 0.92 and rounded to the nearest euro.';
+      }
+    }
+  }
+  if (usdBtn) {
+    usdBtn.addEventListener('click', function () {
+      setCurrency('usd');
+    });
+  }
+  if (eurBtn) {
+    eurBtn.addEventListener('click', function () {
+      setCurrency('eur');
+    });
+  }
+  setCurrency('usd');
+  var planButtons = document.querySelectorAll('.plan-button');
+  var planMessage = document.getElementById('planMessage');
+  planButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      var tiers = document.querySelectorAll('.pricing-tier');
+      tiers.forEach(function (tier) {
+        tier.classList.remove('selected');
+      });
+      var tier = button.parentElement;
+      if (tier) {
+        tier.classList.add('selected');
+        var priceEl = tier.querySelector('.price');
+        var plan = button.getAttribute('data-plan');
+        if (planMessage && priceEl && plan) {
+          planMessage.textContent = plan + ' selected at ' + priceEl.textContent + '.';
+        }
+      }
+    });
+  });
+  var faqButtons = document.querySelectorAll('.faq-question');
+  faqButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      var item = button.parentElement;
+      var wasOpen = false;
+      if (item) {
+        wasOpen = item.classList.contains('open');
+      }
+      var items = document.querySelectorAll('.faq-item');
+      items.forEach(function (other) {
+        other.classList.remove('open');
+        var otherButton = other.querySelector('.faq-question');
+        if (otherButton) {
+          otherButton.setAttribute('aria-expanded', 'false');
+        }
+      });
+      if (item && wasOpen === false) {
+        item.classList.add('open');
+        button.setAttribute('aria-expanded', 'true');
+      }
+    });
+  });
+}());
+</script>
+</body>
+</html>
