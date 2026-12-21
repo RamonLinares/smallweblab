@@ -114,7 +114,8 @@ ${cards.join('\n')}
     throw new Error('Could not find the homepage lead-story boundary.');
   }
 
-  html = html.replace(leadBoundary, `$1\n\n${featureGrid}\n\n        $2`);
+  // A function, so a "$1" in a story's text is not read as a capture group.
+  html = html.replace(leadBoundary, (_, lead, rail) => `${lead}\n\n${featureGrid}\n\n        ${rail}`);
   html = html.replace(
     /(<aside class="front-rail">\s*)<h3><span><\/span>On the front page<\/h3>/,
     '$1<h3><span></span>More from the lab</h3>'
