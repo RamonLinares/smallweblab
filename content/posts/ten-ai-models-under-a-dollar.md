@@ -2,7 +2,7 @@
 title: "Ten AI Models Under a Dollar, One Small Tournament"
 slug: "ten-ai-models-under-a-dollar"
 description: "I put ten cheap AI models in a tournament with web pages, games, sumo robots and vending machines. The notes cover the scores, the faults, a truce that lasted sixteen days, and the bill of $1.33."
-date: "2026-12-21T10:00:00+01:00"
+date: "2026-12-21T05:25:00+01:00"
 category: "ai"
 tags: ["Muse Ember", "DeepSeek", "Model Comparison", "OpenRouter", "Three.js", "Browser Games"]
 coverImage: "/content/images/cheap-ten-cover.webp"
