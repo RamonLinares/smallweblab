@@ -9,7 +9,7 @@ coverImage: "/content/images/cheap-ten-cover.webp"
 draft: false
 ---
 
-[Watch the video on YouTube](https://www.youtube.com/watch?v=hxiD9uA5hVc)
+[Watch the video on YouTube](https://www.youtube.com/watch?v=J47Pp2Lu5m0)
 
 After comparing models in pairs, I wanted to know which one is the best when a million tokens of output must cost less than a dollar. I took ten of them, from ten different companies, and put them in a tournament with three rounds.
 
