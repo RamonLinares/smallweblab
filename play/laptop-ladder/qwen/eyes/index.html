@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Space Rocks 3D</title>
+<style>
+body{margin:0;overflow:hidden;background:#000;font-family:Courier,sans-serif}
+canvas{display:block;width:100%;height:100vh}
+.ui{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10}
+.game{position:absolute;display:flex;flex-direction:column;align-items:center;text-align:center;z-index:20}
+.hid{display:none}
+.hud{position:absolute;top:30px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 40px;box-sizing:border-box;font-size:24px;font-weight:bold;text-shadow:2px 2px 0 #000}
+h1{font-size:72px;margin:0;letter-spacing:8px;color:#eecf7e;font-weight:bold;text-transform:uppercase}
+#pause,#over{background:rgba(0,0,0,0.85);backdrop-filter:blur(4px);position:absolute;top:0;left:0;width:100%;height:100%;display:none;flex-direction:column;justify-content:center;align-items:center;z-index:35;display:flex}
+#goScore{font-size:48px;color:#ff5555}
+#highContainer{margin-top:10px;color:#55ff55}
+</style>
+</head>
+<body>
+<div class="ui">
+<div class="hud">
+<div id="scoreDisp">SCORE: 0</div>
+<div id="livesDisp">LIVES: ||||</div>
+<div id="waveDisp" class="hid">WAVE: 1</div>
+</div>
+<div id="pause">
+<h1>PAUSED</h1>
+<p style="margin-top:20px;color:#fff">Press P to Resume</p>
+</div>
+<div id="over">
+<h1 style="color:#ff5555">GAME OVER</h1>
+<div id="goScore">0</div>
+<div id="highScoreDisp" style="color:#55ff55">HIGH SCORE: 0</div>
+<p style="margin-top:20px;color:#fff">Press R to Restart</p>
+</div>
+<div id="title" class="game">
+<h1>SPACE ROCKS 3D</h1>
+<div id="highContainer" style="margin-top:10px;color:#55ff55">HIGH SCORE: 0</div>
+<div id="titleHint" style="margin-top:10px;color:#fff">Press ENTER to Start</div>
+</div>
+</div>
+<canvas id="sketch-canvas" width="1920" height="1080"></canvas>
+<script src="three.min.js"></script>
+<script>
+(function(){
+var canvas=document.getElementById('sketch-canvas');
+if(!canvas) throw new Error('Canvas not found');
+
+var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true});
+renderer.setSize(1920,1080);
+
+var scene=new THREE.Scene();
+scene.background=new THREE.Color(0x000011);
+scene.fog=new THREE.FogExp2(0x000011,0.008);
+
+var camera=new THREE.PerspectiveCamera(60,1920/1080,0.1,800);
+camera.position.set(0,75,110);
+scene.add(camera);
+
+renderer.render(scene,camera);
+
+var sun=new THREE.DirectionalLight(0xffeedd,1.3);
+sun.position.set(80,70,50);
+scene.add(sun);
+
+var hemisphere=new THREE.HemisphereLight(0x334455,0x111122,0.4);
+scene.add(hemisphere);
+
+function starField(count){
+var positions=new Float32Array(count*3);
+var colors=new Float32Array(count*3);
+for(var i=0;i<count;i++){
+var t=Math.random();
+positions[i*3]=(t*2-1)*800;
+positions[i*3+1]=(t*2-1)*400;
+positions[i*3+2]=(t*2-1)*800;
+colors[i*3]=230/255+Math.random()*20/255;
+colors[i*3+1]=1;
+colors[i*3+2]=1;
+}
+var geometry=new THREE.BufferGeometry();
+geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+var material=new THREE.PointsMaterial({size:1.5,sizeAttenuation:true,vertexColors:true,transparent:true,opacity:0.9});
+scene.add(new THREE.Points(geometry,material));
+}
+starField(2000);
+
+var planet=new THREE.Mesh(new THREE.SphereGeometry(160,32,32),new THREE.MeshStandardMaterial({color:0x0a1a2e,emissive:0x002266,emissiveIntensity:0.3,roughness:0.9,metalness:0.2}));
+planet.position.set(-130,-25,-160);
+scene.add(planet);
+
+var POWER_UPS={TITLE:0,PLAY:1,PAUSED:2,OVER:3};
+var currentState=POWER_UPS.TITLE;
+
+var ship={x:0,z:0,vx:0,vz:0,angle:0,hp:3,invuln:0};
+var rocks=[],bullets=[],particles=[];
+var CONFIG={W:200,D:120,HW:100,HD:60,BULLET_SPEED:25,SPAWN_DIST:30};
+var keys={},score=0,wave=1;
+var highScore=parseInt(localStorage.getItem('SpaceRocksScore')||'0');
+
+function updateHighScore(){
+highScore=Math.max(highScore,score);
+localStorage.setItem('SpaceRocksScore',highScore);
+document.getElementById('highScoreDisp').innerText='HIGH SCORE: '+highScore;
+document.getElementById('goScore').innerText='HIGH SCORE: '+highScore;
+}
+
+var audioCtx=null;
+function initAudio(){
+if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+if(audioCtx.state==='suspended') audioCtx.resume();
+}
+
+function playShoot(){
+if(!audioCtx) return;
+var oscillator=audioCtx.createOscillator(),gain=audioCtx.createGain();
+oscillator.connect(gain);
+gain.connect(audioCtx.destination);
+oscillator.frequency.setValueAtTime(800,audioCtx.currentTime);
+oscillator.type='square';
+gain.gain.setValueAtTime(0.1,audioCtx.currentTime);
+gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.1);
+oscillator.start();
+oscillator.stop(audioCtx.currentTime+0.1);
+}
+
+function playExplode(){
+if(!audioCtx) return;
+var oscillator=audioCtx.createOscillator(),gain=audioCtx.createGain();
+oscillator.connect(gain);
+gain.connect(audioCtx.destination);
+oscillator.frequency.setValueAtTime(120,audioCtx.currentTime);
+oscillator.type='sawtooth';
+gain.gain.setValueAtTime(0.2,audioCtx.currentTime);
+gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.4);
+oscillator.start();
+oscillator.stop(audioCtx.currentTime+0.4);
+}
+
+function createRockGeometry(type){
+var size={large:1.3,medium:0.9,small:0.45}[type];
+var geometry=new THREE.IcosahedronGeometry(size,1);
+var positionAttr=geometry.attributes.position,positionArray=positionAttr.array,flatness=type==='large'?0.6:0.3;
+for(var i=0;i<positionArray.length;i+=3){
+positionArray[i]*=1+(Math.random()-0.5)*flatness;
+positionArray[i+1]*=1+(Math.random()-0.5)*flatness;
+positionArray[i+2]*=1+(Math.random()-0.5)*flatness;
+var vector=new THREE.Vector3(positionArray[i],positionArray[i+1],positionArray[i+2]);
+vector.normalize();
+positionArray[i]=vector.x*size;
+positionArray[i+1]=vector.y*size;
+positionArray[i+2]=vector.z*size;
+}
+return geometry;
+}
+
+function createShipMesh(){
+var group=new THREE.Group();
+var materialBody=new THREE.MeshStandardMaterial({color:0xcccccc,roughness:0.5,metalness:0.4});
+var materialCockpit=new THREE.MeshStandardMaterial({color:0x2266aa,roughness:0.2,metalness:0.6});
+var fuselage=new THREE.Mesh(new THREE.ConeGeometry(2.5,10,8),materialBody);
+fuselage.rotation.x=Math.PI/2;
+var cockpit=new THREE.Mesh(new THREE.SphereGeometry(1.2,8,8),materialCockpit);
+cockpit.position.set(0,0,2.5);
+var thruster=new THREE.Mesh(new THREE.CylinderGeometry(1,0.4,3,8),new THREE.MeshStandardMaterial({color:0x444444}));
+thruster.rotation.x=Math.PI;
+thruster.position.set(0,0,-5);
+var eFlame=new THREE.Mesh(new THREE.ConeGeometry(0.8,2.5,8),new THREE.MeshBasicMaterial({color:0xffff00,transparent:true,opacity:0.7}));
+eFlame.rotation.x=Math.PI;
+eFlame.position.set(0,0,-6);
+group.add(fuselage);
+group.add(cockpit);
+group.add(thruster);
+group.add(eFlame);
+shipMesh=group;
+scene.add(group);
+}
+
+function getSafeSpawnPos(){
+do{
+for(var i=0;i<100;i++){
+var sx=Math.random()*CONFIG.W-CONFIG.HW;
+var sz=Math.random()*CONFIG.D-CONFIG.HD;
+if(Math.abs(sx-ship.x)>=CONFIG.SPAWN_DIST&&Math.abs(sz-ship.z)>=CONFIG.SPAWN_DIST){
+return{x:sx,z:sz};
+}
+}
+}while(true);
+return{x:0,z:0};
+}
+
+function createRock(type){
+var pos=getSafeSpawnPos();
+var geometry=createRockGeometry(type);
+var mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x6b6b58,roughness:0.9,flatShading:true}));
+mesh.position.set(pos.x,0,-pos.z);
+scene.add(mesh);
+rocks.push({type:type,mesh:mesh,x:pos.x,z:pos.z,vx:(Math.random()-0.5)*0.1,vz:(Math.random()-0.5)*0.1});
+return mesh;
+}
+
+function splitLarge(rock){
+playExplode();
+scene.remove(rock.mesh);
+score+=20;
+updateHUD();
+for(var i=0;i<2;i++){
+var geometry=createRockGeometry('medium');
+var mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x6b6b58,roughness:0.9,flatShading:true}));
+scene.add(mesh);
+rocks.push({type:'medium',mesh:mesh,x:rock.x+(Math.random()-0.5)*2,z:rock.z+(Math.random()-0.5)*2,vx:Math.cos(Math.random()*Math.PI)*0.2,vz:Math.sin(Math.random()*Math.PI)*0.2});
+}
+}
+
+function splitMedium(rock){
+playExplode();
+scene.remove(rock.mesh);
+score+=50;
+updateHUD();
+for(var i=0;i<2;i++){
+var geometry=createRockGeometry('small');
+var mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x6b6b58,roughness:0.9,flatShading:true}));
+scene.add(mesh);
+rocks.push({type:'small',mesh:mesh,x:rock.x+(Math.random()-0.5)*2,z:rock.z+(Math.random()-0.5)*2,vx:Math.cos(Math.random()*Math.PI)*0.2,vz:Math.sin(Math.random()*Math.PI)*0.2});
+}
+}
+
+function createParticles(x,y,z,color,count){
+for(var i=0;i<count;i++){
+var geometry=new THREE.BoxGeometry(0.2,0.2,0.2);
+var mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:color}));
+mesh.position.set(x+(Math.random()-0.5)*0.4,y+(Math.random()-0.5)*0.3,z+(Math.random()-0.5)*0.4);
+scene.add(mesh);
+var vx=(Math.random()-0.5)*0.3;
+var vy=(Math.random()-0.5)*0.3;
+var vz=(Math.random()-0.5)*0.3;
+particles.push({mesh:mesh,origin:{x:x,y:y,z:z},vx:vx,vy:vy,vz:vz,vxG:-0.02,vyG:-0.01,lifecycle:0,color:color});
+}
+}
+
+function destroyRock(rock){
+playExplode();
+scene.remove(rock.mesh);
+var count=rock.type==='large'?8:6;
+createParticles(rock.x,rock.z+5,0x6b6b58,count);
+createParticles(rock.x,rock.z+5,0xffffaa,count);
+if(rock.type==='large') splitLarge(rock);
+else if(rock.type==='medium') splitMedium(rock);
+else {
+playExplode();
+score+=100;
+updateHUD();
+}
+}
+
+function fireBullet(){
+if(bullets.length>=4) return;
+bullets.push({x:ship.x+Math.cos(ship.angle)*0.4,z:ship.z+Math.sin(ship.angle)*0.4,angle:ship.angle});
+}
+
+function shootBullet(){
+if(currentState!==POWER_UPS.PLAY) return;
+fireBullet();
+playShoot();
+}
+
+function togglePause(){
+currentState=currentState===POWER_UPS.PLAY?POWER_UPS.PAUSED:(currentState===POWER_UPS.PAUSED?POWER_UPS.PLAY:currentState);
+}
+
+function gameOver(){
+currentState=POWER_UPS.OVER;
+updateUI();
+}
+
+function takeDamage(){
+if(ship.hp>0){
+ship.hp--;
+updateHUD();
+if(ship.hp>0){
+ship.invuln=120;
+updateUI();
+}else{
+gameOver();
+}
+}
+}
+
+window.rocks={
+state:function(){
+return{
+phase:currentState,
+score:score,
+lives:ship.hp,
+wave:wave,
+ship:{x:ship.x,z:ship.z,angle:ship.angle,vx:ship.vx,vz:ship.vz,invulnerable:ship.invuln>0},
+rocks:rocks.map(function(r){return{x:r.x,z:r.z,type:r.type}}),
+bullets:bullets.length
+};
+}
+};
+
+function updateUI(){
+document.getElementById('title').style.display=currentState===POWER_UPS.TITLE?'flex':'none';
+document.getElementById('pause').style.display=currentState===POWER_UPS.PAUSED?'flex':'none';
+document.getElementById('over').style.display=currentState===POWER_UPS.OVER?'flex':'none';
+}
+
+function updateHUD(){
+var livesText='';
+if(ship.hp===3) livesText='||||';
+else if(ship.hp===2) livesText='|||';
+else if(ship.hp===1) livesText='||';
+else livesText='|';
+document.getElementById('scoreDisp').innerText='SCORE: '+score;
+document.getElementById('livesDisp').innerHTML='LIVES: '+livesText;
+}
+
+var lastTime=Date.now();
+var shipMesh;
+
+function gameLoop(){
+var deltaTime=Math.min((Date.now()-lastTime)/1000,0.01);
+lastTime=Date.now();
+
+if(currentState===POWER_UPS.TITLE||currentState===POWER_UPS.PAUSED){
+renderer.render(scene,camera);
+return;
+}
+
+updateHUD();
+if(ship.invuln>0){
+ship.invuln--;
+}else{
+var thrust=0;
+if(keys['ArrowLeft']){ship.angle+=0.15;thrust=-10;}
+if(keys['ArrowRight']){ship.angle-=0.15;thrust=10;}
+if(keys['ArrowUp']){
+ship.vx+=Math.cos(ship.angle)*thrust;
+ship.vz+=Math.sin(ship.angle)*thrust;
+}
+ship.vx*=0.985;
+ship.vz*=0.985;
+ship.x+=ship.vx*deltaTime;
+ship.z+=ship.vz*deltaTime;
+if(ship.x>CONFIG.HW) ship.x=-CONFIG.HW;
+if(ship.x<-CONFIG.HW) ship.x=CONFIG.HW;
+if(ship.z>CONFIG.HD) ship.z=-CONFIG.HD;
+if(ship.z<-CONFIG.HD) ship.z=CONFIG.HD;
+updateHUD();
+}
+
+shipMesh.position.set(ship.x,0,-ship.z);
+shipMesh.rotation.z=-ship.angle;
+
+for(var i=0;i<rocks.length;i++){
+var rock=rocks[i];
+rock.mesh.position.x=rock.x;
+rock.mesh.position.z=-rock.z;
+rock.x+=rock.vx*deltaTime;
+rock.z+=rock.vz*deltaTime;
+if(Math.abs(ship.x-rock.x)<10&&Math.abs(ship.z-rock.z)<10){
+rock.vx+=(Math.random()-0.5)*0.05;
+rock.vz+=(Math.random()-0.5)*0.05;
+}
+if(rock.x>CONFIG.HW) rock.x=-CONFIG.HW;
+if(rock.x<-CONFIG.HW) rock.x=CONFIG.HW;
+if(rock.z>CONFIG.HD) rock.z=-CONFIG.HD;
+if(rock.z<-CONFIG.HD) rock.z=CONFIG.HD;
+rock.mesh.rotation.x+=0.01;
+rock.mesh.rotation.z+=0.01;
+}
+
+for(var i=0;i<bullets.length;i++){
+var bullet=bullets[i];
+bullet.x+=Math.cos(bullet.angle)*CONFIG.BULLET_SPEED*deltaTime;
+bullet.z+=Math.sin(bullet.angle)*CONFIG.BULLET_SPEED*deltaTime;
+if(bullet.x>CONFIG.HW) bullet.x=-CONFIG.HW;
+if(bullet.x<-CONFIG.HW) bullet.x=CONFIG.HW;
+if(bullet.z>CONFIG.HD) bullet.z=-CONFIG.HD;
+if(bullet.z<-CONFIG.HD) bullet.z=CONFIG.HD;
+for(var j=0;j<rocks.length;j++){
+var rock=rocks[j];
+var dx=bullet.x-rock.x;
+var dz=bullet.z-rock.z;
+var distance=Math.sqrt(dx*dx+dz*dz);
+if(distance<0.6){
+destroyRock(rock);
+bullets.splice(i,1);
+break;
+}
+}
+}
+
+for(var i=0;i<particles.length;i++){
+var particle=particles[i];
+particle.lifecycle++;
+var dx=particle.vx*deltaTime;
+var dy=particle.vy*deltaTime;
+var dz=particle.vz*deltaTime;
+particle.vx+=particle.vxG*deltaTime;
+particle.vy+=particle.vyG*deltaTime;
+particle.mesh.position.x+=dx;
+particle.mesh.position.z+=dz;
+particle.mesh.position.y+=dy+particle.origin.y;
+if(particle.lifecycle>60){
+scene.remove(particle.mesh);
+particles.splice(i,1);
+i--;
+}
+}
+
+updateHUD();
+renderer.render(scene,camera);
+requestAnimationFrame(gameLoop);
+}
+
+function handleKeyDown(event){
+keys[event.code]=true;
+}
+
+function handleKeyUp(event){
+keys[event.code]=false;
+}
+
+function startGame(){
+initAudio();
+createShipMesh();
+updateHighScore();
+ship={x:0,z:0,vx:0,vz:0,angle:0,hp:3,invuln:0};
+score=0;
+wave=1;
+rocks=[];
+bullets=[];
+particles=[];
+renderer.render(scene,camera);
+for(var i=0;i<4;i++) rocks.push(createRock('large'));
+}
+
+document.getElementById('goScore').innerText='HIGH SCORE: '+highScore;
+updateUI();
+renderer.render(scene,camera);
+window.addEventListener('keydown',handleKeyDown);
+window.addEventListener('keyup',handleKeyUp);
+
+var animationFrameId;
+function startLoop(){
+startGame();
+gameLoop();
+}
+
+if(currentState===POWER_UPS.TITLE){
+window.addEventListener('keydown',function(e){if(e.code==='Enter'){startLoop();}});
+}else if(currentState===POWER_UPS.OVER){
+window.addEventListener('keydown',function(e){if(e.code==='KeyR'){currentState=POWER_UPS.TITLE;updateUI();}});
+}
+
+renderer.render(scene,camera);
+
+})();
+</script>
+</body>
+</html>

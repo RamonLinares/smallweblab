@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Rocks 3D</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+            color: white;
+            text-shadow: 0 0 10px rgba(0,255,255,0.8);
+        }
+        .menu-screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 40px;
+            border-radius: 20px;
+            border: 2px solid #0ff;
+            pointer-events: auto;
+        }
+        h1 { font-size: 64px; margin: 0; color: #0ff; letter-spacing: 5px; }
+        .instruction { font-size: 24px; margin-top: 20px; color: #fff; }
+        .score-display { font-size: 20px; margin-top: 10px; color: #aaa; }
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: none;
+            justify-content: space-between;
+            font-size: 24px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui-layer">
+        <div id="title-screen" class="menu-screen" style="display: flex;">
+            <h1>SPACE ROCKS 3D</h1>
+            <div class="instruction">Press ENTER to Start</div>
+            <div id="high-score-title" class="score-display">High Score: 0</div>
+        </div>
+        <div id="game-over-screen" class="menu-screen">
+            <h1>GAME OVER</h1>
+            <div id="final-score" class="score-display">Score: 0</div>
+            <div class="instruction">Press R to Restart</div>
+        </div>
+        <div id="hud">
+            <div id="lives-display">Lives: 3</div>
+            <div id="score-display">Score: 0</div>
+        </div>
+    </div>
+
+    <script src="three.min.js"></script>
+    <script>
+        /** 
+         * STEP 5: FINAL INTEGRATION
+         * Includes: Effects (explosions, sparks, shake), window.rocks.state()
+         */
+
+        let gameState = {
+            phase: "title",
+            score: 0,
+            lives: 3,
+            wave: 0
+        };
+
+        const PLAY_WIDTH = 200;
+        const PLAY_DEPTH = 120;
+        const SHIP_ACCEL = 0.05;
+        const SHIP_DRAG = 0.98;
+        const SHIP_ROT_SPEED = 0.06;
+        const MAX_BULLETS = 4;
+        const SPAWN_SAFE_DISTANCE = 30;
+
+        let scene, camera, renderer, sunLight, starField, planet;
+        let ship = {
+            mesh: null,
+            engineFlame: null,
+            velocity: new THREE.Vector2(0, 0),
+            angle: 0,
+            invulnerable: false,
+            invulnerableTimer: 0
+        };
+
+        let bullets = [];
+        let rocks = [];
+        let particles = [];
+        let shakeAmount = 0;
+        const keys = { up: false, left: false, right: false, space: false };
+
+        // Audio Context
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        function playSound(freq, type, duration, vol) {
+            if (!audioCtx) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        // Specific sound functions for better design
+        function playShootSound() {
+            playSound(880, 'triangle', 0.1, 0.1);
+        }
+
+        function playThrustSound() {
+            // Low frequency rumble for thrust
+            playSound(60, 'sawtooth', 0.1, 0.05);
+        }
+
+        function playExplodeSound(isLarge) {
+            const freq = isLarge ? 40 : 100;
+            playSound(freq, 'sawtooth', 0.5, 0.2);
+        }
+
+        // API for testing
+        window.rocks = {};
+        window.rocks.state = function() {
+            return {
+                phase: gameState.phase,
+                score: gameState.score,
+                lives: gameState.lives,
+                wave: gameState.wave,
+                ship: {
+                    x: ship.mesh ? ship.mesh.position.x : 0,
+                    z: ship.mesh ? ship.mesh.position.z : 0,
+                    angle: ship.mesh ? ship.mesh.rotation.y : 0,
+                    vx: ship.velocity.x,
+                    vz: ship.velocity.y,
+                    invulnerable: ship.invulnerable
+                },
+                rocks: rocks.map(r => ({
+                    x: r.mesh.position.x,
+                    z: r.mesh.position.z,
+                    size: r.size
+                })),
+                bullets: bullets.length
+            };
+        };
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(0, 80, 80); 
+            camera.lookAt(0, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.body.appendChild(renderer.domElement);
+
+            sunLight = new THREE.DirectionalLight(0xffffff, 2.0);
+            sunLight.position.set(50, 100, 50);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.left = -150;
+            sunLight.shadow.camera.right = 150;
+            sunLight.shadow.camera.top = 150;
+            sunLight.shadow.camera.bottom = -150;
+            scene.add(sunLight);
+
+            const ambientLight = new THREE.AmbientLight(0x222244, 0.4);
+            scene.add(ambientLight);
+
+            const floorGeo = new THREE.PlaneGeometry(PLAY_WIDTH, PLAY_DEPTH);
+            const floorMat = new THREE.MeshPhongMaterial({ 
+                color: 0x050505, 
+                side: THREE.DoubleSide,
+                shininess: 10
+            });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            const grid = new THREE.GridHelper(Math.max(PLAY_WIDTH, PLAY_DEPTH), 20, 0x00ffff, 0x222222);
+            grid.position.y = 0.05;
+            scene.add(grid);
+
+            const starCount = 5000;
+            const starGeo = new THREE.BufferGeometry();
+            const starPositions = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount * 3; i++) {
+                starPositions[i] = (Math.random() - 0.5) * 2000;
+            }
+            starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+            const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1 });
+            starField = new THREE.Points(starGeo, starMat);
+            scene.add(starField);
+
+            const planetGeo = new THREE.SphereGeometry(100, 64, 64);
+            const planetMat = new THREE.MeshPhongMaterial({ 
+                color: 0x113388, 
+                shininess: 5,
+                emissive: 0x050a1a 
+            });
+            planet = new THREE.Mesh(planetGeo, planetMat);
+            planet.position.set(-400, -150, -500);
+            scene.add(planet);
+
+            createShip();
+
+            const saved = localStorage.getItem('spaceRocksHighScore');
+            if (saved) {
+                document.getElementById('high-score-title').innerText = `High Score: ${saved}`;
+            }
+
+            window.addEventListener('resize', onWindowResize, false);
+            window.addEventListener('keydown', onKeyDown, false);
+            window.addEventListener('keyup', onKeyUp, false);
+            
+            animate();
+        }
+
+        function createShip() {
+            const shipGroup = new THREE.Group();
+            
+            // Body: More detailed than a simple cone
+            const bodyGeo = new THREE.ConeGeometry(0.8, 2.5, 8);
+            const bodyMat = new THREE.MeshPhongMaterial({ color: 0x00ffff, shininess: 100 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.rotation.x = Math.PI / 2;
+            shipGroup.add(body);
+
+            // Nose cap
+            const noseGeo = new THREE.SphereGeometry(0.4, 8, 8);
+            const noseMat = new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 100 });
+            const nose = new THREE.Mesh(noseGeo, noseMat);
+            nose.position.z = -1.2;
+            nose.rotation.x = Math.PI / 2;
+            shipGroup.add(nose);
+
+            // Wings
+            const wingGeo = new THREE.BoxGeometry(2.5, 0.1, 1);
+            const wingMat = new THREE.MeshPhongMaterial({ color: 0x00aaaa });
+            const wings = new THREE.Mesh(wingGeo, wingMat);
+            wings.position.z = 0.2;
+            shipGroup.add(wings);
+
+            // Engine/Thruster area
+            const engineGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.5, 8);
+            const engineMat = new THREE.MeshPhongMaterial({ color: 0x333333 });
+            const engine = new THREE.Mesh(engineGeo, engineMat);
+            engine.rotation.x = Math.PI / 2;
+            engine.position.z = 1.2;
+            shipGroup.add(engine);
+
+            // Flame
+            const flameGeo = new THREE.ConeGeometry(0.4, 1.2, 6);
+            const flameMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+            const flame = new THREE.Mesh(flameGeo, flameMat);
+            flame.position.z = 2;
+            flame.rotation.x = -Math.PI / 2;
+            flame.visible = false;
+            shipGroup.add(flame);
+
+            ship.mesh = shipGroup;
+            ship.engineFlame = flame;
+            scene.add(shipGroup);
+            ship.mesh.position.set(0, 1, 0);
+        }
+
+        function createRock(size, x, z) {
+            const rockGroup = new THREE.Group();
+            const complexity = size === "large" ? 10 : (size === "medium" ? 7 : 4);
+            const radius = size === "large" ? 4 : (size === "medium" ? 2 : 1);
+            
+            const geo = new THREE.IcosahedronGeometry(radius, complexity);
+            const posAttr = geo.attributes.position;
+            const vertex = new THREE.Vector3();
+            
+            for (let i = 0; i < posAttr.count; i++) {
+                vertex.fromBufferAttribute(posAttr, i);
+                const noise = 0.8 + Math.random() * 0.4;
+                vertex.multiplyScalar(noise);
+                posAttr.setXYZ(i, vertex.x, vertex.y, vertex.z);
+            }
+            geo.computeVertexNormals();
+
+            const mat = new THREE.MeshPhongMaterial({ 
+                color: 0x888888, 
+                flatShading: true,
+                shininess: 0
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            rockGroup.add(mesh);
+            
+            rockGroup.position.set(x, radius, z);
+            scene.add(rockGroup);
+
+            return {
+                mesh: rockGroup,
+                size: size,
+                rotationSpeed: new THREE.Vector3(
+                    (Math.random() - 0.5) * 0.02,
+                    (Math.random() - 0.5) * 0.02,
+                    (Math.random() - 0.5) * 0.02
+                )
+            };
+        }
+
+        function spawnWave() {
+            gameState.wave++;
+            const rockCount = 3 + gameState.wave;
+            for (let i = 0; i < rockCount; i++) {
+                let x, z, dist;
+                let attempts = 0;
+                do {
+                    x = (Math.random() - 0.5) * PLAY_WIDTH;
+                    z = (Math.random() - 0.5) * PLAY_DEPTH;
+                    dist = Math.sqrt(x*x + z*z);
+                    attempts++;
+                } while (dist < SPAWN_SAFE_DISTANCE && attempts < 100);
+                
+                if (ship.mesh) {
+                    let distToShip;
+                    attempts = 0;
+                    do {
+                        x = (Math.random() - 0.5) * PLAY_WIDTH;
+                        z = (Math.random() - 0.5) * PLAY_DEPTH;
+                        distToShip = Math.sqrt(Math.pow(x - ship.mesh.position.x, 2) + Math.pow(z - ship.mesh.position.z, 2));
+                        attempts++;
+                    } while (distToShip < SPAWN_SAFE_DISTANCE && attempts < 100);
+                }
+
+                rocks.push(createRock("large", x, z));
+            }
+        }
+
+        function wrapObject(obj) {
+            const halfW = PLAY_WIDTH / 2;
+            const halfD = PLAY_DEPTH / 2;
+            
+            if (obj.position.x > halfW) {
+                obj.position.x = -halfW;
+            } else if (obj.position.x < -halfW) {
+                obj.position.x = halfW;
+            }
+
+            if (obj.position.z > halfD) {
+                obj.position.z = -halfD;
+            } else if (obj.position.z < -halfD) {
+                obj.position.z = halfD;
+            }
+        }
+
+        function onKeyDown(e) {
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+            if (e.code === 'Space') keys.space = true;
+            if (e.code === 'KeyP') {
+                if (gameState.phase === "play") {
+                    gameState.phase = "paused";
+                    document.getElementById('hud').style.display = 'none';
+                } else if (gameState.phase === "paused") {
+                    gameState.phase = "play";
+                    document.getElementById('hud').style.display = 'flex';
+                }
+            }
+
+            if (gameState.phase === "title" && e.code === 'Enter') startGame();
+            if (gameState.phase === "over" && e.code === 'KeyR') restartGame();
+        }
+
+        function onKeyUp(e) {
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+            if (e.code === 'Space') keys.space = false;
+        }
+
+        function startGame() {
+            initAudio();
+            gameState.phase = "play";
+            gameState.score = 0;
+            gameState.lives = 3;
+            gameState.wave = 0;
+            rocks.forEach(r => scene.remove(r.mesh));
+            bullets.forEach(b => scene.remove(b.mesh));
+            particles.forEach(p => scene.remove(p.mesh));
+            rocks = [];
+            bullets = [];
+            particles = [];
+            
+            ship.mesh.position.set(0, 1, 0);
+            ship.velocity.set(0, 0);
+            ship.invulnerable = false;
+            ship.invulnerableTimer = 0;
+
+            document.getElementById('title-screen').style.display = 'none';
+            document.getElementById('game-over-screen').style.display = 'none';
+            document.getElementById('hud').style.display = 'flex';
+            
+            updateHUD();
+            spawnWave();
+        }
+
+        function restartGame() {
+            location.reload();
+        }
+
+        function updateHUD() {
+            document.getElementById('lives-display').innerText = `Lives: ${gameState.lives}`;
+            document.getElementById('score-display').innerText = `Score: ${gameState.score}`;
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- STEP 5: EXPLOSIONS AND PARTICLES ---
+
+        function createExplosion(pos, color, count) {
+            for (let i = 0; i < count; i++) {
+                const size = Math.random() * 0.4 + 0.1;
+                const geo = new THREE.SphereGeometry(size, 4, 4);
+                const mat = new THREE.MeshBasicMaterial({ color: color });
+                const p = new THREE.Mesh(geo, mat);
+                p.position.copy(pos);
+                
+                const vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * 0.3,
+                    Math.random() * 0.5,
+                    (Math.random() - 0.5) * 0.3
+                );
+                
+                particles.push({
+                    mesh: p,
+                    velocity: vel,
+                    life: 1.0
+                });
+                scene.add(p);
+            }
+        }
+
+        function createSparks(pos, count, color) {
+            for (let i = 0; i < count; i++) {
+                const size = Math.random() * 0.1 + 0.05;
+                const geo = new THREE.SphereGeometry(size, 4, 4);
+                const mat = new THREE.MeshBasicMaterial({ color: color });
+                const p = new THREE.Mesh(geo, mat);
+                p.position.copy(pos);
+                
+                const vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * 0.8,
+                    (Math.random() - 0.5) * 0.8,
+                    (Math.random() - 0.5) * 0.8
+                );
+                
+                particles.push({
+                    mesh: p,
+                    velocity: vel,
+                    life: 0.5 + Math.random() * 0.5
+                });
+                scene.add(p);
+            }
+        }
+
+        function updateShip(delta) {
+            if (gameState.phase !== "play") return;
+
+            if (ship.invulnerable) {
+                ship.invulnerableTimer -= delta;
+                if (ship.invulnerableTimer <= 0) ship.invulnerable = false;
+                ship.mesh.visible = Math.floor(Date.now() / 100) % 2 === 0;
+            } else {
+                ship.mesh.visible = true;
+            }
+
+            if (keys.left) ship.angle += SHIP_ROT_SPEED;
+            if (keys.right) ship.angle -= SHIP_ROT_SPEED;
+
+            if (keys.up) {
+                ship.velocity.x -= Math.sin(ship.angle) * SHIP_ACCEL;
+                ship.velocity.y -= Math.cos(ship.angle) * SHIP_ACCEL;
+                ship.engineFlame.visible = true;
+                // Make flame pulse slightly
+                ship.engineFlame.scale.setScalar(0.8 + Math.random() * 0.4);
+                playThrustSound();
+            } else {
+                ship.engineFlame.visible = false;
+            }
+
+            if (keys.space && bullets.length < MAX_BULLETS) {
+                keys.space = false; 
+                const bGeo = new THREE.SphereGeometry(0.3, 8, 8);
+                const bMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+                const bMesh = new THREE.Mesh(bGeo, bMat);
+                bMesh.position.copy(ship.mesh.position);
+                
+                const vx = -Math.sin(ship.angle) * 0.8;
+                const vz = -Math.cos(ship.angle) * 0.8;
+                
+                bullets.push({
+                    mesh: bMesh,
+                    vx: vx,
+                    vz: vz,
+                    life: 2.0
+                });
+                scene.add(bMesh);
+                playShootSound();
+            }
+
+            ship.velocity.x *= SHIP_DRAG;
+            ship.velocity.y *= SHIP_DRAG;
+
+            ship.mesh.position.x += ship.velocity.x;
+            ship.mesh.position.z += ship.velocity.y;
+
+            wrapObject(ship.mesh);
+
+            ship.mesh.rotation.y = ship.angle;
+            const targetBank = keys.left ? 0.4 : (keys.right ? -0.4 : 0);
+            ship.mesh.rotation.z = THREE.MathUtils.lerp(ship.mesh.rotation.z, targetBank, 0.1);
+        }
+
+        function checkCollisions() {
+            // Bullet vs Rock
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                for (let j = rocks.length - 1; j >= 0; j--) {
+                    const r = rocks[j];
+                    const dist = b.mesh.position.distanceTo(r.mesh.position);
+                    const threshold = (r.size === "large" ? 4 : (r.size === "medium" ? 2 : 1)) + 0.5;
+
+                    if (dist < threshold) {
+                        scene.remove(b.mesh);
+                        bullets.splice(i, 1);
+
+                        const scoreMap = { large: 20, medium: 50, small: 100 };
+                        gameState.score += scoreMap[r.size];
+                        updateHUD();
+
+                        createExplosion(r.mesh.position, 0xaaaaaa, 15);
+                        createSparks(r.mesh.position, 10, 0xffffff);
+                        playExplodeSound(r.size === "large");
+                        
+                        if (r.size === "large") {
+                            rocks.push(createRock("medium", r.mesh.position.x + 2, r.mesh.position.z));
+                            rocks.push(createRock("medium", r.mesh.position.x - 2, r.mesh.position.z - 2));
+                        } else if (r.size === "medium") {
+                            rocks.push(createRock("small", r.mesh.position.x + 1, r.mesh.position.z));
+                            rocks.push(createRock("small", r.mesh.position.x - 1, r.mesh.position.z - 1));
+                        }
+ 
+                        scene.remove(r.mesh);
+                        rocks.splice(j, 1);
+                        break; 
+                    }
+                }
+            }
+
+            // Ship vs Rock
+            if (!ship.invulnerable && gameState.phase === "play") {
+                for (let i = rocks.length - 1; i >= 0; i--) {
+                    const r = rocks[i];
+                    const dist = ship.mesh.position.distanceTo(r.mesh.position);
+                    const threshold = (r.size === "large" ? 4 : (r.size === "medium" ? 2 : 1)) + 1.5;
+                    
+                    if (dist < threshold) {
+                        gameState.lives--;
+                        updateHUD();
+                        shakeAmount = 0.5;
+                        playSound(50, 'sawtooth', 0.5, 0.3);
+                        createExplosion(ship.mesh.position, 0x00ffff, 20);
+                        createSparks(ship.mesh.position, 15, 0xffffff);
+ 
+                        if (gameState.lives <= 0) {
+                            gameState.phase = "over";
+                            document.getElementById('game-over-screen').style.display = 'flex';
+                            document.getElementById('final-score').innerText = `Score: ${gameState.score}`;
+                            const high = localStorage.getItem('spaceRocksHighScore') || 0;
+                            if (gameState.score > high) {
+                                localStorage.setItem('spaceRocksHighScore', gameState.score);
+                            }
+                        } else {
+                            ship.invulnerable = true;
+                            ship.invulnerableTimer = 2.0;
+                            ship.mesh.position.set(0, 1, 0);
+                            ship.velocity.set(0, 0);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = 0.016;
+
+            if (gameState.phase === "play" || gameState.phase === "paused") {
+                if (gameState.phase === "play") {
+                    updateShip(delta);
+                    checkCollisions();
+ 
+                    const targetCamX = ship.mesh.position.x * 0.5;
+                    const targetCamZ = ship.mesh.position.z * 0.5 + 80;
+                    camera.position.x += (targetCamX - camera.position.x) * 0.05;
+                    camera.position.z += (targetCamZ - camera.position.z) * 0.05;
+                    camera.lookAt(ship.mesh.position.x, 0, ship.mesh.position.z);
+ 
+                    if (shakeAmount > 0) {
+                        camera.position.x += (Math.random() - 0.5) * shakeAmount;
+                        camera.position.z += (Math.random() - 0.5) * shakeAmount;
+                        shakeAmount *= 0.9;
+                    }
+ 
+                    rocks.forEach(rock => {
+                        rock.mesh.rotation.x += rock.rotationSpeed.x;
+                        rock.mesh.rotation.y += rock.rotationSpeed.y;
+                        rock.mesh.rotation.z += rock.rotationSpeed.z;
+                        wrapObject(rock.mesh);
+                    });
+ 
+                    for (let i = bullets.length - 1; i >= 0; i--) {
+                        const b = bullets[i];
+                        b.mesh.position.x += b.vx;
+                        b.mesh.position.z += b.vz;
+                        wrapObject(b.mesh);
+ 
+                        b.life -= delta;
+                        if (b.life <= 0) {
+                            scene.remove(b.mesh);
+                            bullets.splice(i, 1);
+                        }
+                    }
+ 
+                    for (let i = particles.length - 1; i >= 0; i--) {
+                        const p = particles[i];
+                        p.mesh.position.add(p.velocity);
+                        p.life -= delta * 0.8;
+                        p.mesh.scale.setScalar(p.life);
+                        if (p.life <= 0) {
+                            scene.remove(p.mesh);
+                            particles.splice(i, 1);
+                        }
+                    }
+ 
+                    if (rocks.length === 0) {
+                        spawnWave();
+                    }
+                }
+ 
+                if (planet) planet.rotation.y += 0.002;
+                if (starField) starField.rotation.y += 0.0002;
+ 
+                renderer.render(scene, camera);
+            }
+        }
+
+        window.onload = init;
+
+    </script>
+</body>
+</html>
