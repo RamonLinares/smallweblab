@@ -1,0 +1,396 @@
+function brain(me, foe, ring, memory) {
+    const PI = Math.PI;
+    const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+    const t = ring.time;
+    const R = ring.radius;
+    const D = 2 * ring.robotRadius;
+
+    if (memory.lastDash === undefined || t < memory.lastTime) {
+        memory.lastDash = -100;
+        memory.foeDash = -100;
+        memory.lastEnergy = foe.energy;
+        memory.braceHabit = 0.25;
+        memory.lastHit = -100;
+        memory.prevClosing = 0;
+        memory.prevGap = 100;
+        memory.lastBrace = -100;
+    }
+
+    // Geometry in a coordinate system pointing toward the opponent.
+    const dx = foe.x - me.x;
+    const dy = foe.y - me.y;
+    const dist = Math.max(0.00001, Math.hypot(dx, dy));
+    const gap = Math.max(0, dist - D);
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const bearing = Math.atan2(dy, dx);
+
+    const r = Math.hypot(me.x, me.y);
+    const fr = Math.hypot(foe.x, foe.y);
+    const edge = R - r;
+    const foeEdge = R - fr;
+
+    const hx = Math.cos(me.heading);
+    const hy = Math.sin(me.heading);
+    const fx = Math.cos(foe.heading);
+    const fy = Math.sin(foe.heading);
+
+    const facing = hx * nx + hy * ny;
+    const foeFacing = -fx * nx - fy * ny;
+
+    const u = me.vx * nx + me.vy * ny;
+    const w = -foe.vx * nx - foe.vy * ny;
+    const closing = u + w;
+
+    const lateral = -me.vx * ny + me.vy * nx;
+    const foeLateral = -foe.vx * ny + foe.vy * nx;
+    const forwardSpeed = me.vx * hx + me.vy * hy;
+
+    const a = me.x * nx + me.y * ny;
+    const b = -me.x * ny + me.y * nx;
+
+    const outward = r > 0.001
+        ? (me.x * me.vx + me.y * me.vy) / r
+        : 0;
+
+    const foeOutward = fr > 0.001
+        ? (foe.x * foe.vx + foe.y * foe.vy) / fr
+        : 0;
+
+    const speed = Math.hypot(me.vx, me.vy);
+
+    // Infer enemy dash cooldown and learn its defensive tendencies.
+    if (memory.lastEnergy - foe.energy > 30) {
+        memory.foeDash = t;
+    }
+
+    if (gap < 0.65 && closing > -0.5) {
+        memory.braceHabit += 0.025 *
+            ((foe.bracing ? 1 : 0) - memory.braceHabit);
+    }
+
+    if (foe.bracing) memory.lastBrace = t;
+
+    if (memory.prevGap < 0.35 &&
+        memory.prevClosing - closing > 1.5) {
+        memory.lastHit = t;
+    }
+
+    memory.prevGap = gap;
+    memory.prevClosing = closing;
+    memory.lastEnergy = foe.energy;
+    memory.lastTime = t;
+
+    const canDash = me.energy >= 45 &&
+                    t - memory.lastDash >= 0.501;
+    const foeCanDash = foe.energy >= 44.8 &&
+                       t - memory.foeDash >= 0.495;
+
+    const front = facing > 0.77;
+    const foeFront = foeFacing > 0.75;
+    const vulnerable = foeFacing < 0.64;
+    const losingCenter = r > fr + 0.12;
+    const endgame = R < 1.7;
+
+    // Aim ahead of lateral movement, while taking the inside line.
+    const interceptTime = clamp(
+        gap / Math.max(3.2, closing + 2.5), 0.025, 0.48
+    );
+
+    const lead = Math.atan2(
+        foeLateral * interceptTime - lateral * 0.105,
+        Math.max(0.65, dist)
+    );
+
+    const roomToTurn = clamp((gap - 0.22) / 2.8, 0, 1);
+    const centerBearing = Math.atan2(-me.y, -me.x);
+
+    let insideBias = Math.atan2(-b, Math.max(0.55, -a));
+    insideBias = clamp(insideBias, -1.32, 1.32);
+
+    let centerWeight =
+        roomToTurn * clamp((r - 0.18) / 1.8, 0, 0.92);
+
+    // Reduce steering away from an imminent frontal contest.
+    if (closing > 3) {
+        centerWeight *= clamp(gap / (closing * 0.48), 0.08, 1);
+    }
+
+    let target = bearing +
+        clamp(lead, -0.58, 0.58) * (1 - 0.5 * centerWeight) +
+        insideBias * centerWeight;
+
+    // If the enemy is outside us, retreat toward the centre while
+    // keeping our armoured front pointed at the enemy.
+    const retreat = a > 0.28 && gap > 0.65 &&
+                    gap > Math.max(0, closing) * 0.32;
+
+    if (retreat) {
+        const backToCenter = Math.atan2(me.y, me.x);
+        const blend = clamp((gap - 0.5) / 2.5, 0, 0.88);
+        target = bearing +
+            clamp(wrap(backToCenter - bearing), -1.35, 1.35) * blend +
+            lead * 0.4;
+    }
+
+    // Near contact, alignment matters much more than navigation.
+    if (gap < 0.42) {
+        target = bearing + clamp(lead, -0.24, 0.24);
+    }
+
+    // Edge recovery: choose forward or reverse, whichever requires
+    // less rotation, unless an opponent is about to strike.
+    const imminent = gap < 0.12 + Math.max(0, closing) * 0.14;
+    const escaping = edge < Math.min(1.05, R * 0.32) &&
+                     r > 0.35 && !imminent;
+
+    let reverseHome = false;
+
+    if (escaping) {
+        const homeError = wrap(centerBearing - me.heading);
+        reverseHome = Math.abs(homeError) > 1.85;
+        target = centerBearing + (reverseHome ? PI : 0);
+    }
+
+    const error = wrap(target - me.heading);
+    let turn = clamp(error / 0.061, -1, 1);
+
+    // Velocity controller. Hold the centre when the opponent retreats;
+    // develop forward momentum as it commits to an engagement.
+    const engagement = clamp((4.6 - gap) / 3.6, 0, 1);
+    let advanceLimit = Math.min(
+        R * 0.24,
+        0.06 + 1.18 * engagement
+    );
+
+    if (foeOutward > 1.2 && !losingCenter) {
+        advanceLimit *= 0.35;
+    }
+
+    let desiredSpeed = clamp((advanceLimit - a) * 3.7, -4.1, 6.8);
+
+    if (gap < 1.35 && facing > 0.35 &&
+        (a < 0.48 || losingCenter || endgame)) {
+        desiredSpeed = Math.max(desiredSpeed, 5.8);
+    }
+
+    if (closing > 2.5 && gap < 2.3 && a < 0.8) {
+        desiredSpeed = 6.8;
+    }
+
+    if (retreat) {
+        desiredSpeed = -clamp(r * 3.6, 0.6, 4.1);
+    }
+
+    let drive;
+
+    if (escaping) {
+        drive = (reverseHome ? -1 : 1) *
+                clamp(Math.cos(error) * 1.6, 0, 1);
+    } else {
+        const alignment = Math.cos(error);
+
+        if (alignment > 0.1) {
+            const targetSpeed = desiredSpeed *
+                clamp(alignment * 1.25, 0, 1);
+
+            drive = clamp(
+                (2.2 * targetSpeed +
+                 6.5 * (targetSpeed - forwardSpeed)) /
+                (targetSpeed < 0 ? 9 : 15),
+                -1, 1
+            );
+        } else {
+            // Do not accelerate outward during a large turn.
+            const homeFacing = r > 0.1
+                ? -(me.x * hx + me.y * hy) / r
+                : 0;
+
+            drive = clamp(
+                homeFacing * Math.min(1, r) * 1.25 -
+                forwardSpeed * 0.24,
+                -1, 1
+            );
+
+            if (gap < 0.75 && facing < -0.6) {
+                drive = -1;
+            }
+        }
+    }
+
+    // Predict the next physics step, including anisotropic drag.
+    const hNext = me.heading + turn * 0.06;
+    const cx = Math.cos(hNext);
+    const cy = Math.sin(hNext);
+    const nextFacing = cx * nx + cy * ny;
+
+    const myAlong = me.vx * cx + me.vy * cy;
+    const mySide = -me.vx * cy + me.vy * cx;
+
+    const dragF = 0.9639974;
+    const dragS = 0.8607080;
+    const accel = drive >= 0 ? 15 * drive : 9 * drive;
+
+    const nextU =
+        (myAlong + accel / 60) * dragF * nextFacing +
+        mySide * dragS * (-cy * nx + cx * ny);
+
+    const foeAlong = foe.vx * fx + foe.vy * fy;
+    const foeSide = -foe.vx * fy + foe.vy * fx;
+
+    const nextW = foe.bracing
+        ? w * dragS
+        : foeAlong * dragF * foeFacing +
+          foeSide * dragS * (fy * nx - fx * ny) +
+          0.24 * Math.max(0, foeFacing);
+
+    const nextClosing = nextU + nextW;
+    const braceClosing = u * dragS + nextW;
+    const gapSpeed = gap * 60;
+
+    const normalContact =
+        gapSpeed <= Math.max(nextClosing, closing) + 0.38;
+
+    const braceContact =
+        gapSpeed <= Math.max(braceClosing, 0) + 0.48;
+
+    const dashContact =
+        gapSpeed <= nextClosing + 7.15 * nextFacing - 0.22;
+
+    const enemyDashContact =
+        foeCanDash && foeFacing > 0.78 &&
+        gapSpeed <= nextClosing + 7.5 * foeFacing + 0.48;
+
+    let dash = false;
+    let brace = false;
+
+    // Emergency braking after knockback. Bracing dissipates velocity
+    // much faster than steering or ordinary reverse acceleration.
+    const brakingDistance =
+        Math.max(0, outward) * 0.119 +
+        Math.max(0, speed - Math.abs(outward)) * 0.018;
+
+    const edgeEmergency =
+        outward > 0.75 &&
+        edge < brakingDistance + 0.16;
+
+    const knockedBack =
+        outward > 2.65 &&
+        (t - memory.lastHit < 0.25 || u < -2.7);
+
+    if (me.energy > 0.45 && (edgeEmergency || knockedBack)) {
+        brace = true;
+    }
+
+    // Dash only when the impulse is expected to land immediately.
+    // Avoid spending energy on a telegraphed long-range charge.
+    const enemyExposed = !foe.bracing &&
+        (vulnerable ||
+         foe.energy < 2 ||
+         t - memory.lastBrace > 0.18 ||
+         memory.braceHabit < 0.18);
+
+    const goodDashAngle =
+        nextFacing > 0.925 &&
+        Math.abs(foeLateral - lateral) < 4.8;
+
+    const safeDash =
+        a < 0.45 ||
+        edge > 1.75 ||
+        (foeEdge < 0.65 && fr > r + 0.45);
+
+    const winningHit =
+        foeEdge < 0.85 && fr > r + 0.25;
+
+    const offensiveOpportunity =
+        vulnerable ||
+        foe.energy < 3 ||
+        (w < 1.65 && closing < 5.5) ||
+        winningHit ||
+        (memory.braceHabit < 0.12 && w < 3.2);
+
+    if (!brace && canDash && dashContact &&
+        goodDashAngle && enemyExposed && safeDash &&
+        offensiveOpportunity &&
+        (!foeFront || w < 3.2 || winningHit) &&
+        (me.energy >= 55 || winningHit || vulnerable || endgame)) {
+        dash = true;
+        drive = 1;
+    }
+
+    // Use mass advantage on the collision frame. Against a charging
+    // enemy this is usually substantially stronger than counter-dashing.
+    if (!dash && !brace && me.energy > 0.45) {
+        const hardImpact = closing > 1.15 || w > 0.95;
+        const dangerousImpact = w > 2.1 ||
+            (foeFront && !front && w > 0.3);
+
+        const dashThreat =
+            enemyDashContact && !foe.bracing &&
+            (closing > 1.4 || w > 0.85 ||
+             edge < 0.72 || !front);
+
+        if (dashThreat) {
+            brace = true;
+        } else if (normalContact || braceContact) {
+            if (hardImpact || dangerousImpact) {
+                brace = true;
+            } else if (foe.bracing) {
+                // Do not continually donate energy to a stationary wall.
+                if (closing > 0.48 && u > 0.25) {
+                    brace = true;
+                } else if (!losingCenter && !endgame) {
+                    drive = clamp(-forwardSpeed * 0.55, -1, 0.1);
+                }
+            } else if (closing > 0.18) {
+                // In prolonged shoving contests, pulse the brace rather
+                // than exhausting the battery on every simulation step.
+                const period = me.energy > 65 ? 3 :
+                               me.energy > 30 ? 4 : 6;
+                const tick = Math.floor(t * 60 + 0.5);
+
+                if (closing > 0.72 ||
+                    w > 0.55 ||
+                    (tick % period === 0 && front) ||
+                    (endgame && losingCenter && closing > 0.35)) {
+                    brace = true;
+                }
+            }
+        }
+    }
+
+    // If the opponent is holding its brace just out of contact,
+    // approach slowly and let it spend energy first.
+    if (!brace && !dash && foe.bracing &&
+        gap < 0.85 && front && !losingCenter && !endgame) {
+        const approach = clamp(gap * 2.2, 0.08, 1.25);
+        drive = Math.min(
+            drive,
+            clamp((approach - u) * 0.85, -1, 1)
+        );
+    }
+
+    // Commit to pressure in the shrinking ring.
+    if (!brace && !dash && endgame && front &&
+        gap < 0.55 && (a < 0 || losingCenter) &&
+        !foe.bracing) {
+        drive = 1;
+    }
+
+    if (brace) {
+        drive = 0;
+        dash = false;
+        turn = clamp(error / 0.018, -1, 1);
+    }
+
+    if (dash) memory.lastDash = t;
+
+    return {
+        drive: clamp(drive, -1, 1),
+        turn: clamp(turn, -1, 1),
+        dash: dash,
+        brace: brace
+    };
+}

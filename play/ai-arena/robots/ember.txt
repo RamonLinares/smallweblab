@@ -1,0 +1,441 @@
+function sumoClamp(v, lo, hi) {
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+function sumoWrap(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+function brain(me, foe, ring, memory) {
+  try {
+    if (!memory) memory = {};
+    var t = (typeof ring.time === 'number') ? ring.time : 0;
+    if (typeof memory.lastDashTime !== 'number') memory.lastDashTime = -10;
+    if (typeof memory.braceUntil !== 'number') memory.braceUntil = -1;
+    if (typeof memory.braceStart !== 'number') memory.braceStart = -1;
+    if (typeof memory.attackUntil !== 'number') memory.attackUntil = -1;
+    if (typeof memory.flankSide !== 'number') memory.flankSide = 0;
+    if (typeof memory.lastSeenT === 'number' && t < memory.lastSeenT - 0.01) {
+      memory.lastDashTime = -10;
+      memory.braceUntil = -1;
+      memory.braceStart = -1;
+      memory.attackUntil = -1;
+      memory.flankSide = 0;
+      memory.pushAng = undefined;
+      memory.foeReactiveBracer = false;
+      memory.prevFoeBracing = false;
+    }
+    memory.lastSeenT = t;
+
+    var R = ring.radius;
+    if (!(R > 0.1)) R = 0.45;
+    var robotR = ring.robotRadius;
+    if (!(robotR > 0.05)) robotR = 0.55;
+    var contactDist = robotR * 2;
+
+    var mx = me.x, my = me.y;
+    var fx = foe.x, fy = foe.y;
+    var mvx = me.vx, mvy = me.vy;
+    var fvx = foe.vx, fvy = foe.vy;
+
+    var dm = Math.sqrt(mx * mx + my * my);
+    var df = Math.sqrt(fx * fx + fy * fy);
+    var meRadX = dm > 0.001 ? mx / dm : 1;
+    var meRadY = dm > 0.001 ? my / dm : 0;
+    var foeRadX = df > 0.001 ? fx / df : 1;
+    var foeRadY = df > 0.001 ? fy / df : 0;
+
+    var dx = fx - mx, dy = fy - my;
+    var distFoe = Math.sqrt(dx * dx + dy * dy);
+    var toFoeX = distFoe > 0.001 ? dx / distFoe : Math.cos(me.heading);
+    var toFoeY = distFoe > 0.001 ? dy / distFoe : Math.sin(me.heading);
+    var angleToFoe = distFoe > 0.001 ? Math.atan2(dy, dx) : me.heading;
+    var angleFoeToMe = distFoe > 0.001 ? Math.atan2(-dy, -dx) : foe.heading;
+
+    var meHX = Math.cos(me.heading), meHY = Math.sin(me.heading);
+    var headingErrToFoe = sumoWrap(angleToFoe - me.heading);
+    var foeErrToMe = sumoWrap(angleFoeToMe - foe.heading);
+    var foeErrAbs = Math.abs(foeErrToMe);
+
+    var edgeMe = R - dm, edgeFoe = R - df;
+    var meOutSpeed = dm > 0.03 ? mvx * meRadX + mvy * meRadY : 0;
+    var foeToMeX = -toFoeX, foeToMeY = -toFoeY;
+    var foeSpeedToMe = fvx * foeToMeX + fvy * foeToMeY;
+    var meSpeedToFoe = mvx * toFoeX + mvy * toFoeY;
+    var closing = meSpeedToFoe + foeSpeedToMe;
+
+    var pushAlignCurr = toFoeX * foeRadX + toFoeY * foeRadY;
+    var futFX = fx + toFoeX * 1.15, futFY = fy + toFoeY * 1.15;
+    var futF = Math.sqrt(futFX * futFX + futFY * futFY);
+    var pushAlignFut = futF > 0.001 ? (toFoeX * futFX + toFoeY * futFY) / futF : 1;
+    var pushAlignEff;
+    if (df < 0.35) {
+      pushAlignEff = pushAlignFut;
+    } else if (df < 1.25) {
+      var wFut = sumoClamp(1.25 - df, 0, 1);
+      pushAlignEff = pushAlignCurr * (1 - wFut) + pushAlignFut * wFut;
+    } else {
+      pushAlignEff = pushAlignCurr;
+    }
+    var radialAdv;
+    if (df > 0.35) radialAdv = df - (mx * foeRadX + my * foeRadY);
+    else radialAdv = df - (mx * toFoeX + my * toFoeY);
+
+    var relVelX = fvx - mvx, relVelY = fvy - mvy;
+    var relSpeedSq = relVelX * relVelX + relVelY * relVelY;
+    var tClosest = 0;
+    var missDist = distFoe;
+    if (relSpeedSq > 0.0001) {
+      tClosest = sumoClamp(-(dx * relVelX + dy * relVelY) / relSpeedSq, 0, 2.5);
+      var closeX = dx + relVelX * tClosest;
+      var closeY = dy + relVelY * tClosest;
+      missDist = Math.sqrt(closeX * closeX + closeY * closeY);
+    }
+    var tContact = closing > 0.4 ? Math.max(0, (distFoe - contactDist) / closing) : 999;
+    var imminentHit = tContact < 0.8 && missDist < 1.35;
+
+    var fwdToFoe = dx * meHX + dy * meHY;
+    var latToFoe = Math.abs(-dx * meHY + dy * meHX);
+    var foeInFrontPath = fwdToFoe > 0.3 && fwdToFoe < 2.4 && latToFoe < 1.05;
+    var foeBlockingAhead = foeInFrontPath && pushAlignEff > 0.30 && edgeFoe < 1.6;
+    var foeBracingFront = foe.bracing && foeErrAbs < 0.85;
+
+    if (foe.bracing && !memory.prevFoeBracing) {
+      if (distFoe < 3.8 && foeErrAbs < 0.95 && (meSpeedToFoe > 1.2 || closing > 1.2 || distFoe < 2.0)) {
+        memory.foeReactiveBracer = true;
+      }
+    }
+    memory.prevFoeBracing = foe.bracing ? true : false;
+
+    var emergencySlide = (edgeMe < 1.05 && meOutSpeed > 2.6) ||
+                         (edgeMe < 0.75 && meOutSpeed > 1.4) ||
+                         (edgeMe < 0.4 && meOutSpeed > 0.6);
+    if (foeBlockingAhead && distFoe < 2.0 && edgeMe > 0.35) emergencySlide = false;
+
+    var foeBehindOutward = foeToMeX * meRadX + foeToMeY * meRadY;
+    var wantBrace = false;
+    if (imminentHit && foeSpeedToMe > 1.6 && foeErrAbs < 0.95 && Math.abs(headingErrToFoe) < 1.25) {
+      if (edgeMe < 2.15 || R < 2.9 || (foeBehindOutward > 0.35 && edgeMe < 3.1) || meOutSpeed > 0.9 || foeSpeedToMe > 7.2) {
+        wantBrace = true;
+      }
+    }
+    if (distFoe < 1.5 && closing > 0.7 && foeBehindOutward > 0.35 && edgeMe < 2.7 && Math.abs(headingErrToFoe) < 1.35) {
+      wantBrace = true;
+    }
+    if (emergencySlide) wantBrace = true;
+    if (R < 1.7 && distFoe < 2.0 && closing > 1.1 && foeSpeedToMe > 1.4 && foeErrAbs < 0.95 && Math.abs(headingErrToFoe) < 0.85 && dm < R - 0.2) {
+      wantBrace = true;
+    }
+    var minBraceEnergy = emergencySlide ? 5 : 14;
+    if (me.energy < minBraceEnergy) wantBrace = false;
+
+    if (wantBrace) {
+      if (t >= memory.braceUntil) memory.braceStart = t;
+      if (t + 0.42 > memory.braceUntil) memory.braceUntil = t + 0.42;
+    }
+    if (t < memory.braceUntil) {
+      var braceElapsed = t - memory.braceStart;
+      if (braceElapsed > 0.28) {
+        if (me.energy < 5 && !imminentHit) memory.braceUntil = t;
+        else if (distFoe > 3.6 && closing < 0.4 && edgeMe > 0.8) memory.braceUntil = t;
+        else if (!emergencySlide && meOutSpeed < 0.35 && edgeMe > 1.15 && distFoe > 2.25 && !imminentHit) memory.braceUntil = t;
+      }
+    }
+    if (t < memory.braceUntil) {
+      var braceTargetAng = angleToFoe;
+      if (distFoe > 4.5 && dm > 0.2) braceTargetAng = Math.atan2(-my, -mx);
+      return {
+        drive: 0,
+        turn: sumoClamp(sumoWrap(braceTargetAng - me.heading) * 4, -1, 1),
+        dash: false,
+        brace: true
+      };
+    }
+
+    var mode = 'reposition';
+    var desiredHeading = angleToFoe;
+    var desVx = 0, desVy = 0;
+    var aimAng = angleToFoe;
+    var aimX = fx, aimY = fy;
+    var escapeDirX = -meRadX, escapeDirY = -meRadY;
+    var escapeAng = Math.atan2(escapeDirY, escapeDirX);
+
+    var emergency = false;
+    if (edgeMe < 0.35 || (edgeMe < 0.8 && meOutSpeed > 0.9) ||
+        (edgeMe < 1.2 && meOutSpeed > 2.0) || (edgeMe < 1.6 && meOutSpeed > 3.2)) {
+      if (!foeBlockingAhead) emergency = true;
+    }
+
+    if (emergency) {
+      mode = 'escape';
+      var inX = -meRadX, inY = -meRadY;
+      escapeDirX = inX; escapeDirY = inY;
+      if (distFoe < 2.3) {
+        var alongInward = toFoeX * inX + toFoeY * inY;
+        if (alongInward > 0.45) {
+          var tanX = -meRadY, tanY = meRadX;
+          var tanScore = (tanX * meHX + tanY * meHY) * 1.3 +
+                         (tanX * mvx + tanY * mvy) * 0.35 -
+                         (tanX * toFoeX + tanY * toFoeY) * 1.1;
+          if (tanScore < 0) { tanX = -tanX; tanY = -tanY; }
+          escapeDirX = tanX + inX * 0.5;
+          escapeDirY = tanY + inY * 0.5;
+          var escLen = Math.sqrt(escapeDirX * escapeDirX + escapeDirY * escapeDirY);
+          if (escLen > 0.001) { escapeDirX /= escLen; escapeDirY /= escLen; }
+        }
+      }
+      escapeAng = Math.atan2(escapeDirY, escapeDirX);
+      var escSpeed = edgeMe < 0.6 ? 7.5 : 6.2;
+      desVx = escapeDirX * escSpeed;
+      desVy = escapeDirY * escSpeed;
+      desiredHeading = escapeAng;
+    } else {
+      var attackStrong = false;
+      if (!foeBracingFront && distFoe < 5.3) {
+        if (pushAlignEff > 0.30 && (radialAdv > -0.35 || pushAlignEff > 0.58)) attackStrong = true;
+        if (distFoe < 2.3 && pushAlignEff > 0.12 && radialAdv > -0.85) attackStrong = true;
+        if (edgeFoe < 0.75 && distFoe < 3.1 && pushAlignEff > 0.18 && radialAdv > -0.6) attackStrong = true;
+      }
+      if (foe.bracing) {
+        if (foeErrAbs < 1.22 || distFoe > 3.8) attackStrong = false;
+        else if (distFoe < 3.4 && pushAlignEff > 0.12 && radialAdv > -0.6) attackStrong = true;
+      }
+      if (attackStrong) {
+        memory.attackUntil = t + 0.8;
+        mode = 'attack';
+      } else if (t < memory.attackUntil && !foeBracingFront && distFoe < 3.1 && pushAlignEff > 0.02 && radialAdv > -1.0) {
+        mode = 'attack';
+      }
+
+      if (mode === 'attack') {
+        var leadTime = sumoClamp((distFoe - contactDist) / 7.0, 0, 0.55);
+        if (foe.bracing) leadTime *= 0.25;
+        aimX = fx + fvx * leadTime * 0.78;
+        aimY = fy + fvy * leadTime * 0.78;
+        var aimDX = aimX - mx, aimDY = aimY - my;
+        var aimDist = Math.sqrt(aimDX * aimDX + aimDY * aimDY);
+        if (aimDist > 0.001) aimAng = Math.atan2(aimDY, aimDX);
+        var attackSpeed = 9.6;
+        if (edgeMe < 0.85 && distFoe > 2.1) attackSpeed = 7.4;
+        if (distFoe < 1.5 && edgeFoe > 1.4) attackSpeed = 8.4;
+        if (aimDist > 0.001) {
+          desVx = aimDX / aimDist * attackSpeed;
+          desVy = aimDY / aimDist * attackSpeed;
+        }
+        desiredHeading = aimAng;
+      } else {
+        var pushDirX, pushDirY;
+        if (df > 0.55) {
+          pushDirX = foeRadX; pushDirY = foeRadY;
+          memory.pushAng = Math.atan2(fy, fx);
+        } else if (typeof memory.pushAng === 'number') {
+          pushDirX = Math.cos(memory.pushAng);
+          pushDirY = Math.sin(memory.pushAng);
+        } else {
+          pushDirX = toFoeX; pushDirY = toFoeY;
+          memory.pushAng = angleToFoe;
+        }
+
+        var stationSafeR = Math.max(0.22, R - sumoClamp(0.65 + R * 0.08, 0.65, 1.05));
+        var stationX, stationY;
+        var isFlank = foe.bracing && foeErrAbs < 1.45;
+
+        if (isFlank) {
+          var baseRelAng = Math.atan2(pushDirY, pushDirX) + Math.PI;
+          var curRelAng0 = Math.atan2(my - fy, mx - fx);
+          var gapFlank = sumoClamp(R * 0.52, 1.45, 1.9);
+          var angPlus = baseRelAng + 1.22;
+          var angMinus = baseRelAng - 1.22;
+          var relPlusX = Math.cos(angPlus), relPlusY = Math.sin(angPlus);
+          var relMinusX = Math.cos(angMinus), relMinusY = Math.sin(angMinus);
+          var plusStationX = fx + relPlusX * gapFlank;
+          var plusStationY = fy + relPlusY * gapFlank;
+          var minusStationX = fx + relMinusX * gapFlank;
+          var minusStationY = fy + relMinusY * gapFlank;
+          var plusRad = Math.sqrt(plusStationX * plusStationX + plusStationY * plusStationY);
+          var minusRad = Math.sqrt(minusStationX * minusStationX + minusStationY * minusStationY);
+          var scorePlus = Math.abs(sumoWrap(angPlus - curRelAng0)) + Math.max(0, plusRad - stationSafeR) * 1.8 - (relPlusX * meHX + relPlusY * meHY) * 0.12;
+          var scoreMinus = Math.abs(sumoWrap(angMinus - curRelAng0)) + Math.max(0, minusRad - stationSafeR) * 1.8 - (relMinusX * meHX + relMinusY * meHY) * 0.12;
+          var chosenSide = scorePlus <= scoreMinus ? 1 : -1;
+          if (memory.flankSide === 1 || memory.flankSide === -1) {
+            var chosenScore = chosenSide > 0 ? scorePlus : scoreMinus;
+            var currentSide = memory.flankSide;
+            var currentScore = currentSide > 0 ? scorePlus : scoreMinus;
+            if (!(chosenScore + 0.55 < currentScore)) chosenSide = currentSide;
+          }
+          memory.flankSide = chosenSide;
+          var chosenRelAng = chosenSide > 0 ? angPlus : angMinus;
+          var sepFromFoeHead = sumoWrap(chosenRelAng - foe.heading);
+          if (Math.abs(sepFromFoeHead) < 1.30) {
+            var shiftSign;
+            if (Math.abs(sepFromFoeHead) > 0.08) shiftSign = sepFromFoeHead > 0 ? 1 : -1;
+            else shiftSign = chosenSide;
+            chosenRelAng += shiftSign * (1.30 - Math.abs(sepFromFoeHead));
+            var offBase = sumoWrap(chosenRelAng - baseRelAng);
+            if (offBase > 1.62) chosenRelAng = baseRelAng + 1.62;
+            else if (offBase < -1.62) chosenRelAng = baseRelAng - 1.62;
+          }
+          stationX = fx + Math.cos(chosenRelAng) * gapFlank;
+          stationY = fy + Math.sin(chosenRelAng) * gapFlank;
+        } else {
+          memory.flankSide = 0;
+          var gapStation = sumoClamp(R * 0.48, 1.3, 1.78);
+          stationX = fx - pushDirX * gapStation;
+          stationY = fy - pushDirY * gapStation;
+        }
+
+        var stationLen = Math.sqrt(stationX * stationX + stationY * stationY);
+        if (stationLen > stationSafeR && stationLen > 0.001) {
+          var stationScale = stationSafeR / stationLen;
+          stationX *= stationScale;
+          stationY *= stationScale;
+        }
+
+        var rawDistStation = Math.sqrt((stationX - mx) * (stationX - mx) + (stationY - my) * (stationY - my));
+        var stationPredT = sumoClamp(rawDistStation / 7.0, 0, 0.6);
+        var targetX = stationX + fvx * stationPredT * 0.65;
+        var targetY = stationY + fvy * stationPredT * 0.65;
+        var distStation = Math.sqrt((targetX - mx) * (targetX - mx) + (targetY - my) * (targetY - my));
+
+        var stationRelAng = Math.atan2(stationY - fy, stationX - fx);
+        var curRelAng = Math.atan2(my - fy, mx - fx);
+        var orbitDelta = sumoWrap(stationRelAng - curRelAng);
+
+        var segX = targetX - mx, segY = targetY - my;
+        var segLenSq = segX * segX + segY * segY;
+        var segDistFoe = distFoe;
+        if (segLenSq > 0.001) {
+          var segT = sumoClamp(((fx - mx) * segX + (fy - my) * segY) / segLenSq, 0, 1);
+          var nearX = mx + segX * segT, nearY = my + segY * segT;
+          segDistFoe = Math.sqrt((fx - nearX) * (fx - nearX) + (fy - nearY) * (fy - nearY));
+        }
+
+        var useOrbit = false;
+        if (Math.abs(orbitDelta) > 0.42 && distFoe > 0.85 && distFoe < 3.6) useOrbit = true;
+        if (Math.abs(orbitDelta) > 0.65 && segDistFoe < 1.75 && distFoe < 5.2) useOrbit = true;
+
+        if (useOrbit) {
+          var relToFoeX = (mx - fx) / distFoe;
+          var relToFoeY = (my - fy) / distFoe;
+          var orbitSign = orbitDelta >= 0 ? 1 : -1;
+          if (Math.abs(Math.abs(orbitDelta) - Math.PI) < 0.28) {
+            var tanCCWX = -relToFoeY;
+            var tanCCWY = relToFoeX;
+            orbitSign = ((tanCCWX * meHX + tanCCWY * meHY) < 0) ? -1 : 1;
+          }
+          var orbitTanX = orbitSign > 0 ? -relToFoeY : relToFoeY;
+          var orbitTanY = orbitSign > 0 ? relToFoeX : -relToFoeX;
+          var stationGapToFoe = Math.sqrt((stationX - fx) * (stationX - fx) + (stationY - fy) * (stationY - fy));
+          var desiredOrbitRadius = sumoClamp(stationGapToFoe, 1.4, 2.0);
+          var orbitRadialCorr = sumoClamp((desiredOrbitRadius - distFoe) * 2.2, -3.2, 3.2);
+          var orbitSpeed = sumoClamp(Math.abs(orbitDelta) * 3.0, 2.4, 5.3);
+          desVx = orbitTanX * orbitSpeed + relToFoeX * orbitRadialCorr + fvx * 0.55;
+          desVy = orbitTanY * orbitSpeed + relToFoeY * orbitRadialCorr + fvy * 0.55;
+        } else {
+          var toStatX = targetX - mx, toStatY = targetY - my;
+          var toStatLen = Math.sqrt(toStatX * toStatX + toStatY * toStatY);
+          var stationSpeed = sumoClamp(distStation * 1.3, 0, 6.3);
+          if (toStatLen > 0.001) {
+            desVx = toStatX / toStatLen * stationSpeed;
+            desVy = toStatY / toStatLen * stationSpeed;
+          } else {
+            desVx = 0; desVy = 0;
+          }
+          if (distFoe > 0.01 && distFoe < 2.4) {
+            var awayX = (mx - fx) / distFoe;
+            var awayY = (my - fy) / distFoe;
+            var avoidMag = (2.4 - distFoe) * 2.4 * 0.72;
+            desVx += awayX * avoidMag;
+            desVy += awayY * avoidMag;
+          }
+        }
+
+        if (tContact < 0.9 && missDist < 1.2 && foeSpeedToMe > 1.8 && foeErrAbs < 0.95) {
+          var foeVelLen = Math.sqrt(fvx * fvx + fvy * fvy);
+          var dodgeX, dodgeY;
+          if (foeVelLen > 0.5) { dodgeX = -fvy / foeVelLen; dodgeY = fvx / foeVelLen; }
+          else { dodgeX = -foeToMeY; dodgeY = foeToMeX; }
+          var dodgeScore = (dodgeX * (-meRadX) + dodgeY * (-meRadY)) +
+                           (dodgeX * meHX + dodgeY * meHY) * 0.35 +
+                           (dodgeX * desVx + dodgeY * desVy) * 0.08;
+          if (dodgeScore < 0) { dodgeX = -dodgeX; dodgeY = -dodgeY; }
+          var dodgeMag = 2.6 + 1.8 * (1 - sumoClamp(tContact / 0.9, 0, 1));
+          desVx += dodgeX * dodgeMag;
+          desVy += dodgeY * dodgeMag;
+        }
+
+        var desSpeedNow = Math.sqrt(desVx * desVx + desVy * desVy);
+        desiredHeading = desSpeedNow > 0.45 ? Math.atan2(desVy, desVx) : angleToFoe;
+      }
+    }
+
+    if (mode !== 'escape') {
+      var safeMargin = sumoClamp(0.55 + R * 0.11, 0.55, 1.2);
+      var safeR = Math.max(0.16, R - safeMargin);
+      if (dm > safeR) {
+        var guardScale = 1.0;
+        var guardRemove = 1.0;
+        var guardAttackException = false;
+        if (mode === 'attack' && distFoe < 2.6 && pushAlignEff > 0.25 && edgeFoe < 1.9 && foeInFrontPath) {
+          guardAttackException = true;
+          if (distFoe < 1.65) { guardScale = 0.08; guardRemove = 0.15; }
+          else if (dm <= R - 0.55) { guardScale = 0.12; guardRemove = 0.25; }
+          else { guardScale = 0.45; guardRemove = 0.65; }
+        }
+        var excessSafe = dm - safeR;
+        var inwardGuardSpeed = sumoClamp(excessSafe * 1.9, 0.35, 4.2) * guardScale;
+        var radialComp = desVx * meRadX + desVy * meRadY;
+        if (radialComp > 0) {
+          desVx -= meRadX * radialComp * guardRemove;
+          desVy -= meRadY * radialComp * guardRemove;
+        }
+        desVx -= meRadX * inwardGuardSpeed;
+        desVy -= meRadY * inwardGuardSpeed;
+        if (mode === 'attack' && edgeMe < 0.38 && distFoe > 1.7) {
+          mode = 'guard';
+          desiredHeading = Math.atan2(desVy, desVx);
+        } else if (mode !== 'attack') {
+          var guardedSpeed = Math.sqrt(desVx * desVx + desVy * desVy);
+          if (guardedSpeed > 0.4) desiredHeading = Math.atan2(desVy, desVx);
+        }
+      }
+    }
+
+    var dashOut = false;
+    if (t - memory.lastDashTime >= 0.55) {
+      if (mode === 'attack' && me.energy >= 48) {
+        var aimErrAbs = Math.abs(sumoWrap(aimAng - me.heading));
+        var aimRelX = aimX - mx, aimRelY = aimY - my;
+        var fwdAim = aimRelX * meHX + aimRelY * meHY;
+        var latAim = Math.abs(-aimRelX * meHY + aimRelY * meHX);
+        var maxDashDist = 3.0;
+        if (closing < 1.6) maxDashDist = 4.0;
+        if (aimErrAbs < 0.34 && distFoe > 1.16 && distFoe < maxDashDist &&
+            !foeBracingFront && pushAlignEff > 0.22 && fwdAim > 0.8 && latAim < 1.0 &&
+            closing < 10.5 && (!foe.bracing || foeErrAbs > 1.05) &&
+            (!memory.foeReactiveBracer || foeErrAbs >= 0.95)) {
+          if (!(edgeMe < 0.85 && distFoe > 2.1)) dashOut = true;
+        }
+      } else if (mode === 'escape' && me.energy >= 45) {
+        var escErrAbs = Math.abs(sumoWrap(escapeAng - me.heading));
+        if (escErrAbs < 0.5 && edgeMe < 1.3) {
+          var foeAlongEsc = (fx - mx) * escapeDirX + (fy - my) * escapeDirY;
+          var foeLatEsc = Math.abs(-(fx - mx) * escapeDirY + (fy - my) * escapeDirX);
+          if (!(foeAlongEsc > 0 && foeAlongEsc < 1.9 && foeLatEsc < 1.0)) dashOut = true;
+        }
+      }
+    }
+    if (dashOut) memory.lastDashTime = t;
+
+    var headErr = sumoWrap(desiredHeading - me.heading);
+    var turnOut = sumoClamp(headErr * 3.3, -1, 1);
+    var vf = mvx * meHX + mvy * meHY;
+    var vDesFwd = desVx * meHX + desVy * meHY;
+    var driveFF = vDesFwd >= 0 ? vDesFwd / 6.82 : vDesFwd / 4.09;
+    var driveOut = sumoClamp(driveFF + 0.38 * (vDesFwd - vf), -1, 1);
+    if (mode === 'attack' && Math.abs(headErr) < 0.9 && vf < 7.5 && driveOut < 0.82) driveOut = 0.82;
+    if (mode === 'attack' && Math.abs(headErr) < 1.6 && vf < 8.5 && distFoe < 4.0 && driveOut < 0.72) driveOut = 0.72;
+
+    return { drive: driveOut, turn: turnOut, dash: dashOut, brace: false };
+  } catch (err) {
+    return { drive: 0, turn: 0, dash: false, brace: false };
+  }
+}

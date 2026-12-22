@@ -1,0 +1,901 @@
+const DT_DEFAULT = 1 / 60;
+const ACCEL_FWD = 15;
+const ACCEL_REV = 9;
+const DAMP_FWD = 2.2;
+const DAMP_SIDE = 9;
+const DAMP_BRACE = 9;
+const TURN_MAX = 3.6;
+const TURN_BRACE_FACTOR = 0.3;
+const DASH_SPEED = 7.5;
+const DASH_COST = 45;
+const DASH_COOLDOWN = 0.5;
+const BRACE_COST = 24;
+const ENERGY_REGEN = 14;
+const ENERGY_MAX = 100;
+const RESTITUTION = 0.35;
+const FRONT_COS = 0.755; // ~41 degrees
+const BONUS_MULT = 1.7;
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function wrapAngle(a) {
+  while (a > Math.PI) a -= 2 * Math.PI;
+  while (a <= -Math.PI) a += 2 * Math.PI;
+  return a;
+}
+
+function futureRingRadius(ring, tau) {
+  const t = ring.time + tau;
+  if (t <= 12) return 6;
+  if (t >= 50) return 0.45;
+  return 6 - (5.55 * (t - 12)) / 38;
+}
+
+function turnToward(currentHeading, targetHeading, dt, isBracing) {
+  const diff = wrapAngle(targetHeading - currentHeading);
+  const maxStep = TURN_MAX * (isBracing ? TURN_BRACE_FACTOR : 1) * dt;
+  if (maxStep <= 1e-6) return 0;
+  return clamp(diff / maxStep, -1, 1);
+}
+
+function stepRobot(r, drive, turn, dash, brace, dt) {
+  const isBrace = Boolean(brace) && r.energy > 0.5;
+  const maxTurn = TURN_MAX * (isBrace ? TURN_BRACE_FACTOR : 1);
+  const heading = wrapAngle(r.heading + clamp(turn, -1, 1) * maxTurn * dt);
+  const fx = Math.cos(heading);
+  const fy = Math.sin(heading);
+  const lx = -fy;
+  const ly = fx;
+
+  let vx = r.vx;
+  let vy = r.vy;
+  let energy = r.energy;
+
+  if (isBrace) {
+    const decay = Math.exp(-DAMP_BRACE * dt);
+    vx *= decay;
+    vy *= decay;
+    energy = Math.max(0, energy - BRACE_COST * dt);
+  } else {
+    let vf = vx * fx + vy * fy;
+    let vs = vx * lx + vy * ly;
+
+    if (dash && energy >= DASH_COST) {
+      vf += DASH_SPEED;
+      energy -= DASH_COST;
+    }
+
+    const d = clamp(drive, -1, 1);
+    const accel = d >= 0 ? d * ACCEL_FWD : d * ACCEL_REV;
+    vf = vf * Math.exp(-DAMP_FWD * dt) + accel * dt;
+    vs = vs * Math.exp(-DAMP_SIDE * dt);
+
+    vx = vf * fx + vs * lx;
+    vy = vf * fy + vs * ly;
+    energy = Math.min(ENERGY_MAX, energy + ENERGY_REGEN * dt);
+  }
+
+  return {
+    x: r.x + vx * dt,
+    y: r.y + vy * dt,
+    heading,
+    vx,
+    vy,
+    energy,
+    bracing: isBrace
+  };
+}
+
+function resolveImpact(meS, foeS) {
+  const dx = foeS.x - meS.x;
+  const dy = foeS.y - meS.y;
+  const d = Math.hypot(dx, dy);
+  const nx = d > 1e-6 ? dx / d : Math.cos(meS.heading);
+  const ny = d > 1e-6 ? dy / d : Math.sin(meS.heading);
+
+  const vMeN = meS.vx * nx + meS.vy * ny;
+  const vFoeTowardMe = -(foeS.vx * nx + foeS.vy * ny);
+  const vn = vMeN + vFoeTowardMe;
+
+  const meCos = Math.cos(meS.heading) * nx + Math.sin(meS.heading) * ny;
+  const foeCos = Math.cos(foeS.heading) * (-nx) + Math.sin(foeS.heading) * (-ny);
+  const meFrontHit = meCos > FRONT_COS;
+  const foeFrontHit = foeCos > FRONT_COS;
+
+  if (vn <= 0) {
+    return {
+      vn,
+      nx,
+      ny,
+      meFrontHit,
+      foeFrontHit,
+      meVx: meS.vx,
+      meVy: meS.vy,
+      foeVx: foeS.vx,
+      foeVy: foeS.vy,
+      j: 0,
+      dvMeMag: 0,
+      dvFoeMag: 0
+    };
+  }
+
+  const mMe = meS.bracing ? 4 : 1;
+  const mFoe = foeS.bracing ? 4 : 1;
+  const j = ((1 + RESTITUTION) * vn) / (1 / mMe + 1 / mFoe);
+
+  // Conservative multiplier model:
+  // Assume opponent gets full bonus against us; require clear conditions for our brace counter.
+  let foeMult = 1;
+  if (meFrontHit && !foeFrontHit) foeMult = BONUS_MULT;
+  if (meS.bracing && meFrontHit && vFoeTowardMe > 0.35) foeMult = BONUS_MULT;
+
+  let meMult = 1;
+  if (foeFrontHit && !meFrontHit) meMult = BONUS_MULT;
+  if (foeS.bracing && foeFrontHit) meMult = BONUS_MULT;
+
+  const dvMeMag = (meMult * j) / mMe;
+  const dvFoeMag = (foeMult * j) / mFoe;
+
+  return {
+    vn,
+    nx,
+    ny,
+    meFrontHit,
+    foeFrontHit,
+    meVx: meS.vx - dvMeMag * nx,
+    meVy: meS.vy - dvMeMag * ny,
+    foeVx: foeS.vx + dvFoeMag * nx,
+    foeVy: foeS.vy + dvFoeMag * ny,
+    j,
+    dvMeMag,
+    dvFoeMag
+  };
+}
+
+function estimateFoeControls(me, foe, memory, dt) {
+  const angleToMe = Math.atan2(me.y - foe.y, me.x - foe.x);
+  if (foe.bracing && foe.energy > 1.5) {
+    return {
+      drive: 0,
+      turn: turnToward(foe.heading, angleToMe, dt, true),
+      brace: true
+    };
+  }
+
+  const turn = clamp(
+    0.55 * (memory.foeTurnRate / TURN_MAX) + 0.45 * turnToward(foe.heading, angleToMe, dt, false),
+    -1,
+    1
+  );
+  return {
+    drive: clamp(memory.foeDriveEst, -1, 1),
+    turn,
+    brace: false
+  };
+}
+
+function predictCollision(me, foe, ring, dt, meDrive, meBrace, foeCtrl, foeDashNow, maxSteps) {
+  const contactDist = 2 * ring.robotRadius + 0.015;
+  let m = {
+    x: me.x,
+    y: me.y,
+    heading: me.heading,
+    vx: me.vx,
+    vy: me.vy,
+    energy: me.energy,
+    bracing: me.bracing
+  };
+  let f = {
+    x: foe.x,
+    y: foe.y,
+    heading: foe.heading,
+    vx: foe.vx,
+    vy: foe.vy,
+    energy: foe.energy,
+    bracing: foe.bracing
+  };
+
+  let minDist = Math.hypot(f.x - m.x, f.y - m.y);
+
+  for (let step = 1; step <= maxSteps; step++) {
+    const angToFoe = Math.atan2(f.y - m.y, f.x - m.x);
+    const mTurn = turnToward(m.heading, angToFoe, dt, meBrace);
+    m = stepRobot(m, meDrive, mTurn, false, meBrace, dt);
+    f = stepRobot(
+      f,
+      foeCtrl.drive,
+      foeCtrl.turn,
+      foeDashNow && step === 1,
+      foeCtrl.brace && !(foeDashNow && step === 1),
+      dt
+    );
+
+    const d = Math.hypot(f.x - m.x, f.y - m.y);
+    if (d < minDist) minDist = d;
+
+    if (d <= contactDist) {
+      const imp = resolveImpact(m, f);
+      if (imp.vn > 0.05) {
+        return {
+          willCollide: true,
+          ticksToHit: step,
+          minDist: d,
+          meAtHit: m,
+          foeAtHit: f,
+          impact: imp
+        };
+      }
+    }
+  }
+
+  return {
+    willCollide: false,
+    ticksToHit: maxSteps + 1,
+    minDist,
+    meAtHit: m,
+    foeAtHit: f,
+    impact: null
+  };
+}
+
+function scoreCollisionOutcome(hit, ring, meBraced) {
+  const m = hit.meAtHit;
+  const f = hit.foeAtHit;
+  const imp = hit.impact;
+  const radSoon = futureRingRadius(ring, 0.35);
+
+  // Estimate post-impact slide distance
+  const meStopFactor = meBraced ? 0.14 : 0.28;
+  const foeStopFactor = f.bracing ? 0.13 : f.energy > 12 ? 0.24 : 0.34;
+
+  const meEndX = m.x + imp.meVx * meStopFactor;
+  const meEndY = m.y + imp.meVy * meStopFactor;
+  const foeEndX = f.x + imp.foeVx * foeStopFactor;
+  const foeEndY = f.y + imp.foeVy * foeStopFactor;
+
+  const meEndR = Math.hypot(meEndX, meEndY);
+  const foeEndR = Math.hypot(foeEndX, foeEndY);
+
+  const meMargin = radSoon - meEndR;
+  const foeMargin = radSoon - foeEndR;
+
+  let score = 0;
+  // Huge swing for knockouts / self-ringouts
+  if (foeMargin < 0) score += 120 - foeMargin * 25;
+  if (meMargin < 0) score -= 180 - meMargin * 35;
+
+  // Positional safety & knockback differential
+  score += (meMargin - foeMargin) * 14;
+  score += imp.dvFoeMag * 2.2 - imp.dvMeMag * 3.0;
+
+  return score;
+}
+
+function simulateRecovery(me, ring, dt, mode) {
+  // mode: 0 = drive/turn inward, 1 = brace until slow then drive, 2 = dash inward then drive
+  let s = {
+    x: me.x,
+    y: me.y,
+    heading: me.heading,
+    vx: me.vx,
+    vy: me.vy,
+    energy: me.energy,
+    bracing: me.bracing
+  };
+  let minMargin = ring.radius - Math.hypot(s.x, s.y);
+
+  for (let i = 1; i <= 24; i++) {
+    const r = Math.hypot(s.x, s.y);
+    const toCenter = r > 1e-6 ? Math.atan2(-s.y, -s.x) : s.heading;
+    const rx = r > 1e-6 ? s.x / r : 1;
+    const ry = r > 1e-6 ? s.y / r : 0;
+    const vr = s.vx * rx + s.vy * ry;
+
+    const fx = Math.cos(s.heading);
+    const fy = Math.sin(s.heading);
+    const inwardCos = -(fx * rx + fy * ry);
+
+    let brace = false;
+    let dash = false;
+    let drive = 0;
+
+    if (mode === 1 && vr > 1.25 && s.energy > 1) {
+      brace = true;
+    } else {
+      if (mode === 2 && i === 1 && inwardCos > 0.45 && s.energy >= DASH_COST) {
+        dash = true;
+        drive = 1;
+      } else if (inwardCos >= 0.25) {
+        drive = 1;
+      } else if (inwardCos <= -0.45) {
+        drive = -1;
+      } else {
+        drive = 0;
+      }
+    }
+
+    const turn = turnToward(s.heading, toCenter, dt, brace);
+    s = stepRobot(s, drive, turn, dash, brace, dt);
+
+    const rad = futureRingRadius(ring, i * dt);
+    const margin = rad - Math.hypot(s.x, s.y);
+    if (margin < minMargin) minMargin = margin;
+  }
+
+  return minMargin;
+}
+
+function evalDashShot(me, foe, ring, dt, foeCtrl) {
+  const contactDist = 2 * ring.robotRadius + 0.015;
+  let m = {
+    x: me.x,
+    y: me.y,
+    heading: me.heading,
+    vx: me.vx,
+    vy: me.vy,
+    energy: me.energy,
+    bracing: false
+  };
+  let f = {
+    x: foe.x,
+    y: foe.y,
+    heading: foe.heading,
+    vx: foe.vx,
+    vy: foe.vy,
+    energy: foe.energy,
+    bracing: foe.bracing
+  };
+
+  let hitStep = -1;
+  let impact = null;
+  let hitM = null;
+  let hitF = null;
+
+  for (let step = 1; step <= 14; step++) {
+    const angToFoe = Math.atan2(f.y - m.y, f.x - m.x);
+    const curDist = Math.hypot(f.x - m.x, f.y - m.y);
+    const relSpd = Math.hypot(m.vx - f.vx, m.vy - f.vy);
+
+    // On tick 1 we dash; on later ticks, impact-brace when 1 tick from contact
+    const willBrace = step > 1 && curDist - contactDist <= relSpd * dt * 1.1 && m.energy > 2;
+    const mTurn = turnToward(m.heading, angToFoe, dt, willBrace);
+    m = stepRobot(m, 1, mTurn, step === 1, willBrace, dt);
+    f = stepRobot(f, foeCtrl.drive, foeCtrl.turn, false, foeCtrl.brace, dt);
+
+    const d = Math.hypot(f.x - m.x, f.y - m.y);
+    if (d <= contactDist) {
+      const imp = resolveImpact(m, f);
+      if (imp.vn > 0.5) {
+        hitStep = step;
+        impact = imp;
+        hitM = m;
+        hitF = f;
+        break;
+      }
+    }
+  }
+
+  // Compute whiff safety (where we end up if foe sidesteps and we emergency-brake)
+  const fx = Math.cos(me.heading);
+  const fy = Math.sin(me.heading);
+  const dashVx = me.vx + DASH_SPEED * fx;
+  const dashVy = me.vy + DASH_SPEED * fy;
+  const reactTime = hitStep > 0 ? Math.min(0.18, hitStep * dt + 0.04) : 0.16;
+  const whiffX = me.x + dashVx * (reactTime + 1 / DAMP_BRACE);
+  const whiffY = me.y + dashVy * (reactTime + 1 / DAMP_BRACE);
+  const whiffMargin = futureRingRadius(ring, reactTime + 0.25) - Math.hypot(whiffX, whiffY);
+
+  if (hitStep < 0 || !impact) {
+    return { hits: false, whiffMargin };
+  }
+
+  const radSoon = futureRingRadius(ring, hitStep * dt + 0.35);
+  const foeStopFactor = hitF.bracing ? 0.13 : hitF.energy > 12 ? 0.25 : 0.36;
+  const meStopFactor = hitM.bracing ? 0.14 : 0.25;
+
+  const foeEndR = Math.hypot(hitF.x + impact.foeVx * foeStopFactor, hitF.y + impact.foeVy * foeStopFactor);
+  const meEndR = Math.hypot(hitM.x + impact.meVx * meStopFactor, hitM.y + impact.meVy * meStopFactor);
+
+  const foeR = Math.hypot(hitF.x, hitF.y);
+  const foeOutX = foeR > 1e-6 ? hitF.x / foeR : impact.nx;
+  const foeOutY = foeR > 1e-6 ? hitF.y / foeR : impact.ny;
+  const foeOutwardSpeed = impact.foeVx * foeOutX + impact.foeVy * foeOutY;
+
+  return {
+    hits: true,
+    hitStep,
+    impact,
+    whiffMargin,
+    foeMargin: radSoon - foeEndR,
+    meMargin: radSoon - meEndR,
+    foeOutwardSpeed,
+    hitBracingFront: hitF.bracing && impact.foeFrontHit,
+    isFlankHit: impact.meFrontHit && !impact.foeFrontHit
+  };
+}
+
+function steerToPoint(me, tx, ty, dt, ring, allowReverse) {
+  const dx = tx - me.x;
+  const dy = ty - me.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.06) {
+    return { drive: 0, turn: 0 };
+  }
+
+  const desH = Math.atan2(dy, dx);
+  const angErr = wrapAngle(desH - me.heading);
+  const turn = turnToward(me.heading, desH, dt, false);
+
+  const myR = Math.hypot(me.x, me.y);
+  const fx = Math.cos(me.heading);
+  const fy = Math.sin(me.heading);
+  const headingOutward = myR > 1e-6 ? (fx * me.x + fy * me.y) / myR : 0;
+
+  let drive = 0;
+  const absErr = Math.abs(angErr);
+  if (absErr < 0.55) {
+    drive = 1;
+  } else if (absErr < 1.3) {
+    drive = clamp(Math.cos(angErr) * 1.15, 0.15, 1);
+    if (myR > ring.radius - 1.35 && headingOutward > 0.45) {
+      drive = 0;
+    }
+  } else if (allowReverse && absErr > 1.95) {
+    drive = -1;
+  } else {
+    drive = 0;
+  }
+
+  // Slow slightly when very close to a waypoint
+  if (dist < 0.45 && drive > 0) {
+    drive *= clamp(dist / 0.45, 0.25, 1);
+  }
+
+  return { drive, turn };
+}
+
+function holdPointFacingFoe(me, foe, tx, ty, dt) {
+  const angToFoe = Math.atan2(foe.y - me.y, foe.x - me.x);
+  const turn = turnToward(me.heading, angToFoe, dt, false);
+  const fx = Math.cos(me.heading);
+  const fy = Math.sin(me.heading);
+  const fwdErr = (tx - me.x) * fx + (ty - me.y) * fy;
+  const vf = me.vx * fx + me.vy * fy;
+  const drive = clamp(fwdErr * 3.4 - vf * 0.42, -1, 1);
+  return { drive, turn };
+}
+
+function brain(me, foe, ring, memory) {
+  // Initialize per-fight memory
+  if (!memory.init) {
+    memory.init = true;
+    memory.tick = 0;
+    memory.lastTime = ring.time;
+    memory.lastDashTime = -10;
+    memory.foeLastDashTime = -10;
+    memory.meLastEnergy = me.energy;
+    memory.foeLastEnergy = foe.energy;
+    memory.foeLastHeading = foe.heading;
+    memory.foeLastVx = foe.vx;
+    memory.foeLastVy = foe.vy;
+    memory.foeTurnRate = 0;
+    memory.foeDriveEst = 0.6;
+    memory.braceHoldTicks = 0;
+    memory.preemptParryCd = 0;
+    memory.stallTicks = 0;
+    memory.flankSign = (me.x * foe.y - me.y * foe.x) >= 0 ? 1 : -1;
+  }
+
+  const rawDt = ring.time - memory.lastTime;
+  const dt = memory.tick > 0 && rawDt > 0.002 ? clamp(rawDt, 0.004, 0.05) : DT_DEFAULT;
+
+  // Track dashes from actual energy drops
+  if (memory.tick > 0) {
+    if (memory.meLastEnergy - me.energy > 30) {
+      memory.lastDashTime = memory.lastTime;
+    }
+    if (memory.foeLastEnergy - foe.energy > 30) {
+      memory.foeLastDashTime = memory.lastTime;
+    }
+
+    const rawTurn = wrapAngle(foe.heading - memory.foeLastHeading) / dt;
+    memory.foeTurnRate = 0.55 * memory.foeTurnRate + 0.45 * clamp(rawTurn, -TURN_MAX, TURN_MAX);
+
+    if (!foe.bracing && ring.time - memory.foeLastDashTime > 0.06) {
+      const ffx = Math.cos(foe.heading);
+      const ffy = Math.sin(foe.heading);
+      const prevVf = memory.foeLastVx * ffx + memory.foeLastVy * ffy;
+      const curVf = foe.vx * ffx + foe.vy * ffy;
+      const impliedAccel = (curVf - prevVf * Math.exp(-DAMP_FWD * dt)) / dt;
+      const impliedDrive = impliedAccel >= 0 ? impliedAccel / ACCEL_FWD : impliedAccel / ACCEL_REV;
+      if (Math.abs(impliedDrive) <= 1.8) {
+        memory.foeDriveEst = 0.7 * memory.foeDriveEst + 0.3 * clamp(impliedDrive, -1, 1);
+      }
+    }
+  }
+
+  memory.braceHoldTicks = me.bracing ? memory.braceHoldTicks + 1 : 0;
+  memory.preemptParryCd = Math.max(0, memory.preemptParryCd - 1);
+
+  const meCanDash = me.energy >= DASH_COST && ring.time - memory.lastDashTime >= DASH_COOLDOWN + 0.005;
+  const foeCanDash = foe.energy >= DASH_COST && !foe.bracing && ring.time - memory.foeLastDashTime >= DASH_COOLDOWN - 0.02;
+
+  function finish(drive, turn, dash, brace) {
+    memory.lastTime = ring.time;
+    memory.meLastEnergy = me.energy;
+    memory.foeLastEnergy = foe.energy;
+    memory.foeLastHeading = foe.heading;
+    memory.foeLastVx = foe.vx;
+    memory.foeLastVy = foe.vy;
+    memory.tick++;
+
+    const isBrace = Boolean(brace) && me.energy > 0.6;
+    const isDash = Boolean(dash) && !isBrace && meCanDash;
+    const d = Number.isFinite(drive) ? clamp(drive, -1, 1) : 0;
+    const t = Number.isFinite(turn) ? clamp(turn, -1, 1) : 0;
+    return { drive: d, turn: t, dash: isDash, brace: isBrace };
+  }
+
+  // Core geometry
+  const dx = foe.x - me.x;
+  const dy = foe.y - me.y;
+  const dist = Math.hypot(dx, dy);
+  const nx = dist > 1e-6 ? dx / dist : Math.cos(me.heading);
+  const ny = dist > 1e-6 ? dy / dist : Math.sin(me.heading);
+  const angToFoe = Math.atan2(ny, nx);
+
+  const myR = Math.hypot(me.x, me.y);
+  const foeR = Math.hypot(foe.x, foe.y);
+  const myRx = myR > 1e-6 ? me.x / myR : 1;
+  const myRy = myR > 1e-6 ? me.y / myR : 0;
+  const foeRx = foeR > 1e-6 ? foe.x / foeR : 1;
+  const foeRy = foeR > 1e-6 ? foe.y / foeR : 0;
+
+  const myVr = me.vx * myRx + me.vy * myRy;
+  const foeVr = foe.vx * foeRx + foe.vy * foeRy;
+
+  const meFx = Math.cos(me.heading);
+  const meFy = Math.sin(me.heading);
+  const meFacingFoe = meFx * nx + meFy * ny;
+  const foeFacingMe = Math.cos(foe.heading) * (-nx) + Math.sin(foe.heading) * (-ny);
+  const inwardCos = -(meFx * myRx + meFy * myRy);
+
+  const vMeTowardFoe = me.vx * nx + me.vy * ny;
+  const vFoeTowardMe = -(foe.vx * nx + foe.vy * ny);
+  const vn = vMeTowardFoe + vFoeTowardMe;
+
+  // Track contact stalemate
+  if (dist < 2 * ring.robotRadius + 0.12 && Math.abs(vn) < 0.8) {
+    memory.stallTicks++;
+  } else {
+    memory.stallTicks = 0;
+  }
+
+  const foeCtrl = estimateFoeControls(me, foe, memory, dt);
+
+  // =========================================================================
+  // PRIORITY 1: EMERGENCY RING-OUT RECOVERY
+  // =========================================================================
+  const dangerThresh = Math.min(0.35, ring.radius * 0.22);
+  if (myVr > 0.35 || myR > ring.radius - dangerThresh - 0.15) {
+    const normalMargin = simulateRecovery(me, ring, dt, 0);
+    if (normalMargin < dangerThresh) {
+      const braceMargin = me.energy > 2 ? simulateRecovery(me, ring, dt, 1) : -99;
+      const dashMargin =
+        meCanDash && inwardCos > 0.45 && !(foe.bracing && dist < 1.8 && meFacingFoe > 0.65)
+          ? simulateRecovery(me, ring, dt, 2)
+          : -99;
+
+      const toCenter = myR > 1e-6 ? Math.atan2(-me.y, -me.x) : me.heading;
+      const criticalThresh = Math.min(0.18, ring.radius * 0.14);
+
+      if (dashMargin > Math.max(normalMargin, braceMargin) + 0.06 && Math.max(normalMargin, braceMargin) < criticalThresh) {
+        return finish(1, turnToward(me.heading, toCenter, dt, false), true, false);
+      }
+
+      if (braceMargin > normalMargin + 0.04 && myVr > 1.2 && me.energy > 2) {
+        // Turn toward foe if collision is also imminent, else toward center
+        const turnTarget = dist < 1.8 && vFoeTowardMe > 1.5 ? angToFoe : toCenter;
+        return finish(0, turnToward(me.heading, turnTarget, dt, true), false, true);
+      }
+
+      // Steer strongly back inside
+      const recDrive = inwardCos >= 0.25 ? 1 : inwardCos <= -0.45 ? -1 : 0;
+      return finish(recDrive, turnToward(me.heading, toCenter, dt, false), false, false);
+    }
+  }
+
+  // =========================================================================
+  // PRIORITY 2: IMPACT-BRACE ("STEEL SLAM" & "PARRY-BRACE")
+  // =========================================================================
+  if (dist < 2.25 && me.energy > 1.8) {
+    const hitUnbraced = predictCollision(me, foe, ring, dt, 1, false, foeCtrl, false, 3);
+    if (hitUnbraced.willCollide && hitUnbraced.ticksToHit <= 2) {
+      const hitBraced = predictCollision(me, foe, ring, dt, 0, true, foeCtrl, false, 3);
+      const impU = hitUnbraced.impact;
+      const isIncomingThreat = vFoeTowardMe > 3.5 || !impU.meFrontHit || (foe.bracing && impU.foeFrontHit);
+
+      // For offensive hits, wait until ticksToHit === 1 so we preserve full speed!
+      // For high-speed incoming threats or flank hits, allow bracing at ticksToHit <= 2.
+      const shouldEvaluate = hitUnbraced.ticksToHit === 1 || (hitUnbraced.ticksToHit === 2 && isIncomingThreat);
+
+      if (shouldEvaluate) {
+        if (hitBraced.willCollide) {
+          const scoreB = scoreCollisionOutcome(hitBraced, ring, true);
+          const scoreU = scoreCollisionOutcome(hitUnbraced, ring, false);
+          const highEnoughClosing = impU.vn >= 1.75 || isIncomingThreat;
+          if (highEnoughClosing && scoreB > scoreU + 0.5) {
+            return finish(0, turnToward(me.heading, angToFoe, dt, true), false, true);
+          }
+        } else if (isIncomingThreat && impU.vn > 3.5) {
+          // Bracing delayed the collision slightly to tick 3-4 while absorbing incoming momentum
+          return finish(0, turnToward(me.heading, angToFoe, dt, true), false, true);
+        }
+      }
+    }
+
+    // Preemptive parry against a point-blank foe dash (avoiding brace-bait drain)
+    if (
+      foeCanDash &&
+      !foe.bracing &&
+      foeFacingMe > 0.87 &&
+      meFacingFoe > 0.78 &&
+      dist <= 2 * ring.robotRadius + 0.18 + Math.max(0, vn) * dt &&
+      memory.braceHoldTicks < 5 &&
+      memory.preemptParryCd === 0 &&
+      (myR > foeR - 0.15 || myR > ring.radius * 0.52)
+    ) {
+      if (memory.braceHoldTicks === 4) {
+        memory.preemptParryCd = 14;
+      }
+      return finish(0, turnToward(me.heading, angToFoe, dt, true), false, true);
+    }
+  }
+
+  // =========================================================================
+  // PRIORITY 3: OFFENSIVE / TACTICAL DASH
+  // =========================================================================
+  if (meCanDash && dist < 3.85) {
+    // Lead foe slightly for aim verification
+    const tLead = clamp((dist - 2 * ring.robotRadius) / (Math.max(1, vMeTowardFoe) + DASH_SPEED), 0, 0.28);
+    const predFx = foe.x + foe.vx * tLead;
+    const predFy = foe.y + foe.vy * tLead;
+    const aimAng = Math.atan2(predFy - me.y, predFx - me.x);
+    const aimErr = Math.abs(wrapAngle(aimAng - me.heading));
+
+    if (aimErr < 0.25 && !(foe.bracing && foeFacingMe > 0.55)) {
+      const shot = evalDashShot(me, foe, ring, dt, foeCtrl);
+      if (shot.hits && !shot.hitBracingFront) {
+        const minWhiff = ring.radius < 2.0 ? 0.18 : 0.34;
+        const safeWhiff = shot.hitStep <= 3 || shot.whiffMargin > minWhiff;
+        const safeMe = shot.meMargin > Math.min(0.28, ring.radius * 0.16);
+
+        // 1. Kill-shot dash
+        const isKillShot =
+          shot.foeMargin < 0.08 &&
+          (safeMe || shot.meMargin > shot.foeMargin + 0.55) &&
+          (shot.hitStep <= 4 || shot.whiffMargin > 0.15);
+
+        // 2. Clean 1.7x flank / rear slam
+        const isFlankSlam =
+          shot.isFlankHit &&
+          safeMe &&
+          safeWhiff &&
+          (shot.foeOutwardSpeed > 2.0 || dist < 2.3 || foeR > ring.radius * 0.55);
+
+        // 3. Close-range punish (low foe energy, inside-out push, or breaking a deadlock)
+        const isClosePunish =
+          dist < 1.85 &&
+          !foe.bracing &&
+          safeMe &&
+          (foe.energy < 10 ||
+            (foeR > myR + 0.25 && shot.foeOutwardSpeed > 3.5 && me.energy >= 52) ||
+            (memory.stallTicks > 18 && foeR >= myR - 0.15));
+
+        // 4. Pushing a bracing foe's back off the rim
+        const isBraceBackKO =
+          foe.bracing &&
+          shot.isFlankHit &&
+          foeFacingMe < 0.2 &&
+          foeR > ring.radius - 1.55 &&
+          shot.foeOutwardSpeed > 3.0 &&
+          safeMe;
+
+        if (isKillShot || isFlankSlam || isClosePunish || isBraceBackKO) {
+          return finish(1, turnToward(me.heading, aimAng, dt, false), true, false);
+        }
+      }
+    }
+  }
+
+  // Tactical escape dash back to center if trapped near the edge with a clear lane
+  if (
+    meCanDash &&
+    myR > ring.radius - 1.25 &&
+    myR > foeR + 0.55 &&
+    inwardCos > 0.9 &&
+    (dist > 1.75 || meFacingFoe < 0.35) &&
+    ring.radius > 1.8
+  ) {
+    const toCenter = Math.atan2(-me.y, -me.x);
+    return finish(1, turnToward(me.heading, toCenter, dt, false), true, false);
+  }
+
+  // =========================================================================
+  // PRIORITY 4: GRANDMASTER NEUTRAL STEERING & POSITIONING
+  // =========================================================================
+
+  // Case A: Foe is already flying fast out of the ring near the rim -> don't chase off the edge!
+  if (foeR > ring.radius - 1.15 && foeVr > 3.8 && myR < foeR - 0.4) {
+    const guardR = Math.max(0, Math.min(foeR - 1.5, ring.radius - 1.7));
+    const gx = foeRx * guardR;
+    const gy = foeRy * guardR;
+    const cmd = holdPointFacingFoe(me, foe, gx, gy, dt);
+    return finish(cmd.drive, cmd.turn, false, false);
+  }
+
+  // Case B: Foe is BRACING -> orbit cleanly around to foe's back and drain/punish!
+  if (foe.bracing) {
+    const ffx = Math.cos(foe.heading);
+    const ffy = Math.sin(foe.heading);
+
+    if (foeFacingMe < 0.2) {
+      // Already behind foe's back! Stalk tightly at 1.32m facing its back
+      const idealDist = foeR > ring.radius - 1.7 ? 1.05 : 1.38;
+      let tx = foe.x - ffx * idealDist;
+      let ty = foe.y - ffy * idealDist;
+      const tr = Math.hypot(tx, ty);
+      const maxSafeR = Math.max(0.2, ring.radius - 0.75);
+      if (tr > maxSafeR) {
+        tx = (tx / tr) * maxSafeR;
+        ty = (ty / tr) * maxSafeR;
+      }
+
+      if (dist < 1.85) {
+        const cmd = holdPointFacingFoe(me, foe, tx, ty, dt);
+        return finish(cmd.drive, cmd.turn, false, false);
+      }
+      const cmd = steerToPoint(me, tx, ty, dt, ring, false);
+      return finish(cmd.drive, cmd.turn, false, false);
+    }
+
+    // Orbit around whichever side of foe is closer to us and safer from the edge
+    const leftX = foe.x - ffy * 1.65 - ffx * 0.45;
+    const leftY = foe.y + ffx * 1.65 - ffy * 0.45;
+    const rightX = foe.x + ffy * 1.65 - ffx * 0.45;
+    const rightY = foe.y - ffx * 1.65 - ffy * 0.45;
+
+    const scoreLeft =
+      -Math.hypot(leftX - me.x, leftY - me.y) - Math.max(0, Math.hypot(leftX, leftY) - (ring.radius - 0.9)) * 4;
+    const scoreRight =
+      -Math.hypot(rightX - me.x, rightY - me.y) - Math.max(0, Math.hypot(rightX, rightY) - (ring.radius - 0.9)) * 4;
+
+    let tx = scoreLeft >= scoreRight ? leftX : rightX;
+    let ty = scoreLeft >= scoreRight ? leftY : rightY;
+    const tr = Math.hypot(tx, ty);
+    const maxSafeR = Math.max(0.2, ring.radius - 0.75);
+    if (tr > maxSafeR) {
+      tx = (tx / tr) * maxSafeR;
+      ty = (ty / tr) * maxSafeR;
+    }
+
+    const cmd = steerToPoint(me, tx, ty, dt, ring, dist < 1.6);
+    return finish(cmd.drive, cmd.turn, false, false);
+  }
+
+  // Case C: Shrinking Endgame (Tiny Ring < 2.25m) -> own (0, 0) like a rock!
+  if (ring.radius < 2.25) {
+    if (myR < 0.48 && myR < foeR - 0.12) {
+      // We own center: stay anchored near (0, 0) with nose glued to foe, gently leaning into foe
+      const lean = foeR > ring.radius - 0.5 ? 0.35 : 0.12;
+      const tx = nx * lean;
+      const ty = ny * lean;
+      const cmd = holdPointFacingFoe(me, foe, tx, ty, dt);
+      return finish(cmd.drive, cmd.turn, false, false);
+    }
+
+    // Foe is closer to center: angle around foe toward (0, 0) without showing our back
+    const tx = -foe.x * 0.35;
+    const ty = -foe.y * 0.35;
+    const cmd = dist < 1.9 ? holdPointFacingFoe(me, foe, tx, ty, dt) : steerToPoint(me, tx, ty, dt, ring, true);
+    return finish(cmd.drive, cmd.turn, false, false);
+  }
+
+  // Case D: We are on the OUTSIDE (disadvantage) -> Matador slip-arc back to center!
+  if (myR > foeR + 0.45 && myR > ring.radius * 0.48) {
+    // If foe is charging straight at us at close range, square up to parry!
+    if (dist < 2.2 && vFoeTowardMe > 3.8 && foeFacingMe > 0.75) {
+      return finish(-0.3, turnToward(me.heading, angToFoe, dt, false), false, false);
+    }
+
+    // Pick left or right tangent around foe that brings us closest to center & away from foe's nose
+    const perp1X = -ny;
+    const perp1Y = nx;
+    const perp2X = ny;
+    const perp2Y = -nx;
+
+    const p1x = foe.x + perp1X * 1.65 - foeRx * 0.55;
+    const p1y = foe.y + perp1Y * 1.65 - foeRy * 0.55;
+    const p2x = foe.x + perp2X * 1.65 - foeRx * 0.55;
+    const p2y = foe.y + perp2Y * 1.65 - foeRy * 0.55;
+
+    const ffx = Math.cos(foe.heading);
+    const ffy = Math.sin(foe.heading);
+    const s1 =
+      -Math.hypot(p1x, p1y) * 1.5 -
+      Math.hypot(p1x - me.x, p1y - me.y) * 0.4 -
+      (perp1X * ffx + perp1Y * ffy) * 0.8;
+    const s2 =
+      -Math.hypot(p2x, p2y) * 1.5 -
+      Math.hypot(p2x - me.x, p2y - me.y) * 0.4 -
+      (perp2X * ffx + perp2Y * ffy) * 0.8;
+
+    let tx = s1 >= s2 ? p1x : p2x;
+    let ty = s1 >= s2 ? p1y : p2y;
+    const tr = Math.hypot(tx, ty);
+    const maxSafeR = Math.max(0.3, ring.radius - 1.0);
+    if (tr > maxSafeR) {
+      tx = (tx / tr) * maxSafeR;
+      ty = (ty / tr) * maxSafeR;
+    }
+
+    const cmd = steerToPoint(me, tx, ty, dt, ring, false);
+    return finish(cmd.drive, cmd.turn, false, false);
+  }
+
+  // Case E: Far apart -> claim center / inside line between center and foe
+  if (dist > 3.6 && myR > 1.35) {
+    const blend = myR < foeR ? 0.55 : 0.3;
+    const tx = foe.x * blend;
+    const ty = foe.y * blend;
+    const cmd = steerToPoint(me, tx, ty, dt, ring, true);
+    return finish(cmd.drive, cmd.turn, false, false);
+  }
+
+  // Case F: Active Inside / Neutral Engagement -> herd outward + flank hook!
+  const leadTime = clamp(dist / 10, 0.04, 0.28);
+  let tx = foe.x + foe.vx * leadTime;
+  let ty = foe.y + foe.vy * leadTime;
+
+  // Slightly favor the inside line (push foe radially outward)
+  if (foeR > 0.6) {
+    tx -= foeRx * 0.28;
+    ty -= foeRy * 0.28;
+  }
+
+  // At medium range against a facing foe, add a flank hook so we catch their side (> 41 deg)
+  if (dist > 1.55 && dist < 3.4 && foeFacingMe > 0.65) {
+    const ffx = Math.cos(foe.heading);
+    const ffy = Math.sin(foe.heading);
+    const cross = nx * ffy - ny * ffx;
+    const hookSign = Math.abs(cross) > 0.08 ? (cross > 0 ? -1 : 1) : memory.flankSign;
+    memory.flankSign = hookSign;
+
+    const hookMag = 0.58 * clamp((dist - 1.45) / 1.4, 0, 1);
+    tx += -ny * hookSign * hookMag;
+    ty += nx * hookSign * hookMag;
+  }
+
+  // Break nose-to-nose contact deadlocks if we don't clearly own center
+  if (memory.stallTicks > 15 && myR >= foeR - 0.1) {
+    const sideX = -ny * memory.flankSign;
+    const sideY = nx * memory.flankSign;
+    tx = foe.x + sideX * 1.1;
+    ty = foe.y + sideY * 1.1;
+  }
+
+  // Clamp aggressive target inside a safe ring margin so we never drive ourselves out
+  const targetR = Math.hypot(tx, ty);
+  const safeLimit = Math.max(0.25, ring.radius - (foeR > myR + 0.35 ? 0.55 : 0.95));
+  if (targetR > safeLimit) {
+    tx = (tx / targetR) * safeLimit;
+    ty = (ty / targetR) * safeLimit;
+  }
+
+  // When close, never turn our back to foe
+  const allowRev = dist > 3.2;
+  const cmd = steerToPoint(me, tx, ty, dt, ring, allowRev);
+  return finish(cmd.drive, cmd.turn, false, false);
+}
