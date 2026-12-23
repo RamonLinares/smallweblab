@@ -1,0 +1,2940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title></title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #stage {
+    position: relative;
+    background: #000;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="three.min.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  // =========================================================================
+  // 1. VIEWPORT & RENDERER (4:3 centered on black page)
+  // =========================================================================
+  const stage = document.getElementById('stage');
+  const ASPECT = 4 / 3;
+
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+    alpha: false
+  });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.setClearColor(0x141d10, 1);
+  stage.appendChild(renderer.domElement);
+
+  function resize() {
+    const ww = window.innerWidth;
+    const wh = window.innerHeight;
+    let w, h;
+    if (ww / wh > ASPECT) {
+      h = wh;
+      w = Math.floor(h * ASPECT);
+    } else {
+      w = ww;
+      h = Math.floor(w / ASPECT);
+    }
+    stage.style.width = w + 'px';
+    stage.style.height = h + 'px';
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h, false);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // =========================================================================
+  // 2. SCENE, CAMERA & COORDINATE PROJECTION HELPERS
+  // =========================================================================
+  const scene = new THREE.Scene();
+
+  const camera = new THREE.PerspectiveCamera(43, ASPECT, 0.1, 60);
+  camera.position.set(0.0, 5.2, 6.3);
+  camera.lookAt(0.0, -0.15, -0.6);
+  camera.updateMatrixWorld(true);
+  camera.updateProjectionMatrix();
+
+  // Helper: map photograph UV (u: 0..1 left-to-right, v: 0..1 top-to-bottom)
+  // onto horizontal plane y = planeY in world space
+  const _rayOrigin = new THREE.Vector3();
+  const _rayDir = new THREE.Vector3();
+  function uvToWorld(u, v, planeY) {
+    const ndcX = u * 2.0 - 1.0;
+    const ndcY = 1.0 - v * 2.0;
+    _rayOrigin.copy(camera.position);
+    _rayDir.set(ndcX, ndcY, 0.5).unproject(camera).sub(_rayOrigin).normalize();
+    const t = (planeY - _rayOrigin.y) / _rayDir.y;
+    return new THREE.Vector3(
+      _rayOrigin.x + _rayDir.x * t,
+      planeY,
+      _rayOrigin.z + _rayDir.z * t
+    );
+  }
+
+  // Deterministic PRNG for reproducible scene layout matching the photograph
+  function makeRNG(seed) {
+    let s = seed >>> 0;
+    return function() {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+  const rng = makeRNG(20260417);
+
+  // Sun direction (upper-left, casting crisp shadows slightly down-right)
+  const SUN_DIR = new THREE.Vector3(-0.48, 0.82, -0.31).normalize();
+
+  // =========================================================================
+  // 3. BRIDGE PARAMETERS (Shared between 3D bridge mesh & world shadow shader)
+  // =========================================================================
+  // Calibrated so bridge arch spans upper-left-center (u=0.30,v=0.13) to right edge (u=1.0,v=0.34)
+  const BRIDGE_A = new THREE.Vector3(-2.35, 0.16, -4.65);
+  const BRIDGE_B = new THREE.Vector3(6.20, 0.10, -0.75);
+  const BRIDGE_SPAN_VEC = new THREE.Vector3().subVectors(BRIDGE_B, BRIDGE_A);
+  const BRIDGE_LEN = BRIDGE_SPAN_VEC.length();
+  const BRIDGE_TANGENT = BRIDGE_SPAN_VEC.clone().normalize();
+  // Normal in XZ pointing toward the back (far edge of bridge, -Z/+X)
+  const BRIDGE_NORMAL = new THREE.Vector3(BRIDGE_TANGENT.z, 0, -BRIDGE_TANGENT.x).normalize();
+  // Ensure normal points away from camera (negative Z)
+  if (BRIDGE_NORMAL.z > 0) BRIDGE_NORMAL.negate();
+  const BRIDGE_WIDTH = 1.92;
+  const BRIDGE_ARCH_RISE = 0.82;
+
+  function bridgeDeckPos(s, w) {
+    // s in [0,1] along span, w in [-0.5, 0.5] across width (-0.5 near edge, +0.5 far edge)
+    const arch = 4.0 * s * (1.0 - s) * BRIDGE_ARCH_RISE;
+    const base = new THREE.Vector3().lerpVectors(BRIDGE_A, BRIDGE_B, s);
+    base.y += arch;
+    base.addScaledVector(BRIDGE_NORMAL, (w + 0.5) * BRIDGE_WIDTH);
+    return base;
+  }
+
+  // =========================================================================
+  // 4. SHARED GLSL SHADER CHUNKS (Waves, Caustics, World Shadows)
+  // =========================================================================
+  const MAX_KOI = 10;
+  const MAX_LILY_SHADOWS = 40;
+  const MAX_RIPPLES = 20;
+
+  const sharedUniforms = {
+    uTime: { value: 0.0 },
+    uWind: { value: 0.0 },
+    uSunDir: { value: SUN_DIR.clone() },
+    uBridgeA: { value: new THREE.Vector2(BRIDGE_A.x, BRIDGE_A.z) },
+    uBridgeDir: { value: new THREE.Vector2(BRIDGE_TANGENT.x, BRIDGE_TANGENT.z) },
+    uBridgeNorm: { value: new THREE.Vector2(BRIDGE_NORMAL.x, BRIDGE_NORMAL.z) },
+    uBridgeParams: { value: new THREE.Vector4(BRIDGE_LEN, BRIDGE_WIDTH, BRIDGE_ARCH_RISE, BRIDGE_A.y) },
+    uKoiPos: { value: Array.from({ length: MAX_KOI }, () => new THREE.Vector4(0, -0.25, 0, 0.15)) },
+    uKoiDir: { value: Array.from({ length: MAX_KOI }, () => new THREE.Vector4(1, 0, 0.6, 0)) },
+    uLilyPads: { value: Array.from({ length: MAX_LILY_SHADOWS }, () => new THREE.Vector4(99, 99, 0.01, 0)) },
+    uLilyCount: { value: 0 },
+    uRipples: { value: Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0)) }
+  };
+
+  const GLSL_NOISE_WAVES_CAUSTICS = /* glsl */ `
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    vec2 hash22(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.xx + p3.yz) * p3.zy);
+    }
+
+    float vnoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash21(i);
+      float b = hash21(i + vec2(1.0, 0.0));
+      float c = hash21(i + vec2(0.0, 1.0));
+      float d = hash21(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+      for (int i = 0; i < 4; i++) {
+        v += a * vnoise(p);
+        p = rot * p * 2.03 + vec2(17.1, 31.7);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    // Shared multi-directional ambient water waves + expanding dynamic ripples
+    // Returns vec3(height, dH/dx, dH/dz)
+    vec3 evalWaterWaves(vec2 xz, float t, vec4 ripples[${MAX_RIPPLES}]) {
+      float h = 0.0;
+      vec2 grad = vec2(0.0);
+
+      // 5 irrational-frequency capillary & wind waves (non-repeating)
+      vec2 d1 = normalize(vec2(0.82, 0.57));
+      float p1 = dot(xz, d1) * 3.1 + t * 1.45;
+      h += sin(p1) * 0.0085;
+      grad += d1 * cos(p1) * (0.0085 * 3.1);
+
+      vec2 d2 = normalize(vec2(-0.46, 0.89));
+      float p2 = dot(xz, d2) * 4.7 - t * 1.87;
+      h += sin(p2) * 0.0055;
+      grad += d2 * cos(p2) * (0.0055 * 4.7);
+
+      vec2 d3 = normalize(vec2(0.95, -0.31));
+      float p3 = dot(xz, d3) * 7.3 + t * 2.31;
+      h += sin(p3) * 0.0032;
+      grad += d3 * cos(p3) * (0.0032 * 7.3);
+
+      vec2 d4 = normalize(vec2(-0.78, -0.62));
+      float p4 = dot(xz, d4) * 11.2 - t * 2.93;
+      h += sin(p4) * 0.0018;
+      grad += d4 * cos(p4) * (0.0018 * 11.2);
+
+      // Gentle breeze ripple patches especially near foreground edges
+      vec2 d5 = normalize(vec2(0.35, 0.94));
+      float p5 = dot(xz, d5) * 15.6 + t * 3.41 + vnoise(xz * 0.9) * 2.2;
+      h += sin(p5) * 0.0013;
+      grad += d5 * cos(p5) * (0.0013 * 15.6);
+
+      // Dynamic expanding ring ripples (from koi swimming & lily pad motion)
+      for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+        vec4 rp = ripples[i];
+        float age = t - rp.z;
+        if (age > 0.0 && age < 4.2 && rp.w > 0.001) {
+          vec2 delta = xz - rp.xy;
+          float dist = length(delta);
+          float front = age * 0.68;
+          float diff = dist - front;
+          if (abs(diff) < 0.72 && dist > 0.01) {
+            float env = exp(-diff * diff * 11.5) * exp(-age * 0.85) * rp.w;
+            float phase = diff * 21.0;
+            float s = sin(phase);
+            float c = cos(phase);
+            h += s * env * 0.012;
+            vec2 dir = delta / dist;
+            grad += dir * (c * 21.0 - 23.0 * diff * s) * env * 0.012;
+          }
+        }
+      }
+
+      return vec3(h, grad.x, grad.y);
+    }
+
+    // Crisp dual-layer Voronoi optical caustic web driven by water wave gradient
+    float voronoiEdge(vec2 p, float t) {
+      vec2 n = floor(p);
+      vec2 f = fract(p);
+      float md1 = 8.0;
+      float md2 = 8.0;
+      for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+          vec2 g = vec2(float(i), float(j));
+          vec2 o = hash22(n + g);
+          o = 0.5 + 0.42 * sin(t * 0.95 + 6.2831 * o);
+          vec2 r = g + o - f;
+          float d = dot(r, r);
+          if (d < md1) {
+            md2 = md1;
+            md1 = d;
+          } else if (d < md2) {
+            md2 = d;
+          }
+        }
+      }
+      return sqrt(md2) - sqrt(md1);
+    }
+
+    float evalCaustics(vec2 xz, float depth, float t, vec2 waveGrad) {
+      vec2 refracted = xz + waveGrad * (0.28 + depth * 0.35);
+      float e1 = voronoiEdge(refracted * 2.15 + vec2(t * 0.11, -t * 0.08), t * 1.15);
+      float e2 = voronoiEdge(refracted * 3.35 * mat2(0.8, 0.6, -0.6, 0.8) + vec2(-t * 0.09, t * 0.13), t * 1.42 + 2.1);
+      float c1 = pow(clamp(1.0 - e1 * 2.55, 0.0, 1.0), 3.2);
+      float c2 = pow(clamp(1.0 - e2 * 2.40, 0.0, 1.0), 3.6);
+      // Bright sparkling web nodes where filaments cross
+      float web = c1 * 0.82 + c2 * 0.58 + c1 * c2 * 0.95;
+      return clamp(web, 0.0, 1.65);
+    }
+
+    // Shared environmental shadow (bridge arch + upper-left mossy bank & pine dappled shade + right bank)
+    // Returns sunlight visibility in [0.06 .. 1.0]
+    float evalEnvLight(
+      vec3 worldPos,
+      vec3 sunDir,
+      vec2 bridgeA,
+      vec2 bridgeDir,
+      vec2 bridgeNorm,
+      vec4 bridgeParams,
+      float wind
+    ) {
+      float vis = 1.0;
+
+      // 1. Arched wooden bridge shadow (project ray from worldPos along sunDir to bridge height)
+      // Iterative 2-step intersection with arched deck height
+      float bridgeY = bridgeParams.w + bridgeParams.z * 0.65;
+      float tRay = max(0.0, (bridgeY - worldPos.y) / max(sunDir.y, 0.1));
+      vec2 hitXZ = worldPos.xz + sunDir.xz * tRay;
+      vec2 rel = hitXZ - bridgeA;
+      float s = dot(rel, bridgeDir) / bridgeParams.x;
+      float archH = bridgeParams.w + 4.0 * clamp(s, 0.0, 1.0) * (1.0 - clamp(s, 0.0, 1.0)) * bridgeParams.z;
+      tRay = max(0.0, (archH - worldPos.y) / max(sunDir.y, 0.1));
+      hitXZ = worldPos.xz + sunDir.xz * tRay;
+      rel = hitXZ - bridgeA;
+      s = dot(rel, bridgeDir) / bridgeParams.x;
+      float w = dot(rel, bridgeNorm);
+
+      // Inside bridge footprint (with soft penumbra)
+      float inSpan = smoothstep(-0.02, 0.04, s) * (1.0 - smoothstep(0.96, 1.04, s));
+      float inWidth = smoothstep(-0.18, 0.18, w) * (1.0 - smoothstep(bridgeParams.y - 0.12, bridgeParams.y + 0.35, w));
+      // Deep shadow also extends slightly behind/under the arch
+      float underDark = smoothstep(-0.32, 0.35, w) * smoothstep(-0.05, 0.08, s) * (1.0 - smoothstep(0.98, 1.12, s));
+      float bridgeShadow = max(inSpan * inWidth * 0.92, underDark * 0.86);
+      vis *= (1.0 - bridgeShadow);
+
+      // 2. Upper-left shoreline & overhanging pine tree dappled shade (gently moves with breeze!)
+      vec2 pTop = worldPos.xz + sunDir.xz * max(0.0, (1.1 - worldPos.y) / max(sunDir.y, 0.1));
+      float leftBankZone = 1.0 - smoothstep(-3.4, -0.9, pTop.x + pTop.y * 0.42);
+      float backLeftZone = 1.0 - smoothstep(-2.4, 0.6, pTop.y - pTop.x * 0.18);
+      vec2 canopyUV = pTop * 1.15 + vec2(sin(wind * 0.9) * 0.14, cos(wind * 0.72) * 0.11);
+      float dapple = smoothstep(0.32, 0.68, fbm(canopyUV));
+      float leftShade = leftBankZone * backLeftZone * (0.48 + 0.38 * (1.0 - dapple));
+      vis *= (1.0 - clamp(leftShade, 0.0, 0.82));
+
+      // 3. Far-left edge soft tree shade
+      float farLeftEdge = 1.0 - smoothstep(-5.2, -3.4, worldPos.x);
+      float leftDapple = 0.55 + 0.45 * fbm(worldPos.xz * 1.4 + vec2(sin(wind * 1.1) * 0.12, 0.0));
+      vis *= (1.0 - farLeftEdge * 0.55 * leftDapple);
+
+      // 4. Right fern & boulder shadow near right end of bridge
+      float rightFernDist = length(worldPos.xz - vec2(3.5, -0.25));
+      float rightShadow = (1.0 - smoothstep(0.5, 1.5, rightFernDist)) * 0.55;
+      vis *= (1.0 - rightShadow);
+
+      return clamp(vis, 0.07, 1.0);
+    }
+
+    // Dynamic shadows cast by all 10 koi + all floating lily pads onto pond bed
+    float evalDynamicShadows(
+      vec3 worldPos,
+      vec3 sunDir,
+      vec4 koiPos[${MAX_KOI}],
+      vec4 koiDir[${MAX_KOI}],
+      vec4 lilyPads[${MAX_LILY_SHADOWS}],
+      int lilyCount
+    ) {
+      float vis = 1.0;
+
+      // Koi shadows
+      for (int i = 0; i < ${MAX_KOI}; i++) {
+        vec4 kp = koiPos[i];
+        vec4 kd = koiDir[i];
+        float dy = kp.y - worldPos.y;
+        if (dy > 0.01) {
+          vec2 proj = worldPos.xz + sunDir.xz * (dy / max(sunDir.y, 0.1));
+          vec2 rel = proj - kp.xz;
+          // Transform into koi local coordinates (forward = along kd.xy, lateral = perp)
+          float fwd = dot(rel, kd.xy);
+          float lat = rel.x * (-kd.y) + rel.y * kd.x;
+          float halfLen = kd.z * 0.52;
+          if (abs(fwd) < halfLen + 0.18 && abs(lat) < kp.w + 0.18) {
+            // Subtle body S-bend in shadow!
+            float sNorm = clamp(0.5 - fwd / max(kd.z, 0.01), 0.0, 1.0);
+            float bend = sin(sNorm * 4.8 - kd.w) * 0.045 * sNorm * sNorm;
+            lat -= bend;
+            // Fusiform koi silhouette width profile
+            float t = clamp((fwd + halfLen) / (2.0 * halfLen), 0.0, 1.0);
+            float bodyW = kp.w * sin(pow(t, 0.72) * 3.14159);
+            // Pectoral fin silhouette bump near front
+            float pec = exp(-pow((t - 0.68) * 7.5, 2.0)) * kp.w * 0.75;
+            float wTotal = max(bodyW + pec, 0.025);
+            float d = length(vec2(max(0.0, abs(fwd) - halfLen * 0.92), lat / max(wTotal, 0.02) * kp.w));
+            float sh = 1.0 - smoothstep(kp.w * 0.45, kp.w * 1.25, d);
+            vis *= (1.0 - sh * 0.68);
+          }
+        }
+      }
+
+      // Lily pad shadows (pads sit at y = 0)
+      float dyPad = max(0.0, 0.0 - worldPos.y);
+      vec2 padProj = worldPos.xz + sunDir.xz * (dyPad / max(sunDir.y, 0.1));
+      for (int i = 0; i < ${MAX_LILY_SHADOWS}; i++) {
+        if (i >= lilyCount) break;
+        vec4 lp = lilyPads[i];
+        vec2 d = padProj - lp.xy;
+        float distSq = dot(d, d);
+        float rOuter = lp.z * 1.22;
+        if (distSq < rOuter * rOuter) {
+          float dist = sqrt(distSq);
+          float sh = 1.0 - smoothstep(lp.z * 0.72, rOuter, dist);
+          vis *= (1.0 - sh * 0.64 * lp.w);
+        }
+      }
+
+      return clamp(vis, 0.16, 1.0);
+    }
+  `;
+
+  // =========================================================================
+  // 5. PROCEDURAL CANVAS TEXTURE GENERATORS
+  // =========================================================================
+  function makeCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+
+  // 5a. Weathered Japanese Cedar Wood Texture
+  function createWoodTexture(tintShift) {
+    const c = makeCanvas(512, 512);
+    const ctx = c.getContext('2d');
+    const r = makeRNG(9101 + Math.floor((tintShift || 0) * 100));
+
+    // Base weathered silvery-warm taupe cedar
+    ctx.fillStyle = '#8b8378';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Longitudinal grain streaks
+    for (let i = 0; i < 420; i++) {
+      const y = r() * 512;
+      const h = 1 + r() * 4.5;
+      const v = Math.floor(110 + (r() - 0.5) * 48 + (tintShift || 0) * 18);
+      const warm = Math.floor(r() * 14 - 4);
+      ctx.fillStyle = `rgba(${v + warm}, ${v + Math.floor(warm * 0.6)}, ${v - 8}, ${0.18 + r() * 0.28})`;
+      ctx.fillRect(0, y, 512, h);
+    }
+
+    // Fine dark wood cracks & fibrous streaks
+    for (let i = 0; i < 160; i++) {
+      const x = r() * 512;
+      const y = r() * 512;
+      const len = 40 + r() * 220;
+      ctx.strokeStyle = `rgba(48, 42, 36, ${0.12 + r() * 0.22})`;
+      ctx.lineWidth = 0.6 + r() * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.bezierCurveTo(x + len * 0.3, y + (r() - 0.5) * 4, x + len * 0.7, y + (r() - 0.5) * 4, x + len, y + (r() - 0.5) * 3);
+      ctx.stroke();
+    }
+
+    // Subtle weathered silvery highlights & occasional knots
+    for (let i = 0; i < 6; i++) {
+      const kx = r() * 512;
+      const ky = r() * 512;
+      const kr = 6 + r() * 12;
+      const grad = ctx.createRadialGradient(kx, ky, 1, kx, ky, kr);
+      grad.addColorStop(0, 'rgba(55, 47, 38, 0.55)');
+      grad.addColorStop(0.5, 'rgba(78, 69, 58, 0.28)');
+      grad.addColorStop(1, 'rgba(130, 122, 112, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, kr * 2.1, kr * 0.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    return tex;
+  }
+  const woodTex = createWoodTexture(0);
+
+  // 5b. Lily Pad Textures (4 botanical variants)
+  function createLilyPadTexture(variant) {
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    const cx = 128, cy = 128, rad = 120;
+
+    // Color palettes matching the photo
+    const palettes = [
+      // 0: Vibrant sunlit lime-green (foreground hero pads)
+      { center: '#9fd048', mid: '#7cb532', edge: '#699e28', rim: '#b8d964', vein: 'rgba(205, 236, 118, 0.42)' },
+      // 1: Rich olive-emerald green (upper & mid pads)
+      { center: '#7da838', mid: '#5d8a27', edge: '#4b731f', rim: '#8fb442', vein: 'rgba(175, 212, 95, 0.34)' },
+      // 2: Young coppery-bronze / reddish-green leaf
+      { center: '#8d6c45', mid: '#6e5237', edge: '#58412b', rim: '#a38055', vein: 'rgba(182, 148, 95, 0.32)' },
+      // 3: Weathered sunlit yellowish-lime pad (far right & upper yellow accent)
+      { center: '#c8d64c', mid: '#adc436', edge: '#8aa428', rim: '#d9df68', vein: 'rgba(236, 244, 142, 0.42)' }
+    ];
+    const pal = palettes[variant % palettes.length];
+
+    // Base radial gradient
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+    g.addColorStop(0.0, pal.center);
+    g.addColorStop(0.55, pal.mid);
+    g.addColorStop(0.92, pal.edge);
+    g.addColorStop(1.0, pal.rim);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle mottled natural leaf blotches
+    const r = makeRNG(3001 + variant * 73);
+    for (let i = 0; i < 45; i++) {
+      const a = r() * Math.PI * 2;
+      const d = r() * rad * 0.9;
+      const bx = cx + Math.cos(a) * d;
+      const by = cy + Math.sin(a) * d;
+      const br = 8 + r() * 24;
+      ctx.fillStyle = r() > 0.5 ? 'rgba(225, 245, 130, 0.08)' : 'rgba(42, 68, 16, 0.09)';
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Radiating botanical leaf veins + bifurcations
+    ctx.strokeStyle = pal.vein;
+    const numVeins = 22;
+    for (let i = 0; i < numVeins; i++) {
+      const a = (i / numVeins) * Math.PI * 2 + (r() - 0.5) * 0.08;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      const midR = rad * 0.58;
+      const mx = cx + Math.cos(a) * midR;
+      const my = cy + Math.sin(a) * midR;
+      ctx.lineTo(mx, my);
+      ctx.stroke();
+
+      // Fork near rim
+      ctx.lineWidth = 0.9;
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(cx + Math.cos(a + sgn * 0.14) * rad * 0.94, cy + Math.sin(a + sgn * 0.14) * rad * 0.94);
+        ctx.stroke();
+      }
+    }
+
+    // Central stem attachment dimple
+    const dg = ctx.createRadialGradient(cx, cy, 1, cx, cy, 10);
+    dg.addColorStop(0, 'rgba(65, 58, 28, 0.55)');
+    dg.addColorStop(1, 'rgba(65, 58, 28, 0)');
+    ctx.fillStyle = dg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+  const lilyPadTextures = [0, 1, 2, 3].map(createLilyPadTexture);
+
+  // 5c. Pinnate Fern Frond Texture (with crisp alpha cutout)
+  function createFernTexture(bright) {
+    const c = makeCanvas(256, 512);
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 512);
+
+    const stemCol = bright ? '#759e30' : '#3a6121';
+    const leafCol1 = bright ? '#8cc238' : '#4a7a28';
+    const leafCol2 = bright ? '#629424' : '#2d5218';
+
+    // Central rachis (stem)
+    ctx.strokeStyle = stemCol;
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(128, 504);
+    ctx.quadraticCurveTo(132, 260, 128, 12);
+    ctx.stroke();
+
+    // Paired serrated pinnae tapering to tip
+    const pairs = 22;
+    for (let i = 0; i < pairs; i++) {
+      const t = i / (pairs - 1); // 0 = base, 1 = tip
+      const y = 470 - t * 448;
+      const env = Math.sin(Math.pow(t, 0.65) * Math.PI * 0.96);
+      const len = (18 + env * 94) * (1.0 - t * 0.12);
+      const w = 6.5 + env * 7.5;
+      const angle = 0.24 + t * 0.35;
+
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(128, y + (side > 0 ? 4 : 0));
+        ctx.rotate(side * (Math.PI * 0.5 - angle));
+        const g = ctx.createLinearGradient(0, 0, 0, -len);
+        g.addColorStop(0, leafCol2);
+        g.addColorStop(0.65, leafCol1);
+        g.addColorStop(1, bright ? '#aad64a' : '#5e9232');
+        ctx.fillStyle = g;
+
+        // Scalloped leaflet silhouette
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        const steps = 7;
+        for (let k = 1; k <= steps; k++) {
+          const kt = k / steps;
+          const lw = w * Math.sin(kt * Math.PI) * (0.85 + 0.25 * (k % 2));
+          ctx.lineTo(lw, -len * kt);
+        }
+        ctx.lineTo(0, -len * 1.04);
+        for (let k = steps; k >= 1; k--) {
+          const kt = k / steps;
+          const lw = w * Math.sin(kt * Math.PI) * (0.85 + 0.25 * (k % 2));
+          ctx.lineTo(-lw, -len * kt);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle midrib
+        ctx.strokeStyle = 'rgba(210, 240, 120, 0.28)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -len * 0.92);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+  const fernTexDark = createFernTexture(false);
+  const fernTexBright = createFernTexture(true);
+
+  // 5d. Japanese Pine Needle Spray Texture
+  function createPineSprayTexture() {
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+    const r = makeRNG(7721);
+
+    // Small woody twig
+    ctx.strokeStyle = '#4e3f30';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(128, 240);
+    ctx.lineTo(128, 95);
+    ctx.stroke();
+
+    // 7 radiating pine needle tufts
+    const hubs = [
+      [128, 175], [90, 155], [166, 150], [72, 115], [182, 112], [110, 95], [148, 90], [128, 66]
+    ];
+    for (const [hx, hy] of hubs) {
+      const nCount = 34;
+      for (let i = 0; i < nCount; i++) {
+        const a = -Math.PI * 0.95 + (i / nCount) * Math.PI * 1.45 + (r() - 0.5) * 0.2;
+        const len = 32 + r() * 34;
+        const shade = r();
+        ctx.strokeStyle = shade > 0.65 ? '#5b7e2f' : (shade > 0.3 ? '#3a5920' : '#263e15');
+        ctx.lineWidth = 1.6 + r() * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(hx + Math.cos(a) * len, hy + Math.sin(a) * len);
+        ctx.stroke();
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+  const pineTex = createPineSprayTexture();
+
+  // 5e. 10 Individual Authentic Koi Pattern Textures (matching every koi in the photo!)
+  // UV mapping: u = 0..1 across width (0.5 = dorsal ridge), v = 0..1 from snout (0) to tail tip (1)
+  function createKoiTexture(def) {
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+
+    // Base body color
+    ctx.fillStyle = def.base;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Gentle dorsal-to-belly shading so flanks look plump and luminous
+    const sideGrad = ctx.createLinearGradient(0, 0, 256, 0);
+    sideGrad.addColorStop(0.0, 'rgba(255, 252, 240, 0.22)');
+    sideGrad.addColorStop(0.28, 'rgba(0, 0, 0, 0)');
+    sideGrad.addColorStop(0.50, 'rgba(255, 255, 255, 0.08)');
+    sideGrad.addColorStop(0.72, 'rgba(0, 0, 0, 0)');
+    sideGrad.addColorStop(1.0, 'rgba(255, 252, 240, 0.22)');
+    ctx.fillStyle = sideGrad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Helper for organic soft-edged koi marking blotches
+    function drawBlotch(cx, cy, rx, ry, rot, col, blur) {
+      ctx.save();
+      ctx.translate(cx * 256, cy * 256);
+      ctx.rotate(rot);
+      if (blur) ctx.filter = `blur(${blur}px)`;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 256, ry * 256, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Paint orange/red Hi markings
+    if (def.red) {
+      for (const b of def.red) {
+        drawBlotch(b[0], b[1], b[2], b[3], b[4] || 0, def.redCol || '#e03e12', 2.2);
+      }
+    }
+
+    // Paint white Shiro accents (if base is colored)
+    if (def.white) {
+      for (const b of def.white) {
+        drawBlotch(b[0], b[1], b[2], b[3], b[4] || 0, '#f4f4ee', 2.0);
+      }
+    }
+
+    // Paint black Sumi markings
+    if (def.black) {
+      for (const b of def.black) {
+        drawBlotch(b[0], b[1], b[2], b[3], b[4] || 0, def.blackCol || '#171a1f', 1.6);
+      }
+    }
+
+    // Subtle koi diamond scale sheen along dorsal body (v: 0.16 .. 0.80)
+    ctx.strokeStyle = def.scaleCol || 'rgba(255, 255, 255, 0.11)';
+    ctx.lineWidth = 0.8;
+    for (let row = 0; row < 20; row++) {
+      const y = 42 + row * 8.2;
+      const offset = (row % 2) * 7;
+      for (let col = 0; col < 14; col++) {
+        const x = 36 + col * 14 + offset;
+        ctx.beginPath();
+        ctx.arc(x, y, 6.2, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+      }
+    }
+
+    // Translucent fin tint near tail (v > 0.82)
+    const tailGrad = ctx.createLinearGradient(0, 206, 0, 256);
+    tailGrad.addColorStop(0, 'rgba(255,255,255,0)');
+    tailGrad.addColorStop(1, def.tailFade || 'rgba(245,245,240,0.45)');
+    ctx.fillStyle = tailGrad;
+    ctx.fillRect(0, 206, 256, 50);
+
+    // Subtle gill plate curve & glossy dark eyes near snout
+    ctx.strokeStyle = 'rgba(40, 30, 22, 0.18)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(92, 46, 18, 0.4, 1.3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(164, 46, 18, Math.PI - 1.3, Math.PI - 0.4);
+    ctx.stroke();
+
+    // Eyes (left & right on head)
+    for (const ex of [96, 160]) {
+      ctx.fillStyle = '#101215';
+      ctx.beginPath();
+      ctx.ellipse(ex, 26, 4.2, 5.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath();
+      ctx.arc(ex - 1.2, 24.5, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  // =========================================================================
+  // 6. POND BED BASE & 1,650 INSTANCED 3D RIVER COBBLESTONES
+  // =========================================================================
+  function getPondBedDepth(x, z) {
+    // Shallower toward foreground/banks, deeper under the arched bridge
+    const bridgeFactor = Math.max(0, Math.min(1, (-z - 0.4) / 4.2));
+    const edgeLift = Math.max(0, Math.hypot(x * 0.20, (z - 0.2) * 0.24) - 0.72) * 0.35;
+    return -0.58 - bridgeFactor * 0.30 + edgeLift;
+  }
+
+  // 6a. Textured Pond Bed Base Plane (fills crevices between cobblestones)
+  const pondBedGeo = new THREE.PlaneGeometry(15, 13, 48, 48);
+  pondBedGeo.rotateX(-Math.PI / 2);
+  {
+    const pos = pondBedGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      pos.setY(i, getPondBedDepth(x, z) - 0.05);
+    }
+    pondBedGeo.computeVertexNormals();
+  }
+
+  const pondBedMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: sharedUniforms.uTime,
+      uWind: sharedUniforms.uWind,
+      uSunDir: sharedUniforms.uSunDir,
+      uBridgeA: sharedUniforms.uBridgeA,
+      uBridgeDir: sharedUniforms.uBridgeDir,
+      uBridgeNorm: sharedUniforms.uBridgeNorm,
+      uBridgeParams: sharedUniforms.uBridgeParams,
+      uKoiPos: sharedUniforms.uKoiPos,
+      uKoiDir: sharedUniforms.uKoiDir,
+      uLilyPads: sharedUniforms.uLilyPads,
+      uLilyCount: sharedUniforms.uLilyCount,
+      uRipples: sharedUniforms.uRipples
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uWind;
+      uniform vec3 uSunDir;
+      uniform vec2 uBridgeA;
+      uniform vec2 uBridgeDir;
+      uniform vec2 uBridgeNorm;
+      uniform vec4 uBridgeParams;
+      uniform vec4 uKoiPos[${MAX_KOI}];
+      uniform vec4 uKoiDir[${MAX_KOI}];
+      uniform vec4 uLilyPads[${MAX_LILY_SHADOWS}];
+      uniform int uLilyCount;
+      uniform vec4 uRipples[${MAX_RIPPLES}];
+
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+
+      ${GLSL_NOISE_WAVES_CAUSTICS}
+
+      void main() {
+        float n1 = fbm(vWorldPos.xz * 4.5);
+        float n2 = vnoise(vWorldPos.xz * 18.0);
+        vec3 baseCol = mix(vec3(0.11, 0.125, 0.068), vec3(0.22, 0.23, 0.13), n1 * 0.7 + n2 * 0.3);
+
+        float envL = evalEnvLight(vWorldPos, uSunDir, uBridgeA, uBridgeDir, uBridgeNorm, uBridgeParams, uWind);
+        float dynL = evalDynamicShadows(vWorldPos, uSunDir, uKoiPos, uKoiDir, uLilyPads, uLilyCount);
+        float sunVis = envL * dynL;
+
+        vec3 wave = evalWaterWaves(vWorldPos.xz, uTime, uRipples);
+        float depth = max(0.15, -vWorldPos.y);
+        float caust = evalCaustics(vWorldPos.xz, depth, uTime, wave.yz);
+
+        float diff = max(dot(vNormal, uSunDir), 0.0);
+        vec3 col = baseCol * (0.28 + 0.92 * diff * sunVis);
+        // Golden sunlit caustic web
+        col += vec3(0.55, 0.56, 0.30) * caust * sunVis * 0.52;
+
+        // Clear olive-green underwater absorption
+        vec3 waterTint = vec3(0.14, 0.18, 0.08);
+        float absorb = 1.0 - exp(-depth * 0.58);
+        col = mix(col, waterTint * (0.35 + 0.65 * envL), absorb * 0.52);
+
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const pondBedMesh = new THREE.Mesh(pondBedGeo, pondBedMat);
+  scene.add(pondBedMesh);
+
+  // 6b. 1,700 Instanced 3D Rounded River Cobblestones
+  const cobbleBaseGeo = new THREE.IcosahedronGeometry(1.0, 2);
+  {
+    // Slightly flatten and add subtle organic smoothness to base cobble
+    const pos = cobbleBaseGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const lump = 1.0 + 0.08 * Math.sin(x * 3.1 + z * 2.4) * Math.cos(y * 2.8);
+      pos.setXYZ(i, x * lump, y * 0.56 * lump, z * 0.86 * lump);
+    }
+    cobbleBaseGeo.computeVertexNormals();
+  }
+
+  const COBBLE_COUNT = 1750;
+  const cobbleColorArr = new Float32Array(COBBLE_COUNT * 3);
+  const cobbleMatrices = [];
+  {
+    const dummy = new THREE.Object3D();
+    const cobblePalette = [
+      new THREE.Color(0x7c7b5c), // olive warm gray
+      new THREE.Color(0x948c6d), // sunlit tan cobble
+      new THREE.Color(0x636648), // mossy slate olive
+      new THREE.Color(0x888168), // warm river stone
+      new THREE.Color(0x55593f), // dark mossy stone
+      new THREE.Color(0xa19779), // pale beige pebble
+      new THREE.Color(0x6d6952)  // muted brown-gray
+    ];
+
+    // Structured jittered grid across visible pond bed + dense foreground pebbles
+    let idx = 0;
+
+    // Layer 1: Dense medium-small pebbles across sunlit center & foreground (matches photo center-bottom!)
+    const cols1 = 36, rows1 = 28;
+    for (let rz = 0; rz < rows1 && idx < COBBLE_COUNT; rz++) {
+      for (let cx = 0; cx < cols1 && idx < COBBLE_COUNT; cx++) {
+        const x = -5.2 + (cx + 0.15 + rng() * 0.7) * (10.6 / cols1);
+        const z = -4.2 + (rz + 0.15 + rng() * 0.7) * (8.2 / rows1);
+        // Skip deeply behind upper-left mossy bank
+        if (x < -2.6 && z < -2.2) continue;
+
+        const isOuter = (x < -2.0 || x > 2.3 || z < -2.1);
+        const baseR = isOuter ? (0.14 + rng() * 0.18) : (0.085 + rng() * 0.105);
+        const sx = baseR * (0.85 + rng() * 0.45);
+        const sz = baseR * (0.78 + rng() * 0.42);
+        const sy = baseR * (0.65 + rng() * 0.40);
+        const bedY = getPondBedDepth(x, z);
+
+        dummy.position.set(x, bedY + sy * 0.16, z);
+        dummy.rotation.set((rng() - 0.5) * 0.35, rng() * Math.PI * 2, (rng() - 0.5) * 0.35);
+        dummy.scale.set(sx, sy, sz);
+        dummy.updateMatrix();
+        cobbleMatrices.push(dummy.matrix.clone());
+
+        const col = cobblePalette[Math.floor(rng() * cobblePalette.length)].clone();
+        const shade = (isOuter ? 0.74 : 0.94) + (rng() - 0.5) * 0.24;
+        col.multiplyScalar(shade);
+        cobbleColorArr[idx * 3 + 0] = col.r;
+        cobbleColorArr[idx * 3 + 1] = col.g;
+        cobbleColorArr[idx * 3 + 2] = col.b;
+        idx++;
+      }
+    }
+
+    // Layer 2: Larger mossy submerged stones framing left, upper-right, and mid-ground
+    while (idx < COBBLE_COUNT) {
+      let x, z, baseR;
+      if (idx < COBBLE_COUNT - 220) {
+        // Fill extra foreground/mid pebbles for seamless cobblestone bed
+        x = -3.8 + rng() * 7.8;
+        z = -2.2 + rng() * 5.8;
+        baseR = 0.07 + rng() * 0.095;
+      } else {
+        // Larger mossy submerged stones along outer pond edges (matching right & left photo borders)
+        const side = rng();
+        if (side < 0.45) {
+          x = 1.6 + rng() * 3.2;
+          z = -2.4 + rng() * 5.0;
+        } else if (side < 0.8) {
+          x = -4.6 + rng() * 2.8;
+          z = -1.6 + rng() * 4.8;
+        } else {
+          x = -2.2 + rng() * 5.0;
+          z = -3.8 + rng() * 1.8;
+        }
+        baseR = 0.18 + rng() * 0.22;
+      }
+
+      const sx = baseR * (0.85 + rng() * 0.45);
+      const sz = baseR * (0.80 + rng() * 0.40);
+      const sy = baseR * (0.68 + rng() * 0.36);
+      const bedY = getPondBedDepth(x, z);
+
+      dummy.position.set(x, bedY + sy * 0.22, z);
+      dummy.rotation.set((rng() - 0.5) * 0.4, rng() * Math.PI * 2, (rng() - 0.5) * 0.4);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      cobbleMatrices.push(dummy.matrix.clone());
+
+      const col = cobblePalette[Math.floor(rng() * cobblePalette.length)].clone();
+      const shade = 0.82 + (rng() - 0.5) * 0.28;
+      col.multiplyScalar(shade);
+      // Slight extra olive-moss tint on large stones
+      if (baseR > 0.20) {
+        col.r *= 0.88;
+        col.g *= 1.02;
+        col.b *= 0.78;
+      }
+      cobbleColorArr[idx * 3 + 0] = col.r;
+      cobbleColorArr[idx * 3 + 1] = col.g;
+      cobbleColorArr[idx * 3 + 2] = col.b;
+      idx++;
+    }
+  }
+
+  cobbleBaseGeo.setAttribute('aStoneColor', new THREE.InstancedBufferAttribute(cobbleColorArr, 3));
+
+  const cobbleMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: sharedUniforms.uTime,
+      uWind: sharedUniforms.uWind,
+      uSunDir: sharedUniforms.uSunDir,
+      uBridgeA: sharedUniforms.uBridgeA,
+      uBridgeDir: sharedUniforms.uBridgeDir,
+      uBridgeNorm: sharedUniforms.uBridgeNorm,
+      uBridgeParams: sharedUniforms.uBridgeParams,
+      uKoiPos: sharedUniforms.uKoiPos,
+      uKoiDir: sharedUniforms.uKoiDir,
+      uLilyPads: sharedUniforms.uLilyPads,
+      uLilyCount: sharedUniforms.uLilyCount,
+      uRipples: sharedUniforms.uRipples
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aStoneColor;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      varying vec3 vStoneCol;
+      varying float vLocalY;
+
+      void main() {
+        vStoneCol = aStoneColor;
+        vLocalY = position.y;
+        mat4 instMat = modelMatrix;
+        #ifdef USE_INSTANCING
+          instMat = modelMatrix * instanceMatrix;
+        #endif
+        vec4 wp = instMat * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vNormal = normalize(mat3(instMat) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uWind;
+      uniform vec3 uSunDir;
+      uniform vec2 uBridgeA;
+      uniform vec2 uBridgeDir;
+      uniform vec2 uBridgeNorm;
+      uniform vec4 uBridgeParams;
+      uniform vec4 uKoiPos[${MAX_KOI}];
+      uniform vec4 uKoiDir[${MAX_KOI}];
+      uniform vec4 uLilyPads[${MAX_LILY_SHADOWS}];
+      uniform int uLilyCount;
+      uniform vec4 uRipples[${MAX_RIPPLES}];
+
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      varying vec3 vStoneCol;
+      varying float vLocalY;
+
+      ${GLSL_NOISE_WAVES_CAUSTICS}
+
+      void main() {
+        vec3 N = normalize(vNormal);
+        // Subtle river stone mineral speckle & algae/moss patina on upper faces
+        float grain = vnoise(vWorldPos.xz * 26.0 + vWorldPos.y * 14.0);
+        float mossMask = smoothstep(0.35, 0.85, N.y) * fbm(vWorldPos.xz * 4.2);
+        vec3 stoneCol = vStoneCol * (0.86 + 0.28 * grain);
+        stoneCol = mix(stoneCol, vec3(0.31, 0.36, 0.14), mossMask * 0.34);
+
+        // Crevice ambient occlusion near stone bottoms
+        float ao = smoothstep(-0.55, 0.32, vLocalY);
+
+        float envL = evalEnvLight(vWorldPos, uSunDir, uBridgeA, uBridgeDir, uBridgeNorm, uBridgeParams, uWind);
+        float dynL = evalDynamicShadows(vWorldPos, uSunDir, uKoiPos, uKoiDir, uLilyPads, uLilyCount);
+        float sunVis = envL * dynL;
+
+        float diff = max(dot(N, uSunDir), 0.0);
+        // Warm sunlit diffuse + cool ambient sky/olive bounce
+        vec3 ambient = vec3(0.24, 0.27, 0.17) * (0.45 + 0.55 * envL);
+        vec3 col = stoneCol * (ambient + vec3(1.18, 1.12, 0.94) * diff * sunVis) * (0.48 + 0.52 * ao);
+
+        // Crisp golden sunlit caustics dancing across stones!
+        vec3 wave = evalWaterWaves(vWorldPos.xz, uTime, uRipples);
+        float depth = max(0.12, -vWorldPos.y);
+        float caust = evalCaustics(vWorldPos.xz, depth, uTime, wave.yz);
+        float upFacing = smoothstep(0.05, 0.72, N.y);
+        col += vec3(0.95, 0.92, 0.54) * caust * sunVis * upFacing * 0.62 * (0.5 + 0.5 * ao);
+
+        // Clear olive-green underwater depth tint
+        vec3 waterTint = vec3(0.15, 0.19, 0.08);
+        float absorb = 1.0 - exp(-depth * 0.44);
+        col = mix(col, waterTint * (0.35 + 0.65 * envL), absorb * 0.44);
+
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `
+  });
+
+  const cobbleMesh = new THREE.InstancedMesh(cobbleBaseGeo, cobbleMat, cobbleMatrices.length);
+  for (let i = 0; i < cobbleMatrices.length; i++) {
+    cobbleMesh.setMatrixAt(i, cobbleMatrices[i]);
+  }
+  cobbleMesh.instanceMatrix.needsUpdate = true;
+  scene.add(cobbleMesh);
+
+  // =========================================================================
+  // 7. THE 10 3D KOI FISH (Sculpted Geometry + Custom Patterns + S-Wave AI)
+  // =========================================================================
+  function createKoiGeometry() {
+    // Parametric plump koi body + integrated flowing fins!
+    // Local space: snout at +Z (+0.50), tail tip at -Z (-0.50), dorsal +Y, right +X
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const finAttr = []; // x = spine s (0=snout..1=tail), y = finType (0=body, 1=tail, 2=pectoral, 3=dorsal, 4=pelvic), z = side (-1..1)
+    const indices = [];
+
+    // 7a. Fusiform Body (length along Z from +0.46 to -0.34, then tail extends to -0.56)
+    const segLen = 22;
+    const segRad = 16;
+
+    function bodyProfile(t) {
+      // t in [0, 1] from snout to caudal peduncle
+      // Plump rounded shoulders around t = 0.28, sleek taper to tail base
+      const w = Math.sin(Math.pow(t, 0.62) * Math.PI) * (1.0 - 0.12 * t) * 0.118;
+      const hTop = Math.sin(Math.pow(t, 0.68) * Math.PI) * 0.105;
+      const hBot = Math.sin(Math.pow(t, 0.64) * Math.PI) * 0.072;
+      // Keep tiny rounded snout & peduncle
+      return {
+        w: Math.max(w, 0.011 * (1.0 - t * 0.3)),
+        hTop: Math.max(hTop, 0.012),
+        hBot: Math.max(hBot, 0.009)
+      };
+    }
+
+    for (let i = 0; i <= segLen; i++) {
+      const t = i / segLen;
+      const z = 0.46 - t * 0.79; // +0.46 (snout) -> -0.33 (peduncle)
+      const prof = bodyProfile(t);
+      const s = t * 0.80;
+
+      for (let j = 0; j <= segRad; j++) {
+        const theta = (j / segRad) * Math.PI * 2; // 0 = top (+Y), PI/2 = right (+X), PI = bottom (-Y)
+        const sinT = Math.sin(theta);
+        const cosT = Math.cos(theta);
+        const x = sinT * prof.w;
+        const y = cosT >= 0 ? cosT * prof.hTop : cosT * prof.hBot;
+
+        positions.push(x, y, z);
+        // Approximate smooth normal
+        const nx = sinT / Math.max(prof.w, 0.005);
+        const ny = cosT / Math.max(cosT >= 0 ? prof.hTop : prof.hBot, 0.005);
+        const nz = (t < 0.06) ? 1.8 : (t > 0.94 ? -0.5 : 0.0);
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        normals.push(nx / nLen, ny / nLen, nz / nLen);
+
+        // Top-down symmetrical UV mapping: u=0.5 on dorsal ridge, spreading out along flanks
+        const u = 0.5 + sinT * 0.44;
+        const v = t * 0.82;
+        uvs.push(u, v);
+        finAttr.push(s, 0.0, sinT);
+      }
+    }
+
+    for (let i = 0; i < segLen; i++) {
+      for (let j = 0; j < segRad; j++) {
+        const a = i * (segRad + 1) + j;
+        const b = a + (segRad + 1);
+        indices.push(a, a + 1, b);
+        indices.push(b, a + 1, b + 1);
+      }
+    }
+
+    // Helper to add a double-sided sculpted fin quad grid
+    function addFinGrid(uSteps, vSteps, evalFn) {
+      const baseIdx = positions.length / 3;
+      for (let iu = 0; iu <= uSteps; iu++) {
+        const fu = iu / uSteps;
+        for (let iv = 0; iv <= vSteps; iv++) {
+          const fv = iv / vSteps;
+          const pt = evalFn(fu, fv);
+          positions.push(pt.x, pt.y, pt.z);
+          normals.push(pt.nx, pt.ny, pt.nz);
+          uvs.push(pt.u, pt.v);
+          finAttr.push(pt.s, pt.finType, pt.side);
+        }
+      }
+      for (let iu = 0; iu < uSteps; iu++) {
+        for (let iv = 0; iv < vSteps; iv++) {
+          const a = baseIdx + iu * (vSteps + 1) + iv;
+          const b = a + (vSteps + 1);
+          indices.push(a, b, a + 1);
+          indices.push(b, b + 1, a + 1);
+          // Back face for translucency from all angles
+          indices.push(a, a + 1, b);
+          indices.push(b, a + 1, b + 1);
+        }
+      }
+    }
+
+    // 7b. Forked Caudal (Tail) Fin (z: -0.31 to -0.57)
+    addFinGrid(6, 8, (fu, fv) => {
+      // fu: 0 = base at peduncle, 1 = rear trailing edge
+      // fv: 0 = lower lobe, 0.5 = fork notch, 1 = upper lobe
+      const lobe = (fv - 0.5) * 2.0; // -1..1
+      const fork = 1.0 - 0.34 * Math.exp(-lobe * lobe * 5.0);
+      const len = 0.25 * fork;
+      const z = -0.31 - fu * len;
+      const spreadY = lobe * (0.025 + fu * 0.115);
+      const flareX = lobe * fu * 0.018; // subtle organic veil wave
+      return {
+        x: flareX,
+        y: spreadY * 0.72,
+        z: z,
+        nx: 0.25, ny: 0.95, nz: 0.0,
+        u: 0.5 + lobe * 0.15,
+        v: 0.80 + fu * 0.19,
+        s: 0.80 + fu * 0.24,
+        finType: 1.0,
+        side: fu
+      };
+    });
+
+    // 7c. Broad Fan-Like Pectoral Fins (Left & Right)
+    for (const side of [-1, 1]) {
+      addFinGrid(5, 6, (fu, fv) => {
+        // fu: 0 = shoulder attachment, 1 = outer fin rim
+        // fv: 0 = leading edge, 1 = trailing edge
+        const fanAngle = -0.32 + fv * 1.15;
+        const radius = 0.165 * Math.sin((0.18 + fv * 0.82) * Math.PI * 0.88);
+        const x = side * (0.088 + fu * radius * Math.cos(fanAngle));
+        const z = 0.24 - fv * 0.12 - fu * radius * Math.sin(fanAngle) * 0.85;
+        const y = -0.028 - fu * 0.022 + Math.sin(fv * Math.PI) * fu * 0.012;
+        return {
+          x, y, z,
+          nx: 0.0, ny: 1.0, nz: 0.0,
+          u: 0.5 + side * (0.36 + fu * 0.12),
+          v: 0.26 + fv * 0.14,
+          s: 0.26 + fu * 0.08,
+          finType: 2.0,
+          side: side * fu
+        };
+      });
+    }
+
+    // 7d. Dorsal Ridge Fin
+    addFinGrid(4, 8, (fu, fv) => {
+      // fu: 0 = back ridge, 1 = top crest
+      // fv: 0 = front of dorsal, 1 = back of dorsal
+      const z = 0.17 - fv * 0.34;
+      const height = 0.085 * Math.sin(Math.pow(fv, 0.72) * Math.PI);
+      const y = 0.072 * (1.0 - fv * 0.38) + fu * height;
+      const x = fu * 0.008 * Math.sin(fv * 5.0);
+      return {
+        x, y, z: z - fu * 0.045,
+        nx: 0.4, ny: 0.9, nz: 0.0,
+        u: 0.5,
+        v: 0.34 + fv * 0.38,
+        s: 0.34 + fv * 0.38,
+        finType: 3.0,
+        side: fu
+      };
+    });
+
+    // 7e. Pelvic Fins (subtle lower stabilizers)
+    for (const side of [-1, 1]) {
+      addFinGrid(3, 4, (fu, fv) => {
+        const x = side * (0.042 + fu * 0.072 * Math.sin((0.2 + fv * 0.8) * Math.PI * 0.85));
+        const z = -0.02 - fv * 0.07 - fu * 0.06;
+        const y = -0.055 - fu * 0.015;
+        return {
+          x, y, z,
+          nx: 0, ny: 1, nz: 0,
+          u: 0.5 + side * 0.38,
+          v: 0.54 + fv * 0.08,
+          s: 0.52,
+          finType: 4.0,
+          side: side * fu
+        };
+      });
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setAttribute('aFin', new THREE.Float32BufferAttribute(finAttr, 3));
+    geo.setIndex(indices);
+    return geo;
+  }
+
+  const sharedKoiGeo = createKoiGeometry();
+
+  // Exact definitions of all 10 koi from the photograph!
+  const KOI_DEFS = [
+    // 0: Far-left solid bright orange Ogon
+    {
+      headUV: [0.205, 0.455], tailUV: [0.292, 0.483], depth: -0.23, size: 1.00, speed: 0.34,
+      pattern: {
+        base: '#eb5510',
+        redCol: '#d63f08',
+        red: [[0.5, 0.32, 0.24, 0.26, 0], [0.5, 0.62, 0.18, 0.22, 0]],
+        tailFade: 'rgba(255, 165, 90, 0.48)',
+        finTint: new THREE.Color(0xf68a38)
+      }
+    },
+    // 1: Lower-left Kohaku (white + vivid red-orange patches, heading down-right)
+    {
+      headUV: [0.352, 0.552], tailUV: [0.272, 0.493], depth: -0.21, size: 1.02, speed: 0.37,
+      pattern: {
+        base: '#f2f2ee',
+        redCol: '#de3812',
+        red: [
+          [0.50, 0.16, 0.22, 0.11, 0.1],
+          [0.48, 0.36, 0.28, 0.15, -0.08],
+          [0.53, 0.61, 0.23, 0.13, 0.05],
+          [0.46, 0.78, 0.12, 0.08, 0.0]
+        ],
+        tailFade: 'rgba(248, 248, 245, 0.58)',
+        finTint: new THREE.Color(0xf6f6f2)
+      }
+    },
+    // 2: Center-left Sanke (creamy white + orange patches + dark slate spots)
+    {
+      headUV: [0.352, 0.478], tailUV: [0.454, 0.515], depth: -0.20, size: 1.15, speed: 0.32,
+      pattern: {
+        base: '#edece4',
+        redCol: '#e46218',
+        red: [
+          [0.50, 0.14, 0.20, 0.10, 0.0],
+          [0.45, 0.34, 0.16, 0.10, 0.2],
+          [0.55, 0.56, 0.15, 0.09, -0.15]
+        ],
+        blackCol: '#242b33',
+        black: [
+          [0.56, 0.42, 0.09, 0.07, 0.2],
+          [0.44, 0.54, 0.08, 0.06, -0.2],
+          [0.52, 0.68, 0.09, 0.06, 0.1],
+          [0.46, 0.30, 0.05, 0.04, 0.0]
+        ],
+        tailFade: 'rgba(242, 242, 236, 0.55)',
+        finTint: new THREE.Color(0xf0efe8)
+      }
+    },
+    // 3: Upper-center Dark Sanke (silvery-white + burnt orange + charcoal dorsal mottling)
+    {
+      headUV: [0.418, 0.405], tailUV: [0.502, 0.372], depth: -0.26, size: 1.00, speed: 0.30,
+      pattern: {
+        base: '#d8dcd7',
+        redCol: '#d65016',
+        red: [
+          [0.46, 0.18, 0.19, 0.11, 0.15],
+          [0.54, 0.44, 0.17, 0.11, -0.1],
+          [0.45, 0.62, 0.14, 0.09, 0.0]
+        ],
+        blackCol: '#1f252c',
+        black: [
+          [0.54, 0.28, 0.14, 0.11, 0.1],
+          [0.44, 0.48, 0.15, 0.12, -0.15],
+          [0.52, 0.70, 0.13, 0.11, 0.05]
+        ],
+        tailFade: 'rgba(220, 224, 220, 0.52)',
+        finTint: new THREE.Color(0xdee2dc)
+      }
+    },
+    // 4: Upper-center-right Kohaku (snow white + bright red-orange saddles)
+    {
+      headUV: [0.518, 0.425], tailUV: [0.585, 0.365], depth: -0.24, size: 1.02, speed: 0.35,
+      pattern: {
+        base: '#f5f5f1',
+        redCol: '#e44214',
+        red: [
+          [0.50, 0.17, 0.21, 0.11, -0.1],
+          [0.52, 0.42, 0.26, 0.14, 0.08],
+          [0.48, 0.70, 0.19, 0.11, -0.05]
+        ],
+        tailFade: 'rgba(250, 250, 248, 0.58)',
+        finTint: new THREE.Color(0xf7f7f4)
+      }
+    },
+    // 5: Upper-right-center Dark Showa (deep orange-red + bold black marbling)
+    {
+      headUV: [0.558, 0.462], tailUV: [0.620, 0.398], depth: -0.26, size: 1.00, speed: 0.33,
+      pattern: {
+        base: '#db4412',
+        blackCol: '#15181c',
+        black: [
+          [0.56, 0.24, 0.18, 0.11, 0.25],
+          [0.42, 0.38, 0.20, 0.12, -0.2],
+          [0.54, 0.56, 0.22, 0.14, 0.15],
+          [0.48, 0.75, 0.18, 0.12, -0.1]
+        ],
+        white: [[0.34, 0.28, 0.08, 0.06, 0.0]],
+        tailFade: 'rgba(40, 36, 32, 0.45)',
+        finTint: new THREE.Color(0xb85830)
+      }
+    },
+    // 6: Small upper-right Kohaku/Sanke near bridge shadow
+    {
+      headUV: [0.662, 0.338], tailUV: [0.635, 0.382], depth: -0.28, size: 0.84, speed: 0.36,
+      pattern: {
+        base: '#f1f0ea',
+        redCol: '#df3c14',
+        red: [
+          [0.50, 0.22, 0.24, 0.14, 0.0],
+          [0.48, 0.52, 0.22, 0.13, 0.1]
+        ],
+        blackCol: '#1c2026',
+        black: [[0.56, 0.40, 0.07, 0.05, 0.0]],
+        tailFade: 'rgba(240, 240, 236, 0.55)',
+        finTint: new THREE.Color(0xf0efe8)
+      }
+    },
+    // 7: Dead-center Hero Showa/Sanke (intense scarlet-orange, bold black, crisp white)
+    {
+      headUV: [0.438, 0.573], tailUV: [0.562, 0.594], depth: -0.19, size: 1.24, speed: 0.31,
+      pattern: {
+        base: '#e23510',
+        white: [
+          [0.24, 0.35, 0.12, 0.18, 0.0],
+          [0.76, 0.35, 0.12, 0.18, 0.0],
+          [0.48, 0.64, 0.12, 0.07, 0.1]
+        ],
+        blackCol: '#14161a',
+        black: [
+          [0.46, 0.22, 0.16, 0.09, 0.2],
+          [0.56, 0.36, 0.17, 0.10, -0.15],
+          [0.43, 0.50, 0.18, 0.10, 0.12],
+          [0.55, 0.68, 0.16, 0.10, -0.1],
+          [0.48, 0.82, 0.10, 0.07, 0.0]
+        ],
+        tailFade: 'rgba(85, 50, 42, 0.42)',
+        finTint: new THREE.Color(0xeaeae6)
+      }
+    },
+    // 8: Lower-center-left Hero Platinum / Pale Gold Ogon
+    {
+      headUV: [0.488, 0.665], tailUV: [0.365, 0.605], depth: -0.22, size: 1.25, speed: 0.29,
+      pattern: {
+        base: '#f6efdc',
+        redCol: '#ebd9a6',
+        red: [[0.5, 0.35, 0.26, 0.30, 0], [0.5, 0.66, 0.18, 0.20, 0]],
+        scaleCol: 'rgba(215, 195, 145, 0.22)',
+        tailFade: 'rgba(255, 250, 238, 0.58)',
+        finTint: new THREE.Color(0xfaf4e4)
+      }
+    },
+    // 9: Foreground Hero Large Fiery Orange Koi (with tiny black freckles!)
+    {
+      headUV: [0.628, 0.662], tailUV: [0.508, 0.768], depth: -0.18, size: 1.36, speed: 0.30,
+      pattern: {
+        base: '#f25c16',
+        redCol: '#e0450a',
+        red: [[0.5, 0.28, 0.26, 0.24, 0], [0.5, 0.58, 0.22, 0.25, 0]],
+        blackCol: '#1b1b1c',
+        black: [
+          [0.45, 0.34, 0.025, 0.022, 0],
+          [0.57, 0.48, 0.022, 0.020, 0],
+          [0.48, 0.61, 0.018, 0.016, 0]
+        ],
+        tailFade: 'rgba(255, 175, 108, 0.52)',
+        finTint: new THREE.Color(0xf89448)
+      }
+    }
+  ];
+
+  function createKoiMaterial(tex, finTint) {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: true,
+      uniforms: {
+        uMap: { value: tex },
+        uFinTint: { value: finTint },
+        uPhase: { value: 0.0 },
+        uAmp: { value: 0.075 },
+        uTurnBend: { value: 0.0 },
+        uTime: sharedUniforms.uTime,
+        uWind: sharedUniforms.uWind,
+        uSunDir: sharedUniforms.uSunDir,
+        uBridgeA: sharedUniforms.uBridgeA,
+        uBridgeDir: sharedUniforms.uBridgeDir,
+        uBridgeNorm: sharedUniforms.uBridgeNorm,
+        uBridgeParams: sharedUniforms.uBridgeParams,
+        uRipples: sharedUniforms.uRipples
+      },
+      vertexShader: /* glsl */ `
+        attribute vec3 aFin;
+        uniform float uPhase;
+        uniform float uAmp;
+        uniform float uTurnBend;
+
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying vec3 vNormal;
+        varying vec3 vFin;
+
+        void main() {
+          vUv = uv;
+          vFin = aFin;
+          vec3 p = position;
+          vec3 n = normal;
+
+          float s = aFin.x; // 0 = snout, 1 = tail tip
+          float finType = aFin.y;
+
+          // Traveling anatomical S-wave from head to tail
+          float env = pow(s, 1.55);
+          float wave = sin(s * 5.2 - uPhase) * uAmp * env;
+          // Extra graceful lag on trailing veil tail
+          if (finType > 0.5 && finType < 1.5) {
+            wave += sin(s * 5.2 - uPhase - 0.65) * uAmp * 0.42 * aFin.z;
+          }
+          // Smooth pectoral fin rowing & feathering
+          if (finType > 1.5 && finType < 2.5) {
+            float row = sin(uPhase * 0.55 + abs(aFin.z) * 1.4) * 0.022 * abs(aFin.z);
+            p.z += row;
+            p.y += cos(uPhase * 0.55) * 0.012 * abs(aFin.z);
+          }
+
+          // Smooth body curvature into turns
+          float bend = uTurnBend * s * s * 0.24;
+          p.x += wave + bend;
+
+          // Approximate rotated normal for lateral bend
+          float dWave = cos(s * 5.2 - uPhase) * 5.2 * uAmp * env + uTurnBend * 0.48 * s;
+          n.x -= n.z * dWave * 0.35;
+          n = normalize(n);
+
+          vec4 wp = modelMatrix * vec4(p, 1.0);
+          vWorldPos = wp.xyz;
+          vNormal = normalize(mat3(modelMatrix) * n);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMap;
+        uniform vec3 uFinTint;
+        uniform float uTime;
+        uniform float uWind;
+        uniform vec3 uSunDir;
+        uniform vec2 uBridgeA;
+        uniform vec2 uBridgeDir;
+        uniform vec2 uBridgeNorm;
+        uniform vec4 uBridgeParams;
+        uniform vec4 uRipples[${MAX_RIPPLES}];
+
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying vec3 vNormal;
+        varying vec3 vFin;
+
+        ${GLSL_NOISE_WAVES_CAUSTICS}
+
+        void main() {
+          vec3 N = normalize(vNormal);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          vec3 texCol = texture2D(uMap, vUv).rgb;
+
+          float finType = vFin.y;
+          float alpha = 1.0;
+          vec3 baseCol = texCol;
+
+          // Translucent delicate fins!
+          if (finType > 0.5) {
+            float edge = abs(vFin.z);
+            baseCol = mix(texCol, uFinTint, 0.52);
+            alpha = mix(0.86, 0.32, smoothstep(0.15, 1.0, edge));
+          }
+
+          float envL = evalEnvLight(vWorldPos, uSunDir, uBridgeA, uBridgeDir, uBridgeNorm, uBridgeParams, uWind);
+          float diff = max(dot(N, uSunDir), 0.0);
+
+          // Glossy wet koi mucus/scale specular sheen
+          vec3 H = normalize(uSunDir + V);
+          float spec = pow(max(dot(N, H), 0.0), 34.0) * 0.42 * envL;
+
+          // Subtle dorsal subsurface glow + crisp sunlight
+          vec3 col = baseCol * (0.34 + 0.88 * diff * envL) + vec3(1.0, 0.98, 0.88) * spec;
+
+          // Animated caustics shimmering right across the koi's back!
+          vec3 wave = evalWaterWaves(vWorldPos.xz, uTime, uRipples);
+          float depth = max(0.08, -vWorldPos.y);
+          float caust = evalCaustics(vWorldPos.xz, depth, uTime, wave.yz);
+          float upFace = smoothstep(0.15, 0.85, N.y);
+          col += vec3(0.95, 0.94, 0.65) * caust * envL * upFace * 0.32;
+
+          // Subtle clear olive water absorption with depth
+          vec3 waterTint = vec3(0.16, 0.21, 0.09);
+          float absorb = 1.0 - exp(-depth * 0.32);
+          col = mix(col, waterTint * (0.4 + 0.6 * envL), absorb * 0.26);
+
+          gl_FragColor = vec4(col, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `
+    });
+  }
+
+  // Instantiate all 10 koi at their EXACT photograph positions, sizes & headings!
+  const koiList = [];
+  for (let i = 0; i < KOI_DEFS.length; i++) {
+    const def = KOI_DEFS[i];
+    const headPos = uvToWorld(def.headUV[0], def.headUV[1], def.depth);
+    const tailPos = uvToWorld(def.tailUV[0], def.tailUV[1], def.depth);
+    const center = new THREE.Vector3().addVectors(headPos, tailPos).multiplyScalar(0.5);
+    const dir = new THREE.Vector3().subVectors(headPos, tailPos);
+    const worldLen = dir.length();
+    const heading = Math.atan2(dir.x, dir.z); // +Z forward in koi local space
+
+    const tex = createKoiTexture(def.pattern);
+    const mat = createKoiMaterial(tex, def.pattern.finTint);
+    const mesh = new THREE.Mesh(sharedKoiGeo, mat);
+    const scale = Math.max(0.68, Math.min(1.42, worldLen * 1.04));
+    mesh.scale.set(scale * 1.02, scale * 0.95, scale);
+    mesh.position.copy(center);
+    mesh.rotation.y = heading;
+    mesh.renderOrder = 2;
+    scene.add(mesh);
+
+    koiList.push({
+      index: i,
+      mesh,
+      mat,
+      pos: center.clone(),
+      heading,
+      targetHeading: heading,
+      turnRate: 0,
+      speed: def.speed,
+      baseSpeed: def.speed,
+      baseDepth: def.depth,
+      scale,
+      phase: i * 1.37 + 0.5,
+      wanderSeed: 1.7 + i * 2.31,
+      rippleTimer: 0.8 + i * 0.35
+    });
+  }
+
+  // =========================================================================
+  // 8. THE 3 WATER LILY CLUSTERS (Floating Pads + Flexible Stems + Root Mounds)
+  // =========================================================================
+  function createLilyPadGeometry() {
+    // Organic round notched floating water lily pad with gently upturned lip
+    const segs = 36;
+    const rings = 4;
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+
+    // Center vertex
+    positions.push(0, -0.008, 0);
+    normals.push(0, 1, 0);
+    uvs.push(0.5, 0.5);
+
+    const notchHalfAngle = 0.22; // Crisp V-notch like real Nymphaea pads
+    for (let r = 1; r <= rings; r++) {
+      const fr = r / rings;
+      for (let s = 0; s <= segs; s++) {
+        const fs = s / segs;
+        const angle = notchHalfAngle + fs * (Math.PI * 2 - notchHalfAngle * 2);
+        // Subtle organic edge undulation
+        const wobble = 1.0 + 0.025 * Math.sin(angle * 5.0) + 0.015 * Math.cos(angle * 3.0);
+        const rad = fr * wobble;
+        const x = Math.cos(angle) * rad;
+        const z = Math.sin(angle) * rad;
+        // Gently cupped rim
+        const y = -0.008 * (1.0 - fr) + Math.pow(fr, 3.0) * 0.022;
+        positions.push(x, y, z);
+        const nx = -x * 0.14 * fr;
+        const nz = -z * 0.14 * fr;
+        const ny = 1.0;
+        const nl = Math.hypot(nx, ny, nz);
+        normals.push(nx / nl, ny / nl, nz / nl);
+        uvs.push(0.5 + x * 0.48, 0.5 + z * 0.48);
+      }
+    }
+
+    // Center fan
+    for (let s = 0; s < segs; s++) {
+      indices.push(0, 1 + s + 1, 1 + s);
+    }
+    // Rings
+    for (let r = 0; r < rings - 1; r++) {
+      const rowA = 1 + r * (segs + 1);
+      const rowB = rowA + (segs + 1);
+      for (let s = 0; s < segs; s++) {
+        indices.push(rowA + s, rowA + s + 1, rowB + s);
+        indices.push(rowA + s + 1, rowB + s + 1, rowB + s);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    return geo;
+  }
+  const sharedPadGeo = createLilyPadGeometry();
+
+  // Exact 3 lily clusters from the photograph: [u, v, screenRadiusApprox, textureVariant, notchAngle]
+  const LILY_CLUSTERS_DEF = [
+    // Cluster A: Upper-left-center (near shoreline rocks)
+    {
+      rootUV: [0.36, 0.34],
+      pads: [
+        [0.325, 0.295, 0.21, 1, 0.4],
+        [0.368, 0.296, 0.19, 1, 2.2],
+        [0.415, 0.300, 0.18, 1, 4.1],
+        [0.295, 0.312, 0.20, 1, 1.3],
+        [0.345, 0.315, 0.18, 1, 5.2],
+        [0.432, 0.315, 0.19, 0, 3.0],
+        [0.460, 0.322, 0.18, 0, 0.8],
+        [0.275, 0.340, 0.19, 1, 2.8],
+        [0.315, 0.352, 0.19, 0, 4.7],
+        [0.358, 0.348, 0.20, 1, 1.1],
+        [0.398, 0.355, 0.21, 0, 5.8],
+        [0.438, 0.350, 0.20, 0, 2.1],
+        [0.272, 0.376, 0.20, 1, 3.9],
+        [0.322, 0.378, 0.19, 0, 0.5],
+        [0.348, 0.388, 0.15, 3, 2.6], // small bright yellow accent pad!
+        [0.372, 0.380, 0.18, 0, 4.3]
+      ]
+    },
+    // Cluster B: Prominent lower-left foreground cluster
+    {
+      rootUV: [0.185, 0.695],
+      pads: [
+        [0.075, 0.585, 0.27, 1, 1.2],
+        [0.125, 0.595, 0.31, 0, 2.7],
+        [0.195, 0.568, 0.24, 1, 4.4],
+        [0.258, 0.575, 0.28, 0, 5.6],
+        [0.265, 0.652, 0.35, 0, 3.3], // prominent sunlit right pad
+        [0.105, 0.688, 0.33, 0, 0.7], // mid-left bright pad
+        [0.098, 0.745, 0.24, 2, 1.9], // reddish-bronze tinged pad
+        [0.140, 0.775, 0.34, 0, 4.8], // prominent bottom-left sunlit pad
+        [0.215, 0.755, 0.30, 0, 5.9], // bottom-right bright pad
+        [0.165, 0.640, 0.15, 2, 3.1], // small bronze center leaf
+        [0.212, 0.635, 0.17, 2, 0.4]  // small bronze center leaf
+      ]
+    },
+    // Cluster C: Prominent lower-right foreground cluster
+    {
+      rootUV: [0.735, 0.740],
+      pads: [
+        [0.735, 0.602, 0.26, 0, 2.1],
+        [0.665, 0.658, 0.30, 0, 0.6],
+        [0.805, 0.655, 0.28, 0, 3.8],
+        [0.655, 0.765, 0.28, 0, 5.0],
+        [0.712, 0.788, 0.22, 2, 1.6], // coppery-brown floating leaf
+        [0.768, 0.802, 0.32, 0, 4.2], // large prominent bright pad
+        [0.755, 0.858, 0.26, 3, 2.8], // bright bottom pad
+        [0.830, 0.785, 0.24, 1, 0.3],
+        [0.870, 0.762, 0.27, 3, 5.4], // yellow-green outer-right pad
+        [0.720, 0.695, 0.16, 2, 3.4], // young bronze leaf
+        [0.775, 0.715, 0.16, 2, 1.0]  // young bronze leaf
+      ]
+    }
+  ];
+
+  // Custom shader for floating lily pads (sunlit translucency + environment shadow)
+  const lilyPadMaterials = lilyPadTextures.map((tex) => new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: {
+      uMap: { value: tex },
+      uSunDir: sharedUniforms.uSunDir,
+      uWind: sharedUniforms.uWind,
+      uBridgeA: sharedUniforms.uBridgeA,
+      uBridgeDir: sharedUniforms.uBridgeDir,
+      uBridgeNorm: sharedUniforms.uBridgeNorm,
+      uBridgeParams: sharedUniforms.uBridgeParams
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform vec3 uSunDir;
+      uniform float uWind;
+      uniform vec2 uBridgeA;
+      uniform vec2 uBridgeDir;
+      uniform vec2 uBridgeNorm;
+      uniform vec4 uBridgeParams;
+
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+
+      ${GLSL_NOISE_WAVES_CAUSTICS}
+
+      void main() {
+        vec3 N = normalize(vNormal);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 texCol = texture2D(uMap, vUv).rgb;
+
+        float envL = evalEnvLight(vWorldPos, uSunDir, uBridgeA, uBridgeDir, uBridgeNorm, uBridgeParams, uWind);
+        float diff = max(dot(N, uSunDir), 0.0);
+
+        // Waxy leaf sheen
+        vec3 H = normalize(uSunDir + V);
+        float spec = pow(max(dot(N, H), 0.0), 28.0) * 0.24 * envL;
+
+        // Warm backlit leaf subsurface glow in bright sun
+        vec3 col = texCol * (0.28 + 0.94 * diff * envL) + texCol * vec3(0.28, 0.34, 0.08) * envL * 0.36;
+        col += vec3(1.0, 0.98, 0.86) * spec;
+
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `
+  }));
+
+  // Flexible underwater lily stems & root mounds
+  const stemMat = new THREE.MeshLambertMaterial({ color: 0x4d3c28 });
+  const rootMoundMat = new THREE.MeshLambertMaterial({ color: 0x262919 });
+  const rootGeo = new THREE.SphereGeometry(0.32, 14, 10);
+
+  const lilyPads = [];
+  const lilyRoots = []; // kept for koi avoidance
+
+  for (let ci = 0; ci < LILY_CLUSTERS_DEF.length; ci++) {
+    const cl = LILY_CLUSTERS_DEF[ci];
+    const rootXZ = uvToWorld(cl.rootUV[0], cl.rootUV[1], 0.0);
+    const rootY = getPondBedDepth(rootXZ.x, rootXZ.z);
+    const rootPos = new THREE.Vector3(rootXZ.x, rootY + 0.05, rootXZ.z);
+    lilyRoots.push(new THREE.Vector3(rootPos.x, 0, rootPos.z));
+
+    // Submerged dark root pot/mound
+    const mound = new THREE.Mesh(rootGeo, rootMoundMat);
+    mound.position.set(rootPos.x, rootPos.y - 0.02, rootPos.z);
+    mound.scale.set(1.15, 0.45, 1.05);
+    scene.add(mound);
+
+    for (let pi = 0; pi < cl.pads.length; pi++) {
+      const [pu, pv, rad, variant, notchAngle] = cl.pads[pi];
+      const worldP = uvToWorld(pu, pv, 0.012);
+      const isBronzeYoung = (variant === 2 && rad < 0.20);
+      const padY = isBronzeYoung ? -0.025 : 0.010;
+
+      const padMesh = new THREE.Mesh(sharedPadGeo, lilyPadMaterials[variant]);
+      padMesh.scale.set(rad, 1.0, rad);
+      padMesh.position.set(worldP.x, padY, worldP.z);
+      padMesh.rotation.y = notchAngle;
+      padMesh.renderOrder = 4;
+      scene.add(padMesh);
+
+      // Curved underwater stem connecting root mound to pad underside
+      const stemGeo = new THREE.CylinderGeometry(0.011, 0.015, 1.0, 6, 6);
+      stemGeo.translate(0, 0.5, 0);
+      const stemMesh = new THREE.Mesh(stemGeo, stemMat);
+      stemMesh.renderOrder = 1;
+      scene.add(stemMesh);
+
+      const padObj = {
+        mesh: padMesh,
+        stemMesh,
+        rootPos: rootPos.clone(),
+        restPos: new THREE.Vector3(worldP.x, padY, worldP.z),
+        pos: new THREE.Vector3(worldP.x, padY, worldP.z),
+        vel: new THREE.Vector3(0, 0, 0),
+        radius: rad,
+        baseRotY: notchAngle,
+        bobPhase: rng() * Math.PI * 2,
+        bobImpulse: 0,
+        bobVel: 0,
+        tiltX: 0,
+        tiltZ: 0,
+        clusterIdx: ci,
+        isSubmerged: isBronzeYoung
+      };
+      lilyPads.push(padObj);
+    }
+  }
+
+  sharedUniforms.uLilyCount.value = Math.min(lilyPads.length, MAX_LILY_SHADOWS);
+
+  function updateStemTransform(pad) {
+    const start = pad.rootPos;
+    const end = pad.pos;
+    const dx = end.x - start.x;
+    const dy = (end.y - 0.01) - start.y;
+    const dz = end.z - start.z;
+    const len = Math.hypot(dx, dy, dz);
+    pad.stemMesh.position.copy(start);
+    pad.stemMesh.scale.set(1, len, 1);
+    // Point +Y axis along stem vector
+    const dir = new THREE.Vector3(dx, dy, dz).normalize();
+    pad.stemMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  }
+  for (const pad of lilyPads) updateStemTransform(pad);
+
+  // =========================================================================
+  // 9. CRYSTAL-CLEAR WATER SURFACE WITH FRESNEL REFLECTIONS & RIPPLES
+  // =========================================================================
+  const waterGeo = new THREE.PlaneGeometry(14.5, 12.0, 1, 1);
+  waterGeo.rotateX(-Math.PI / 2);
+
+  const waterMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: sharedUniforms.uTime,
+      uWind: sharedUniforms.uWind,
+      uSunDir: sharedUniforms.uSunDir,
+      uBridgeA: sharedUniforms.uBridgeA,
+      uBridgeDir: sharedUniforms.uBridgeDir,
+      uBridgeNorm: sharedUniforms.uBridgeNorm,
+      uBridgeParams: sharedUniforms.uBridgeParams,
+      uLilyPads: sharedUniforms.uLilyPads,
+      uLilyCount: sharedUniforms.uLilyCount,
+      uRipples: sharedUniforms.uRipples
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uWind;
+      uniform vec3 uSunDir;
+      uniform vec2 uBridgeA;
+      uniform vec2 uBridgeDir;
+      uniform vec2 uBridgeNorm;
+      uniform vec4 uBridgeParams;
+      uniform vec4 uLilyPads[${MAX_LILY_SHADOWS}];
+      uniform int uLilyCount;
+      uniform vec4 uRipples[${MAX_RIPPLES}];
+
+      varying vec3 vWorldPos;
+
+      ${GLSL_NOISE_WAVES_CAUSTICS}
+
+      void main() {
+        vec3 wave = evalWaterWaves(vWorldPos.xz, uTime, uRipples);
+        vec2 grad = wave.yz;
+
+        // Subtle persistent concentric meniscus ripples around floating lily pads (matches bottom-right photo!)
+        float meniscusGlint = 0.0;
+        for (int i = 0; i < ${MAX_LILY_SHADOWS}; i++) {
+          if (i >= uLilyCount) break;
+          vec4 lp = uLilyPads[i];
+          vec2 d = vWorldPos.xz - lp.xy;
+          float distSq = dot(d, d);
+          float maxR = lp.z + 0.42;
+          if (distSq < maxR * maxR && distSq > lp.z * lp.z * 0.85) {
+            float dist = sqrt(distSq);
+            float rimDist = dist - lp.z;
+            if (rimDist > 0.0) {
+              float ring = sin(rimDist * 42.0 - uTime * 2.2) * exp(-rimDist * 6.5);
+              vec2 rDir = d / dist;
+              grad += rDir * ring * 0.085;
+              meniscusGlint += max(0.0, ring) * exp(-rimDist * 5.0) * 0.35;
+            }
+          }
+        }
+
+        vec3 N = normalize(vec3(-grad.x * 1.15, 1.0, -grad.y * 1.15));
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 R = reflect(-V, N);
+
+        // Physically-inspired Fresnel
+        float cosTheta = clamp(dot(N, V), 0.0, 1.0);
+        float fresnel = 0.025 + 0.92 * pow(1.0 - cosTheta, 4.4);
+
+        // Evaluate sky + overhanging green canopy + dark bridge underside reflection
+        vec2 skyUV = R.xz / max(R.y + 0.35, 0.25);
+        float canopy = fbm(skyUV * 1.35 + vec2(sin(uWind * 0.6) * 0.06, 0.0));
+        // Clear blue sky patches peeking through dark green garden trees (distinctive under the bridge!)
+        vec3 skyBlue = mix(vec3(0.42, 0.64, 0.88), vec3(0.24, 0.46, 0.78), clamp(R.y * 1.4, 0.0, 1.0));
+        vec3 darkFoliage = mix(vec3(0.07, 0.13, 0.05), vec3(0.18, 0.28, 0.10), vnoise(skyUV * 4.5));
+        float skyHole = smoothstep(0.44, 0.64, canopy + smoothstep(0.2, 2.8, vWorldPos.x) * 0.18);
+        vec3 envRefl = mix(darkFoliage, skyBlue, skyHole);
+
+        // Dark shadowed reflection of the bridge arch right beneath it
+        float envL = evalEnvLight(vWorldPos, uSunDir, uBridgeA, uBridgeDir, uBridgeNorm, uBridgeParams, uWind);
+        float inBridgeShade = 1.0 - envL;
+
+        // Crisp sun & sky ripple highlights (matches bright silver arcs in lower-left & around lower-right lilies)
+        vec3 H = normalize(uSunDir + V);
+        float sunSpec = pow(max(dot(N, H), 0.0), 140.0) * 1.35 * envL;
+        // Soft sky-glint on steeper capillary wave crests
+        float slopeMag = length(grad);
+        float waveGlint = smoothstep(0.06, 0.24, slopeMag) * (0.28 + 0.55 * skyHole);
+
+        // Extra foreground breeze ripple sheen at bottom-left edge (matching photo)
+        float blZone = (1.0 - smoothstep(-4.2, -1.6, vWorldPos.x)) * smoothstep(0.5, 2.8, vWorldPos.z);
+        float blRipples = smoothstep(0.03, 0.16, abs(sin(vWorldPos.x * 13.0 + vWorldPos.z * 9.0 + uTime * 2.1))) * blZone * 0.22;
+
+        vec3 col = envRefl;
+        col += vec3(1.0, 0.98, 0.90) * (sunSpec + meniscusGlint * 0.55 * envL + blRipples * 0.65);
+        col += skyBlue * waveGlint * 0.45;
+
+        // Keep sunlit center crystal-clear so cobblestones & koi shine through,
+        // while shadowed water under bridge shows rich liquid mirror reflections!
+        float alpha = fresnel * (0.34 + 0.72 * inBridgeShade)
+                    + sunSpec * 0.75
+                    + meniscusGlint * 0.42 * envL
+                    + waveGlint * (0.14 + 0.24 * inBridgeShade)
+                    + blRipples * 0.45;
+        alpha = clamp(alpha, 0.0, 0.88);
+
+        gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+  waterMesh.position.y = 0.0;
+  waterMesh.renderOrder = 3;
+  scene.add(waterMesh);
+
+  // =========================================================================
+  // 10. THE ARCHED JAPANESE WOODEN BRIDGE
+  // =========================================================================
+  const bridgeGroup = new THREE.Group();
+  scene.add(bridgeGroup);
+
+  // Warm sunlight + hemisphere bounce for all above-water solid geometry
+  const sunLight = new THREE.DirectionalLight(0xfff6e0, 2.45);
+  sunLight.position.copy(SUN_DIR).multiplyScalar(15);
+  scene.add(sunLight);
+
+  const hemiLight = new THREE.HemisphereLight(0xa8c8e8, 0x3b4528, 0.95);
+  scene.add(hemiLight);
+
+  const fillLight = new THREE.DirectionalLight(0xbad4b0, 0.38);
+  fillLight.position.set(6, 4, 8);
+  scene.add(fillLight);
+
+  // Helper to build curved arched beam mesh along bridge span
+  function createArchedBeamGeo(wCenter, beamWidth, beamHeight, yOffset, segs) {
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+
+    // 4-sided rectangular profile extruded along arch
+    const hw = beamWidth * 0.5;
+    const hh = beamHeight * 0.5;
+    const profile = [
+      // [normalOffset, yOffset, nx, ny]
+      [-hw, -hh, -1, 0], [-hw, hh, -1, 0],   // near vertical face
+      [-hw, hh, 0, 1],   [hw, hh, 0, 1],     // top face
+      [hw, hh, 1, 0],    [hw, -hh, 1, 0],    // far vertical face
+      [hw, -hh, 0, -1],  [-hw, -hh, 0, -1]   // bottom face
+    ];
+
+    for (let i = 0; i <= segs; i++) {
+      const s = i / segs;
+      const center = bridgeDeckPos(s, wCenter);
+      center.y += yOffset;
+
+      for (let p = 0; p < profile.length; p++) {
+        const [po, py, pnx, pny] = profile[p];
+        const vx = center.x + BRIDGE_NORMAL.x * po;
+        const vy = center.y + py;
+        const vz = center.z + BRIDGE_NORMAL.z * po;
+        positions.push(vx, vy, vz);
+
+        const nx = BRIDGE_NORMAL.x * pnx;
+        const nz = BRIDGE_NORMAL.z * pnx;
+        normals.push(nx, pny, nz);
+        uvs.push(s * 5.0, (p % 2) * 0.5);
+      }
+    }
+
+    const stride = profile.length;
+    for (let i = 0; i < segs; i++) {
+      for (let face = 0; face < 4; face++) {
+        const p0 = face * 2;
+        const p1 = p0 + 1;
+        const a0 = i * stride + p0;
+        const a1 = i * stride + p1;
+        const b0 = (i + 1) * stride + p0;
+        const b1 = (i + 1) * stride + p1;
+        indices.push(a0, b0, a1);
+        indices.push(a1, b0, b1);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    return geo;
+  }
+
+  const bridgeWoodMat = new THREE.MeshStandardMaterial({
+    map: woodTex,
+    roughness: 0.86,
+    metalness: 0.02,
+    color: 0xc2b9ae
+  });
+  const bridgeDarkWoodMat = new THREE.MeshStandardMaterial({
+    map: woodTex,
+    roughness: 0.90,
+    metalness: 0.02,
+    color: 0x9b9287
+  });
+
+  // 10a. Main curved arch stringer beams (near front edge & far edge)
+  const frontArch = new THREE.Mesh(
+    createArchedBeamGeo(-0.46, 0.14, 0.34, -0.17, 36),
+    bridgeDarkWoodMat
+  );
+  bridgeGroup.add(frontArch);
+
+  const backArch = new THREE.Mesh(
+    createArchedBeamGeo(0.46, 0.14, 0.34, -0.17, 36),
+    bridgeDarkWoodMat
+  );
+  bridgeGroup.add(backArch);
+
+  // Subtle dark horizontal fascia trim along front arch
+  const frontFascia = new THREE.Mesh(
+    createArchedBeamGeo(-0.505, 0.05, 0.11, -0.02, 36),
+    bridgeWoodMat
+  );
+  bridgeGroup.add(frontFascia);
+
+  // 10b. 38 Individual Weathered Transverse Deck Planks
+  const PLANK_COUNT = 38;
+  const plankGeo = new THREE.BoxGeometry(0.215, 0.065, BRIDGE_WIDTH + 0.08);
+  const plankColors = [0xcfc7bc, 0xc3bbb0, 0xb8b0a5, 0xd4ccc0, 0xafa79c];
+  const plankMat = new THREE.MeshStandardMaterial({
+    map: woodTex,
+    roughness: 0.88,
+    metalness: 0.01
+  });
+  const plankInst = new THREE.InstancedMesh(plankGeo, plankMat, PLANK_COUNT);
+  {
+    const dummy = new THREE.Object3D();
+    const rotY = Math.atan2(-BRIDGE_TANGENT.z, BRIDGE_TANGENT.x);
+    const col = new THREE.Color();
+    for (let i = 0; i < PLANK_COUNT; i++) {
+      const s = (i + 0.5) / PLANK_COUNT;
+      const p = bridgeDeckPos(s, 0.0);
+      // Local slope tangent along arch
+      const slope = 4.0 * (1.0 - 2.0 * s) * BRIDGE_ARCH_RISE / BRIDGE_LEN;
+      const pitch = Math.atan(slope);
+
+      dummy.position.set(p.x, p.y + 0.032, p.z);
+      dummy.rotation.set(0, rotY, pitch);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      plankInst.setMatrixAt(i, dummy.matrix);
+
+      col.setHex(plankColors[Math.floor(rng() * plankColors.length)]);
+      plankInst.setColorAt(i, col);
+    }
+    plankInst.instanceMatrix.needsUpdate = true;
+    plankInst.instanceColor.needsUpdate = true;
+  }
+  bridgeGroup.add(plankInst);
+
+  // 10c. Low Curved Japanese Curb Rails (front & back) + spacer riser blocks!
+  const frontRail = new THREE.Mesh(
+    createArchedBeamGeo(-0.455, 0.13, 0.095, 0.185, 36),
+    bridgeWoodMat
+  );
+  bridgeGroup.add(frontRail);
+
+  const backRail = new THREE.Mesh(
+    createArchedBeamGeo(0.455, 0.13, 0.095, 0.185, 36),
+    bridgeWoodMat
+  );
+  bridgeGroup.add(backRail);
+
+  // Spacer blocks under curb rails (visible small openings along the rails in the photo!)
+  const blockGeo = new THREE.BoxGeometry(0.18, 0.09, 0.11);
+  for (const wSide of [-0.455, 0.455]) {
+    for (let bi = 0; bi < 8; bi++) {
+      const s = 0.07 + (bi / 7) * 0.86;
+      const p = bridgeDeckPos(s, wSide);
+      const slope = 4.0 * (1.0 - 2.0 * s) * BRIDGE_ARCH_RISE / BRIDGE_LEN;
+      const rotY = Math.atan2(-BRIDGE_TANGENT.z, BRIDGE_TANGENT.x);
+      const blk = new THREE.Mesh(blockGeo, bridgeDarkWoodMat);
+      blk.position.set(p.x, p.y + 0.10, p.z);
+      blk.rotation.set(0, rotY, Math.atan(slope));
+      bridgeGroup.add(blk);
+    }
+  }
+
+  // =========================================================================
+  // 11. MOSSY BANKS, STEPPING STONES & SHORELINE BOULDERS
+  // =========================================================================
+  // 11a. Upper-Left Mossy Bank + Lower-Right Mossy Bank (custom velvety moss shader with swaying dapple)
+  const mossMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSunDir: sharedUniforms.uSunDir,
+      uWind: sharedUniforms.uWind
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uSunDir;
+      uniform float uWind;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0, a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * vnoise(p);
+          p = p * 2.1 + vec2(11.3, 27.1);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        vec3 N = normalize(vNormal);
+        float tuft = fbm(vWorldPos.xz * 7.5);
+        float fine = vnoise(vWorldPos.xz * 34.0);
+
+        // Rich velvety Japanese garden moss palette (deep emerald to bright sunlit yellow-green)
+        vec3 deepMoss = vec3(0.11, 0.19, 0.04);
+        vec3 brightMoss = vec3(0.42, 0.52, 0.11);
+        vec3 mossCol = mix(deepMoss, brightMoss, clamp(tuft * 0.78 + fine * 0.25, 0.0, 1.0));
+
+        // Subtle gravel/soil path blend near top-left bridge approach
+        float pathMask = smoothstep(-5.2, -3.5, vWorldPos.x) * (1.0 - smoothstep(-2.4, -1.3, vWorldPos.x))
+                       * (1.0 - smoothstep(-5.8, -4.6, vWorldPos.z));
+        vec3 gravelCol = vec3(0.48, 0.46, 0.42) * (0.85 + 0.3 * fine);
+        mossCol = mix(mossCol, gravelCol, pathMask * 0.78);
+
+        // Swaying dappled sunlight from overhanging pine tree!
+        vec2 dapUV = vWorldPos.xz * 0.95 + vec2(sin(uWind * 0.9) * 0.15, cos(uWind * 0.72) * 0.12);
+        float dapple = smoothstep(0.32, 0.68, fbm(dapUV));
+        // Sunlit patch on the lower-right bank & mid-slope of upper-left bank
+        float sunVis = mix(0.28, 1.0, dapple);
+        if (vWorldPos.x > 1.5) sunVis = 0.92;
+
+        float diff = max(dot(N, uSunDir), 0.0);
+        vec3 col = mossCol * (0.28 + 1.05 * diff * sunVis);
+
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `
+  });
+
+  // Upper-left mossy slope mesh
+  const leftBankGeo = new THREE.PlaneGeometry(7.2, 6.2, 32, 32);
+  leftBankGeo.rotateX(-Math.PI / 2);
+  {
+    const pos = leftBankGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i), lz = pos.getZ(i);
+      const wx = lx - 4.7;
+      const wz = lz - 4.2;
+      // Curve neatly around the upper-left shoreline
+      const dShore = Math.hypot((wx + 5.2) * 0.68, (wz + 4.9) * 0.75);
+      let h = Math.max(-0.55, (2.2 - dShore) * 0.42);
+      h += 0.06 * Math.sin(wx * 2.1) * Math.cos(wz * 1.9);
+      pos.setXYZ(i, wx, h, wz);
+    }
+    leftBankGeo.computeVertexNormals();
+  }
+  const leftBankMesh = new THREE.Mesh(leftBankGeo, mossMat);
+  scene.add(leftBankMesh);
+
+  // Lower-right mossy bank ledge
+  const rightBankGeo = new THREE.PlaneGeometry(3.2, 5.2, 16, 20);
+  rightBankGeo.rotateX(-Math.PI / 2);
+  {
+    const pos = rightBankGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i), lz = pos.getZ(i);
+      const wx = lx + 4.65;
+      const wz = lz + 1.45;
+      const rise = Math.max(-0.5, (wx - 3.35) * 0.42);
+      pos.setXYZ(i, wx, rise + 0.04 * Math.sin(wz * 2.4), wz);
+    }
+    rightBankGeo.computeVertexNormals();
+  }
+  const rightBankMesh = new THREE.Mesh(rightBankGeo, mossMat);
+  scene.add(rightBankMesh);
+
+  // Background terrain behind the bridge (dark wet garden slope)
+  const backTerrainGeo = new THREE.PlaneGeometry(18, 6.5, 24, 12);
+  backTerrainGeo.rotateX(-Math.PI / 2);
+  {
+    const pos = backTerrainGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const wx = pos.getX(i) + 1.0;
+      const wz = pos.getZ(i) - 8.2;
+      const h = Math.max(-0.2, (-wz - 5.2) * 0.34) + 0.12 * Math.sin(wx * 1.3);
+      pos.setXYZ(i, wx, h, wz);
+    }
+    backTerrainGeo.computeVertexNormals();
+  }
+  const backTerrainMesh = new THREE.Mesh(backTerrainGeo, mossMat);
+  scene.add(backTerrainMesh);
+
+  // Flat gray stepping stones on the top-left path leading to the bridge
+  const stepMat = new THREE.MeshStandardMaterial({ color: 0x9c9890, roughness: 0.90 });
+  const stepUVs = [
+    [0.24, 0.065, 0.45, 0.32],
+    [0.29, 0.052, 0.50, 0.30],
+    [0.34, 0.070, 0.46, 0.28],
+    [0.26, 0.085, 0.38, 0.25]
+  ];
+  for (const [su, sv, sx, sz] of stepUVs) {
+    const sp = uvToWorld(su, sv, 0.45);
+    const slab = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.05, 0.08, 7), stepMat);
+    slab.position.set(sp.x, 0.36, sp.z);
+    slab.scale.set(sx, 1, sz);
+    slab.rotation.y = rng() * Math.PI;
+    scene.add(slab);
+  }
+
+  // 11b. Sculpted Shoreline Boulders (Exact Photo Arrangement!)
+  const boulderGeo = new THREE.IcosahedronGeometry(1.0, 3);
+  {
+    const pos = boulderGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const disp = 1.0 + 0.07 * Math.sin(x * 3.4 + y * 2.7) + 0.05 * Math.cos(z * 4.1 - x * 2.2);
+      pos.setXYZ(i, x * disp, y * 0.72 * disp, z * 0.90 * disp);
+    }
+    boulderGeo.computeVertexNormals();
+  }
+
+  const boulderMat = new THREE.MeshStandardMaterial({
+    roughness: 0.86,
+    metalness: 0.03,
+    vertexColors: false
+  });
+
+  // Exact boulder list: [u, v, planeY, scaleX, scaleY, scaleZ, hexColor]
+  const BOULDER_SPECS = [
+    // Big signature round gray boulder by left bridge abutment!
+    [0.252, 0.132, 0.30, 0.56, 0.50, 0.52, 0x7b7e76],
+    // Smooth rounded upper-left shoreline stone row
+    [0.212, 0.225, 0.06, 0.38, 0.32, 0.34, 0x9b9688],
+    [0.198, 0.278, 0.02, 0.32, 0.24, 0.28, 0x8d897c],
+    [0.252, 0.262, 0.02, 0.26, 0.22, 0.24, 0x737468],
+    [0.272, 0.205, 0.08, 0.36, 0.30, 0.34, 0x828478],
+    [0.295, 0.245, 0.03, 0.26, 0.21, 0.24, 0x6f7268],
+    [0.335, 0.225, 0.04, 0.28, 0.23, 0.26, 0x686b62],
+    [0.375, 0.212, 0.02, 0.24, 0.18, 0.22, 0x5c6058],
+    [0.158, 0.245, 0.08, 0.30, 0.26, 0.28, 0x7e8072],
+    // Right shoreline prominent warm-gray boulders
+    [0.955, 0.492, 0.16, 0.52, 0.44, 0.48, 0xaca08d],
+    [0.892, 0.515, -0.04, 0.36, 0.26, 0.34, 0x8f8978],
+    [0.928, 0.588, 0.05, 0.30, 0.25, 0.28, 0xa89f8e],
+    [0.985, 0.578, 0.14, 0.40, 0.34, 0.38, 0xa39c90],
+    [0.952, 0.665, 0.06, 0.30, 0.24, 0.28, 0x9b9689],
+    // Bottom-right corner flat gray stone
+    [0.958, 0.968, 0.05, 0.36, 0.20, 0.32, 0x9ea0a2],
+    // Background boulders behind bridge
+    [0.422, 0.052, 0.68, 0.42, 0.38, 0.40, 0x85847d],
+    [0.695, 0.025, 0.72, 0.48, 0.42, 0.45, 0x454944], // dark wet waterfall rock
+    [0.752, 0.022, 0.68, 0.44, 0.38, 0.42, 0x3b403c], // dark wet waterfall rock
+    [0.805, 0.028, 0.74, 0.46, 0.40, 0.42, 0x52564e],
+    [0.885, 0.042, 0.72, 0.54, 0.48, 0.50, 0x8e8d84], // big sunlit upper-right boulder
+    [0.968, 0.088, 0.62, 0.56, 0.48, 0.52, 0x94938a]
+  ];
+
+  const boulderInst = new THREE.InstancedMesh(boulderGeo, boulderMat, BOULDER_SPECS.length);
+  {
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < BOULDER_SPECS.length; i++) {
+      const [bu, bv, by, sx, sy, sz, hex] = BOULDER_SPECS[i];
+      const bp = uvToWorld(bu, bv, by);
+      dummy.position.copy(bp);
+      dummy.rotation.set((rng() - 0.5) * 0.25, rng() * Math.PI * 2, (rng() - 0.5) * 0.25);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      boulderInst.setMatrixAt(i, dummy.matrix);
+      col.setHex(hex);
+      boulderInst.setColorAt(i, col);
+    }
+    boulderInst.instanceMatrix.needsUpdate = true;
+    boulderInst.instanceColor.needsUpdate = true;
+  }
+  scene.add(boulderInst);
+
+  // =========================================================================
+  // 12. LIVING BREEZE-SWAYING FOLIAGE (Pine Tree, 3 Fern Clusters, Iris, Shrubs)
+  // =========================================================================
+  const swayFoliageMaterials = [];
+
+  function createSwayFoliageMaterial(tex, alphaTest, swayStrength, tintHex) {
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: {
+        uMap: { value: tex },
+        uTint: { value: new THREE.Color(tintHex || 0xffffff) },
+        uTime: sharedUniforms.uTime,
+        uWind: sharedUniforms.uWind,
+        uSunDir: sharedUniforms.uSunDir,
+        uSway: { value: swayStrength }
+      },
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uWind;
+        uniform float uSway;
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vWorldPos;
+
+        void main() {
+          vUv = uv;
+          vec3 p = position;
+          // uv.y = 0 at attached base, 1 at free tip
+          float tip = pow(uv.y, 1.5);
+          vec4 wp0 = modelMatrix * vec4(p, 1.0);
+          float gust = sin(uWind * 1.4 + wp0.x * 0.9 + wp0.z * 0.7) * 0.65
+                     + sin(uTime * 2.3 + wp0.x * 2.1 - wp0.z * 1.6) * 0.35;
+          p.x += gust * uSway * tip;
+          p.z += cos(uWind * 1.1 + wp0.z * 1.2) * uSway * 0.55 * tip;
+
+          vec4 wp = modelMatrix * vec4(p, 1.0);
+          vWorldPos = wp.xyz;
+          vNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMap;
+        uniform vec3 uTint;
+        uniform vec3 uSunDir;
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vWorldPos;
+
+        void main() {
+          vec4 tex = texture2D(uMap, vUv);
+          if (tex.a < ${alphaTest.toFixed(2)}) discard;
+          vec3 N = normalize(vNormal);
+          float diff = abs(dot(N, uSunDir)) * 0.72 + 0.28;
+          vec3 col = tex.rgb * uTint * (0.36 + 0.86 * diff);
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `
+    });
+    swayFoliageMaterials.push(mat);
+    return mat;
+  }
+
+  // Curved fern frond geometry (arches outward gracefully)
+  function createFernFrondGeo(length, width, archDrop) {
+    const geo = new THREE.PlaneGeometry(width, length, 2, 10);
+    // Shift base to origin (y=0) and tip to y=length
+    geo.translate(0, length * 0.5, 0);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const t = y / length;
+      // Arch forward (+Z) and droop gently near tip
+      const z = Math.sin(t * Math.PI * 0.78) * length * 0.55 + t * t * length * 0.28;
+      const newY = Math.sin(t * Math.PI * 0.65) * length * (0.68 - archDrop * t);
+      pos.setY(i, newY);
+      pos.setZ(i, z);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  const fernMatDark = createSwayFoliageMaterial(fernTexDark, 0.35, 0.055, 0xd8f0c0);
+  const fernMatBright = createSwayFoliageMaterial(fernTexBright, 0.35, 0.060, 0xfff8cc);
+
+  function placeFernCluster(u, v, planeY, count, radiusScale, mat, dirBiasAngle, spreadAngle) {
+    const basePos = uvToWorld(u, v, planeY);
+    const grp = new THREE.Group();
+    grp.position.copy(basePos);
+    for (let i = 0; i < count; i++) {
+      const frac = count > 1 ? i / (count - 1) : 0.5;
+      const len = (0.72 + rng() * 0.45) * radiusScale;
+      const wid = len * 0.46;
+      const geo = createFernFrondGeo(len, wid, 0.22 + rng() * 0.18);
+      const frond = new THREE.Mesh(geo, mat);
+      const yaw = dirBiasAngle + (frac - 0.5) * spreadAngle + (rng() - 0.5) * 0.32;
+      frond.rotation.y = yaw;
+      frond.rotation.x = 0.25 + rng() * 0.32;
+      frond.rotation.z = (rng() - 0.5) * 0.22;
+      grp.add(frond);
+    }
+    scene.add(grp);
+  }
+
+  // Fern Cluster 1: Lush green fern at left bridge abutment (u: 0.26..0.35, v: 0.08..0.21)
+  placeFernCluster(0.305, 0.155, 0.28, 14, 1.15, fernMatDark, 0.4, Math.PI * 1.45);
+
+  // Fern Cluster 2: Small delicate fern tucked in upper-left mossy bank edge (u: 0.11, v: 0.28)
+  placeFernCluster(0.115, 0.285, 0.18, 7, 0.65, fernMatDark, 0.7, Math.PI * 1.2);
+
+  // Fern Cluster 3: Bright sunlit golden-green fern under right bridge abutment (u: 0.96, v: 0.40)
+  placeFernCluster(0.975, 0.415, 0.34, 11, 1.08, fernMatBright, -1.65, Math.PI * 0.92);
+
+  // 12b. Sculpted Japanese Pine Tree at Top-Left Corner (trunk + gnarly limbs + swaying needle sprays)
+  const pineGroup = new THREE.Group();
+  const pineBase = uvToWorld(0.085, 0.155, 0.48);
+  pineGroup.position.copy(pineBase);
+  scene.add(pineGroup);
+
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x3f362c, roughness: 0.95 });
+  // Crooked pine trunk
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.19, 1.55, 9), barkMat);
+  trunk.position.set(0, 0.65, 0);
+  trunk.rotation.z = 0.22;
+  trunk.rotation.x = -0.10;
+  pineGroup.add(trunk);
+
+  // Spreading lower pine branches reaching toward upper-left-center
+  const branchSpecs = [
+    [0.25, 0.88, 0.10, 1.35, -0.88, 0.25],
+    [-0.25, 1.05, 0.15, 1.15, 0.92, -0.15],
+    [0.55, 1.22, -0.12, 1.45, -1.12, 0.10],
+    [0.10, 1.30, 0.32, 1.10, -0.65, 0.45]
+  ];
+  for (const [bx, by, bz, blen, rz, rx] of branchSpecs) {
+    const br = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.072, blen, 7), barkMat);
+    br.position.set(bx, by, bz);
+    br.rotation.set(rx, 0, rz);
+    pineGroup.add(br);
+  }
+
+  // Layered swaying pine needle clusters
+  const pineMat = createSwayFoliageMaterial(pineTex, 0.30, 0.048, 0xebf5d4);
+  const sprayGeo = new THREE.PlaneGeometry(0.95, 0.95);
+  sprayGeo.translate(0, 0.35, 0);
+
+  const pineSprayOffsets = [
+    [-0.65, 1.05, 0.25], [-0.20, 1.18, 0.42], [0.22, 1.08, 0.38], [0.68, 1.12, 0.22],
+    [1.05, 1.16, 0.05], [1.45, 1.25, -0.12], [1.75, 1.32, -0.25], [0.45, 1.42, -0.15],
+    [0.95, 1.48, -0.28], [-0.35, 1.45, -0.05], [0.05, 1.52, 0.12], [1.28, 1.05, 0.20],
+    [-0.85, 0.85, 0.55], [0.58, 0.94, 0.52]
+  ];
+  for (const [px, py, pz] of pineSprayOffsets) {
+    for (let k = 0; k < 2; k++) {
+      const sp = new THREE.Mesh(sprayGeo, pineMat);
+      sp.position.set(px + (rng() - 0.5) * 0.2, py + (rng() - 0.5) * 0.15, pz + (rng() - 0.5) * 0.2);
+      sp.rotation.set(-0.45 + rng() * 0.5, rng() * Math.PI * 2, (rng() - 0.5) * 0.5);
+      const sc = 0.85 + rng() * 0.45;
+      sp.scale.set(sc, sc, sc);
+      pineGroup.add(sp);
+    }
+  }
+
+  // 12c. Tall Green Iris / Reed Blades Rising Behind Bridge Peak (u: 0.44..0.58, v: 0..0.07)
+  const irisGeo = new THREE.PlaneGeometry(0.065, 1.35, 1, 6);
+  irisGeo.translate(0, 0.675, 0);
+  {
+    const pos = irisGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const t = y / 1.35;
+      // Taper to sharp sword tip & curve gently
+      pos.setX(i, pos.getX(i) * (1.0 - t * 0.92));
+      pos.setZ(i, t * t * 0.22);
+    }
+    irisGeo.computeVertexNormals();
+  }
+  const irisTexCanvas = makeCanvas(32, 128);
+  {
+    const ctx = irisTexCanvas.getContext('2d');
+    const g = ctx.createLinearGradient(0, 128, 0, 0);
+    g.addColorStop(0, '#2a4d18');
+    g.addColorStop(0.6, '#4c7c28');
+    g.addColorStop(1, '#70a438');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 32, 128);
+  }
+  const irisTex = new THREE.CanvasTexture(irisTexCanvas);
+  irisTex.colorSpace = THREE.SRGBColorSpace;
+  const irisMat = createSwayFoliageMaterial(irisTex, 0.1, 0.075, 0xffffff);
+
+  const irisAnchor = uvToWorld(0.505, 0.055, 0.55);
+  for (let i = 0; i < 34; i++) {
+    const blade = new THREE.Mesh(irisGeo, irisMat);
+    blade.position.set(
+      irisAnchor.x + (rng() - 0.5) * 1.9,
+      0.38,
+      irisAnchor.z + (rng() - 0.5) * 0.75
+    );
+    blade.rotation.y = rng() * Math.PI * 2;
+    blade.rotation.x = (rng() - 0.5) * 0.28;
+    blade.rotation.z = (rng() - 0.5) * 0.25;
+    const sc = 0.78 + rng() * 0.55;
+    blade.scale.set(1, sc, 1);
+    scene.add(blade);
+  }
+
+  // 12d. Background Sunlit Green Garden Shrubs (Top-Right & Far-Left)
+  const shrubClusters = [
+    [0.95, 0.04, 0.75, 1.1, fernMatBright],
+    [0.86, 0.015, 0.85, 0.95, fernMatBright],
+    [0.98, 0.12, 0.65, 0.90, fernMatBright],
+    [0.02, 0.08, 0.62, 1.0, fernMatDark],
+    [0.36, 0.02, 0.72, 0.80, fernMatDark]
+  ];
+  for (const [su, sv, sy, sc, smat] of shrubClusters) {
+    placeFernCluster(su, sv, sy, 8, sc, smat, 0.0, Math.PI * 2.0);
+  }
+
+  // =========================================================================
+  // 13. SUBTLE ANIMATED BACKGROUND WATERFALL TRICKLE (Behind Bridge)
+  // =========================================================================
+  const fallPos = uvToWorld(0.745, 0.025, 0.62);
+  const fallGeo = new THREE.PlaneGeometry(1.15, 0.68, 8, 8);
+  const fallMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: sharedUniforms.uTime
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+
+      void main() {
+        // Two shimmering white-silver rivulets cascading down wet dark stones
+        float stream1 = exp(-pow((vUv.x - 0.34) * 7.5, 2.0));
+        float stream2 = exp(-pow((vUv.x - 0.72) * 8.5, 2.0));
+        float mask = max(stream1, stream2 * 0.8) * smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+        float flow = vnoise(vec2(vUv.x * 16.0, vUv.y * 9.0 + uTime * 3.8)) * 0.65
+                   + vnoise(vec2(vUv.x * 28.0, vUv.y * 16.0 + uTime * 6.1)) * 0.35;
+        float foam = smoothstep(0.32, 0.78, flow) * mask;
+        gl_FragColor = vec4(vec3(0.82, 0.88, 0.90), foam * 0.78);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const fallMesh = new THREE.Mesh(fallGeo, fallMat);
+  fallMesh.position.set(fallPos.x, 0.56, fallPos.z);
+  fallMesh.rotation.x = -0.35;
+  scene.add(fallMesh);
+
+  // =========================================================================
+  // 14. DYNAMIC RIPPLE SPAWNER & ORGANIC LIVING SIMULATION
+  // =========================================================================
+  let rippleCursor = 0;
+  function spawnRipple(x, z, time, strength) {
+    sharedUniforms.uRipples.value[rippleCursor].set(x, z, time, strength);
+    rippleCursor = (rippleCursor + 1) % MAX_RIPPLES;
+  }
+
+  // Seed 2 gentle initial ripples around lower-right lilies & foreground so frame 0 looks extra authentic
+  spawnRipple(lilyPads[lilyPads.length - 4].pos.x, lilyPads[lilyPads.length - 4].pos.z, -0.45, 0.55);
+  spawnRipple(lilyPads[18].pos.x, lilyPads[18].pos.z, -0.70, 0.45);
+
+  // Smooth angle difference in [-PI, PI]
+  function angleDiff(target, current) {
+    let d = target - current;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  // Navigable pond boundary evaluator (soft repulsion keeping koi naturally inside the pond & under bridge)
+  function computePondBoundaryForce(x, z, outVec) {
+    outVec.set(0, 0);
+
+    // 1. Upper-left curved rocky bank
+    const ulDist = Math.hypot((x + 4.35) * 0.72, (z + 4.10) * 0.78);
+    if (ulDist < 2.25) {
+      const push = (2.25 - ulDist) * 2.4;
+      outVec.x += ((x + 4.35) / Math.max(ulDist, 0.1)) * push;
+      outVec.y += ((z + 4.10) / Math.max(ulDist, 0.1)) * push;
+    }
+
+    // 2. Left edge boundary
+    if (x < -3.3) outVec.x += (-3.3 - x) * 2.2;
+
+    // 3. Right rocky shoreline (curves gently inward near bottom-right)
+    const rightLimit = 2.75 - Math.max(0, z + 0.5) * 0.14;
+    if (x > rightLimit) outVec.x -= (x - rightLimit) * 2.4;
+
+    // 4. Foreground bottom edge
+    if (z > 2.35) outVec.y -= (z - 2.35) * 2.5;
+
+    // 5. Far back limit behind the bridge (allows koi to glide smoothly into bridge shadow & turn back!)
+    const backLimit = -3.75 + Math.max(0, x - 1.5) * 0.35;
+    if (z < backLimit) outVec.y += (backLimit - z) * 2.3;
+
+    // 6. Soft avoidance of the 3 submerged lily root mounds (koi glide around stems gracefully)
+    for (let i = 0; i < lilyRoots.length; i++) {
+      const r = lilyRoots[i];
+      const dx = x - r.x;
+      const dz = z - r.z;
+      const dist = Math.hypot(dx, dz);
+      const minR = 0.62;
+      if (dist < minR && dist > 0.001) {
+        const push = (minR - dist) * 1.9;
+        outVec.x += (dx / dist) * push;
+        outVec.y += (dz / dist) * push;
+      }
+    }
+  }
+
+  // Evaluate ambient water height at (x, z, t) on CPU (matches GLSL wave field!)
+  function evalWaterWaveCPU(x, z, t) {
+    const p1 = (x * 0.82 + z * 0.57) * 3.1 + t * 1.45;
+    const p2 = (-x * 0.46 + z * 0.89) * 4.7 - t * 1.87;
+    const p3 = (x * 0.95 - z * 0.31) * 7.3 + t * 2.31;
+    const h = Math.sin(p1) * 0.0085 + Math.sin(p2) * 0.0055 + Math.sin(p3) * 0.0032;
+    const gx = Math.cos(p1) * 0.0085 * 3.1 * 0.82 + Math.cos(p2) * 0.0055 * 4.7 * (-0.46) + Math.cos(p3) * 0.0032 * 7.3 * 0.95;
+    const gz = Math.cos(p1) * 0.0085 * 3.1 * 0.57 + Math.cos(p2) * 0.0055 * 4.7 * 0.89 + Math.cos(p3) * 0.0032 * 7.3 * (-0.31);
+    return { h, gx, gz };
+  }
+
+  const _steer = new THREE.Vector2();
+  const _bound = new THREE.Vector2();
+
+  function updateSimulation(dt, elapsed) {
+    // Smooth non-repeating breeze phase
+    const windVal = elapsed * 0.85 + Math.sin(elapsed * 0.23) * 0.9 + Math.sin(elapsed * 0.091) * 1.3;
+    sharedUniforms.uTime.value = elapsed;
+    sharedUniforms.uWind.value = windVal;
+
+    // 14a. Update all 10 koi fish
+    for (let i = 0; i < koiList.length; i++) {
+      const k = koiList[i];
+
+      // Organic non-repeating speed modulation (gentle cruising + graceful glides)
+      const glideWave = 0.78 + 0.30 * Math.sin(elapsed * (0.29 + i * 0.037) + k.wanderSeed)
+                      + 0.14 * Math.sin(elapsed * 0.71 + i * 1.9);
+      k.speed = k.baseSpeed * glideWave;
+
+      // Smooth wandering turn tendency (ramps smoothly from 0 at t=0 so opening pose is identical to photo!)
+      const startRamp = Math.min(1.0, elapsed * 0.5);
+      const wander = (Math.sin(elapsed * (0.21 + i * 0.043) + k.wanderSeed) * 0.55
+                    + Math.sin(elapsed * (0.113 + i * 0.029) + k.wanderSeed * 2.1) * 0.45) * 0.38 * startRamp;
+
+      _steer.set(Math.sin(k.heading), Math.cos(k.heading));
+
+      // Boundary & root avoidance
+      computePondBoundaryForce(k.pos.x, k.pos.z, _bound);
+      _steer.x += _bound.x * 0.85;
+      _steer.y += _bound.y * 0.85;
+
+      // Gentle koi-to-koi personal space separation (never clip!)
+      for (let j = 0; j < koiList.length; j++) {
+        if (i === j) continue;
+        const other = koiList[j];
+        const dx = k.pos.x - other.pos.x;
+        const dz = k.pos.z - other.pos.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = (k.scale + other.scale) * 0.34;
+        if (dist < minDist && dist > 0.001) {
+          const push = (minDist - dist) / minDist * 1.35;
+          _steer.x += (dx / dist) * push;
+          _steer.y += (dz / dist) * push;
+        }
+      }
+
+      const desiredAngle = Math.atan2(_steer.x, _steer.y) + wander * 0.55;
+      const diff = angleDiff(desiredAngle, k.heading);
+      const maxTurnRate = 0.72; // graceful unhurried koi turning
+      const targetTurnRate = Math.max(-maxTurnRate, Math.min(maxTurnRate, diff * 1.65));
+      k.turnRate += (targetTurnRate - k.turnRate) * Math.min(1.0, dt * 3.2);
+      k.heading += k.turnRate * dt;
+
+      // Advance position forward
+      k.pos.x += Math.sin(k.heading) * k.speed * dt;
+      k.pos.z += Math.cos(k.heading) * k.speed * dt;
+
+      // Gentle natural vertical cruising depth (occasionally rising slightly toward sunlit surface)
+      const depthMod = Math.sin(elapsed * (0.17 + i * 0.031) + k.wanderSeed) * 0.045 * startRamp;
+      const bedY = getPondBedDepth(k.pos.x, k.pos.z);
+      const targetY = Math.max(bedY + 0.17, Math.min(-0.14, k.baseDepth + depthMod));
+      k.pos.y += (targetY - k.pos.y) * Math.min(1.0, dt * 1.5);
+
+      // Tail beat phase driven by swimming speed + turning effort
+      const beatFreq = 4.2 + k.speed * 7.8 + Math.abs(k.turnRate) * 2.5;
+      k.phase += beatFreq * dt;
+      const swimAmp = 0.055 + (k.speed / k.baseSpeed) * 0.038;
+
+      // Apply transform & shader uniforms
+      k.mesh.position.copy(k.pos);
+      k.mesh.rotation.y = k.heading;
+      // Subtle natural pitch when rising/diving
+      k.mesh.rotation.x = -(targetY - k.pos.y) * 0.45;
+
+      k.mat.uniforms.uPhase.value = k.phase;
+      k.mat.uniforms.uAmp.value = swimAmp;
+      k.mat.uniforms.uTurnBend.value = k.turnRate * 1.25;
+
+      // Update shared shadow uniforms for cobblestones
+      sharedUniforms.uKoiPos.value[i].set(k.pos.x, k.pos.y, k.pos.z, k.scale * 0.125);
+      sharedUniforms.uKoiDir.value[i].set(Math.sin(k.heading), Math.cos(k.heading), k.scale * 0.92, k.phase);
+
+      // CAUSALITY: Shallow swimming koi occasionally stir subtle expanding surface wake ripples!
+      k.rippleTimer -= dt;
+      if (k.rippleTimer <= 0 && elapsed > 0.3) {
+        const shallowFactor = Math.max(0, 1.0 - (-k.pos.y - 0.14) / 0.18);
+        if (shallowFactor > 0.15) {
+          // Spawn near head/dorsal wake
+          const wx = k.pos.x + Math.sin(k.heading) * k.scale * 0.22;
+          const wz = k.pos.z + Math.cos(k.heading) * k.scale * 0.22;
+          spawnRipple(wx, wz, elapsed, 0.28 + shallowFactor * 0.42);
+        }
+        k.rippleTimer = 1.6 + (i % 4) * 0.45 + Math.abs(Math.sin(elapsed * 3.1 + i)) * 1.4;
+      }
+    }
+
+    // 14b. Update all floating water lily pads & flexible submerged stems
+    // CAUSALITY: Water waves + passing koi push/bob the lily pads & trigger ripples!
+    for (let i = 0; i < lilyPads.length; i++) {
+      const pad = lilyPads[i];
+      const wv = evalWaterWaveCPU(pad.pos.x, pad.pos.z, elapsed);
+
+      // Check if any koi is swimming close beneath or brushing this lily pad
+      let koiPushX = 0, koiPushZ = 0;
+      for (let ki = 0; ki < koiList.length; ki++) {
+        const k = koiList[ki];
+        const dx = pad.pos.x - k.pos.x;
+        const dz = pad.pos.z - k.pos.z;
+        const dist = Math.hypot(dx, dz);
+        const reach = pad.radius + k.scale * 0.28;
+        if (dist < reach && dist > 0.001) {
+          const proximity = (1.0 - dist / reach);
+          koiPushX += (dx / dist) * proximity * 0.18;
+          koiPushZ += (dz / dist) * proximity * 0.18;
+          if (Math.abs(pad.bobVel) < 0.04 && elapsed > 0.2) {
+            pad.bobVel -= proximity * 0.14;
+            spawnRipple(pad.pos.x, pad.pos.z, elapsed, 0.35 + proximity * 0.45);
+          }
+        }
+      }
+
+      // Spring-tethered horizontal drift (held by underwater stem!)
+      const breezeDriftX = Math.sin(windVal * 0.72 + pad.bobPhase) * 0.018;
+      const breezeDriftZ = Math.cos(windVal * 0.58 + pad.bobPhase * 1.3) * 0.016;
+      const targetX = pad.restPos.x + breezeDriftX + koiPushX;
+      const targetZ = pad.restPos.z + breezeDriftZ + koiPushZ;
+
+      pad.vel.x += ((targetX - pad.pos.x) * 3.5 - pad.vel.x * 2.8) * dt;
+      pad.vel.z += ((targetZ - pad.pos.z) * 3.5 - pad.vel.z * 2.8) * dt;
+      pad.pos.x += pad.vel.x * dt;
+      pad.pos.z += pad.vel.z * dt;
+
+      // Damped vertical bobbing impulse from koi + ambient wave height
+      pad.bobVel += (-pad.bobImpulse * 14.0 - pad.bobVel * 3.8) * dt;
+      pad.bobImpulse += pad.bobVel * dt;
+      pad.pos.y = pad.restPos.y + wv.h * 0.85 + pad.bobImpulse;
+
+      // Pitch & roll aligned smoothly to passing water wave slope + koi nudge
+      const targetTiltX = wv.gz * 0.55 - pad.vel.z * 0.65;
+      const targetTiltZ = -wv.gx * 0.55 + pad.vel.x * 0.65;
+      pad.tiltX += (targetTiltX - pad.tiltX) * Math.min(1.0, dt * 5.0);
+      pad.tiltZ += (targetTiltZ - pad.tiltZ) * Math.min(1.0, dt * 5.0);
+
+      pad.mesh.position.copy(pad.pos);
+      pad.mesh.rotation.x = pad.tiltX;
+      pad.mesh.rotation.z = pad.tiltZ;
+      pad.mesh.rotation.y = pad.baseRotY + Math.sin(windVal * 0.45 + pad.bobPhase) * 0.04;
+
+      // Keep flexible underwater stem anchored to root & connected to moving pad!
+      updateStemTransform(pad);
+
+      // Update shared shadow & meniscus uniforms
+      if (i < MAX_LILY_SHADOWS) {
+        sharedUniforms.uLilyPads.value[i].set(
+          pad.pos.x,
+          pad.pos.z,
+          pad.radius,
+          pad.isSubmerged ? 0.55 : 1.0
+        );
+      }
+    }
+  }
+
+  // Initialize exact t=0 uniforms so first rendered frame matches the photograph immediately!
+  updateSimulation(0.0, 0.0);
+
+  // =========================================================================
+  // 15. MAIN 60 FPS ANIMATION LOOP (Continuous, Zero Jumps)
+  // =========================================================================
+  let lastTime = performance.now();
+  let simElapsed = 0.0;
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    // Clamp dt cleanly if user switches tabs so koi never jump!
+    const dt = Math.min(0.05, Math.max(0.0, (now - lastTime) * 0.001));
+    lastTime = now;
+    simElapsed += dt;
+
+    updateSimulation(dt, simElapsed);
+    renderer.render(scene, camera);
+  }
+
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
