@@ -1,0 +1,773 @@
+const SR_TAU = Math.PI * 2;
+
+function srClamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+function srWrap(a) {
+  a = (a + Math.PI) % SR_TAU;
+  if (a < 0) a += SR_TAU;
+  return a - Math.PI;
+}
+
+function srRingR(t) {
+  if (t <= 12) return 6;
+  return Math.max(0.45, 6 - (5.55 / 38) * (t - 12));
+}
+
+function srRFut(C, tau) {
+  return Math.max(0.45, srRingR(C.t + tau) + C.rOff);
+}
+
+function srRayExit(x, y, dx, dy, R) {
+  const b = x * dx + y * dy;
+  const c = x * x + y * y - R * R;
+  const disc = b * b - c;
+  if (disc <= 0) return 0;
+  return Math.max(0, -b + Math.sqrt(disc));
+}
+
+function srCoast(x, y, vx, vy, heading, tau) {
+  const hx = Math.cos(heading), hy = Math.sin(heading);
+  const f = vx * hx + vy * hy;
+  const lx = vx - f * hx, ly = vy - f * hy;
+  const kf = (1 - Math.exp(-2.2 * tau)) / 2.2;
+  const kl = (1 - Math.exp(-9 * tau)) / 9;
+  return { x: x + hx * f * kf + lx * kl, y: y + hy * f * kf + ly * kl };
+}
+
+function srCmd(drive, turn, dash, brace) {
+  return { drive: drive, turn: turn, dash: !!dash, brace: !!brace };
+}
+
+function srDriveVec(me, vdx, vdy, aim) {
+  const err = srWrap(aim - me.heading);
+  const turn = srClamp(err * 3.3, -1, 1);
+  const hx = Math.cos(me.heading), hy = Math.sin(me.heading);
+  const vPar = me.vx * hx + me.vy * hy;
+  const vDesPar = vdx * hx + vdy * hy;
+  const e = vDesPar - vPar;
+  let drive;
+  if (e >= 0) drive = srClamp(e * 0.30 + 0.145 * Math.max(0, vDesPar), -1, 1);
+  else drive = srClamp(e * 0.45, -1, 0);
+  return { drive: drive, turn: turn };
+}
+
+function srSafeV(C, vx, vy) {
+  const limM = Math.min(1.1, Math.max(0.22, C.R * 0.35));
+  if (C.margin < limM && C.r > 0.01) {
+    const vOutDes = vx * C.ux + vy * C.uy;
+    const allow = Math.max(0, (C.margin - limM * 0.6) * 2.5);
+    if (vOutDes > allow) {
+      const sub = vOutDes - allow;
+      vx -= C.ux * sub;
+      vy -= C.uy * sub;
+    }
+  }
+  return { x: vx, y: vy };
+}
+
+function srEmit(me, memory, t, cmd) {
+  let drive = isFinite(cmd.drive) ? srClamp(cmd.drive, -1, 1) : 0;
+  let turn = isFinite(cmd.turn) ? srClamp(cmd.turn, -1, 1) : 0;
+  let brace = !!cmd.brace;
+  let dash = !!cmd.dash && !brace && !me.bracing;
+  if (dash) {
+    if (me.energy < 45) dash = false;
+    else if (memory.dashT !== undefined && t - memory.dashT < 0.52) dash = false;
+  }
+  if (dash) memory.dashT = t;
+  memory.prevDrive = drive;
+  memory.prevBrace = brace;
+  memory.prevDash = dash;
+  memory.prevVx = me.vx;
+  memory.prevVy = me.vy;
+  memory.lastT = t;
+  return { drive: drive, turn: turn, dash: dash, brace: brace };
+}
+
+function srTimeToContact(me, f, horizon, driveMe, braceMe, contactD) {
+  const h = 0.045;
+  const n = Math.ceil(horizon / h);
+  const fhx = Math.cos(f.heading), fhy = Math.sin(f.heading);
+  const mhx = Math.cos(me.heading), mhy = Math.sin(me.heading);
+  const fa = f.bracing ? 0 : 9;
+  const ma = braceMe ? 0 : (driveMe >= 0 ? 12 * driveMe : 8 * driveMe);
+  const fd = Math.exp(-2.6 * h);
+  const md = braceMe ? Math.exp(-9 * h) : Math.exp(-2.6 * h);
+  let fx = f.x, fy = f.y, fvx = f.vx, fvy = f.vy;
+  let mx = me.x, my = me.y, mvx = me.vx, mvy = me.vy;
+  const lim = contactD + 0.06, lim2 = lim * lim;
+  for (let i = 1; i <= n; i++) {
+    fvx = (fvx + fhx * fa * h) * fd;
+    fvy = (fvy + fhy * fa * h) * fd;
+    fx += fvx * h; fy += fvy * h;
+    mvx = (mvx + mhx * ma * h) * md;
+    mvy = (mvy + mhy * ma * h) * md;
+    mx += mvx * h; my += mvy * h;
+    const dx = fx - mx, dy = fy - my;
+    if (dx * dx + dy * dy < lim2) return i * h;
+  }
+  return 99;
+}
+
+function srStandPoint(me, info, R, standDist) {
+  const f = info.f, fx = info.fx, fy = info.fy;
+  const outA = Math.atan2(info.oy, info.ox);
+  const beta0 = srWrap(outA + Math.PI);
+  const rel = srWrap(beta0 - f.heading);
+  let beta = beta0;
+  if (Math.abs(rel) < 0.85) {
+    const b1 = srWrap(f.heading + 0.86);
+    const b2 = srWrap(f.heading - 0.86);
+    const curB = Math.atan2(me.y - fy, me.x - fx);
+    const c1 = Math.abs(srWrap(b1 - beta0)) * 2.2 + Math.abs(srWrap(b1 - curB)) * 0.6;
+    const c2 = Math.abs(srWrap(b2 - beta0)) * 2.2 + Math.abs(srWrap(b2 - curB)) * 0.6;
+    beta = c1 <= c2 ? b1 : b2;
+  }
+  let px = fx + Math.cos(beta) * standDist;
+  let py = fy + Math.sin(beta) * standDist;
+  const maxR = Math.max(0, R - 0.45);
+  const pr = Math.sqrt(px * px + py * py);
+  if (pr > maxR && pr > 1e-6) {
+    px *= maxR / pr;
+    py *= maxR / pr;
+  }
+  return { x: px, y: py };
+}
+
+function srTryStrike(C, info) {
+  const me = C.me, f = info.f, memory = C.memory, t = C.t, R = C.R;
+  if (f.bracing) return null;
+  const d = info.d, mF = info.mF35;
+  if (info.leavingSoon && mF > 0.8) return null;
+
+  const thrPush = t > 44 ? 0.12 : 0.28;
+  let pushOK = info.pushOutCos > thrPush || (mF < 1.4 && info.pushOutCos > 0.08);
+  if (info.angAtFoe > 0.85 && info.pushOutCos > -0.05 && (mF < 2.6 || C.margin > 1.8)) pushOK = true;
+  if (!pushOK) return null;
+
+  const maxD = info.freshUnbrace ? 3.15 : 2.85;
+  if (d >= maxD) return null;
+
+  const tLead = srClamp((d - C.contactD) / 10.5, 0, 0.22);
+  const lx = info.fx + f.vx * tLead, ly = info.fy + f.vy * tLead;
+  const aim = Math.atan2(ly - me.y, lx - me.x);
+  const errA = srWrap(aim - me.heading);
+  const absErr = Math.abs(errA);
+
+  let drive = absErr < 0.34 ? 1 : (absErr < 0.8 ? 0.5 : (absErr > 1.9 ? -0.4 : 0.1));
+  const turn = srClamp(errA * 3.6, -1, 1);
+
+  const lastDash = memory.dashT === undefined ? -10 : memory.dashT;
+  const cdOk = t - lastDash >= 0.54;
+  const sureFin = mF < 1.35 && info.pushOutCos > 0.52 && info.angAtFoe > 0.76 && d < 2.35;
+  const eReq = sureFin ? 47 : (info.freshUnbrace ? 56 : (mF < 1.8 ? 61 : 68));
+  const dDashMax = info.freshUnbrace ? 3.05 : (sureFin ? 2.75 : 2.55);
+  const distOk = d >= C.contactD * 0.95 && d <= dDashMax;
+  const pushDashOk = info.pushOutCos > 0.40 || (mF < 1.2 && info.pushOutCos > 0.2) ||
+    (info.freshUnbrace && info.pushOutCos > 0.2);
+  const bonusOrEdge = info.angAtFoe > 0.74 || mF < 1.35 || info.freshUnbrace;
+  const clearA = srRayExit(me.x, me.y, Math.cos(me.heading), Math.sin(me.heading), R);
+  const clearOk = clearA > (d - 0.25) + (info.pushOutCos > 0.5 ? 0.15 : 0.9);
+  const selfMarginOk = C.margin > (info.pushOutCos > 0.55 ? 0.55 : 0.95);
+
+  let thirdOk = true;
+  if (C.infos.length > 1) {
+    const other = C.infos[0] === info ? C.infos[1] : C.infos[0];
+    if (other.d < 1.65 && mF > 0.85) thirdOk = false;
+    const rdx = -info.pushDirX, rdy = -info.pushDirY;
+    const ox = other.x - me.x, oy = other.y - me.y;
+    const od = other.d || 1;
+    const behindDot = (ox * rdx + oy * rdy) / od;
+    if (od < 2.6 && behindDot > 0.5 && mF > 0.8) thirdOk = false;
+  }
+
+  if (cdOk && distOk && absErr < 0.23 && pushDashOk && bonusOrEdge && clearOk &&
+      selfMarginOk && thirdOk && me.energy >= eReq) {
+    return srCmd(1, srClamp(errA * 2, -1, 1), true, false);
+  }
+  return srCmd(drive, turn, false, false);
+}
+
+function srTinyAnchor(C) {
+  const me = C.me, memory = C.memory, t = C.t;
+  let focus = C.infos[0];
+  let bestU = -1e9;
+  for (let i = 0; i < C.infos.length; i++) {
+    const inf = C.infos[i];
+    const u = (2.2 - Math.min(2.2, inf.d)) + Math.max(0, inf.foeToward) * 0.25 +
+      (inf.d < C.contactD + 0.35 ? 1.5 : 0);
+    if (u > bestU) { bestU = u; focus = inf; }
+  }
+
+  if (memory.tinyStartT === undefined) memory.tinyStartT = t;
+
+  if (focus.d < C.contactD + 0.34 && focus.selfAngAbs < 0.7 && me.energy > 8) {
+    const period = me.energy > 55 ? 0.62 : 0.74;
+    const onT = me.energy > 55 ? 0.42 : (me.energy > 28 ? 0.37 : 0.26);
+    const ph = (t - memory.tinyStartT) % period;
+    let doBrace = ph < onT || focus.foeToward > 2.8 || focus.d < C.contactD - 0.05;
+    if (me.energy < 6 && focus.foeToward < 3) doBrace = false;
+    if (doBrace) {
+      const err = srWrap(focus.chi - me.heading);
+      return srCmd(0, srClamp(err * 3, -1, 1), false, true);
+    }
+  }
+
+  let vdx = -me.x * 7.0, vdy = -me.y * 7.0;
+  const sp = Math.sqrt(vdx * vdx + vdy * vdy);
+  if (sp > 3.4) { vdx *= 3.4 / sp; vdy *= 3.4 / sp; }
+
+  if (!focus.f.bracing && focus.d < 2.1 && focus.pushOutCos > 0.25 &&
+      focus.selfAngAbs < 0.45 && C.margin > 0.2) {
+    vdx += Math.cos(focus.chi) * 2.2;
+    vdy += Math.sin(focus.chi) * 2.2;
+  }
+
+  const mv = srDriveVec(me, vdx, vdy, focus.chi);
+  let drive = mv.drive;
+  if (focus.f.bracing && focus.d < C.contactD + 0.35) drive = Math.min(drive, 0);
+  return srCmd(drive, mv.turn, false, false);
+}
+
+function srOneVsOne(C) {
+  const me = C.me, memory = C.memory, t = C.t, R = C.R;
+  const info = C.infos[0], f = info.f;
+  const d = info.d, fx = info.fx, fy = info.fy;
+
+  if (f.bracing) {
+    let beta;
+    if (info.fR > 1.1) {
+      const inAng = Math.atan2(-fy, -fx);
+      const rel = srWrap(inAng - f.heading);
+      beta = inAng;
+      if (Math.abs(rel) < 0.85) {
+        const b1 = srWrap(f.heading + 0.88), b2 = srWrap(f.heading - 0.88);
+        beta = Math.abs(srWrap(b1 - inAng)) <= Math.abs(srWrap(b2 - inAng)) ? b1 : b2;
+      }
+    } else {
+      beta = srWrap(f.heading + Math.PI);
+    }
+    let px = fx + Math.cos(beta) * 2.05;
+    let py = fy + Math.sin(beta) * 2.05;
+    const maxRP = Math.max(0, R - 0.55);
+    const pr = Math.sqrt(px * px + py * py);
+    if (pr > maxRP && pr > 1e-6) { px *= maxRP / pr; py *= maxRP / pr; }
+
+    let vdx = (px - me.x) * 3.2, vdy = (py - me.y) * 3.2;
+    const vs = Math.sqrt(vdx * vdx + vdy * vdy);
+    if (vs > 5.0) { vdx *= 5.0 / vs; vdy *= 5.0 / vs; }
+
+    if (d < 2.35) {
+      const f2mx = (me.x - fx) / (d || 1), f2my = (me.y - fy) / (d || 1);
+      const tx = -f2my, ty = f2mx;
+      let sgn = (tx * vdx + ty * vdy) >= 0 ? 1 : -1;
+      if (memory.orbBrSign !== undefined && t < memory.orbBrUntil) sgn = memory.orbBrSign;
+      else { memory.orbBrSign = sgn; memory.orbBrUntil = t + 0.5; }
+      vdx = tx * sgn * 4.2 + f2mx * (2.05 - d) * 3.0;
+      vdy = ty * sgn * 4.2 + f2my * (2.05 - d) * 3.0;
+    }
+
+    if (C.margin < 1.4) {
+      vdx -= C.ux * (1.4 - C.margin) * 7;
+      vdy -= C.uy * (1.4 - C.margin) * 7;
+    }
+    const sv = srSafeV(C, vdx, vdy);
+    vdx = sv.x; vdy = sv.y;
+
+    const dp = Math.sqrt((px - me.x) * (px - me.x) + (py - me.y) * (py - me.y));
+    const aim = dp < 0.8 ? info.chi : (Math.sqrt(vdx * vdx + vdy * vdy) > 0.2 ? Math.atan2(vdy, vdx) : info.chi);
+    const mv = srDriveVec(me, vdx, vdy, aim);
+    return srCmd(mv.drive, mv.turn, false, false);
+  }
+
+  const innerAdv = info.fR - C.r;
+  const thrOut = t > 44 ? 0.06 : (t > 34 ? 0.20 : 0.36);
+  let innerGood = info.pushOutCos > thrOut ||
+    (info.mF35 < 1.5 && info.pushOutCos > 0.12) ||
+    (info.freshUnbrace && info.pushOutCos > 0.05) ||
+    (innerAdv > 0.2 && info.pushOutCos > 0.15);
+  if (memory.atkHoldUntil > t && info.pushOutCos > 0.08) innerGood = true;
+  if (innerGood) memory.atkHoldUntil = t + 0.28;
+
+  if (innerGood) {
+    const st = srTryStrike(C, info);
+    if (st) return st;
+
+    const P = srStandPoint(me, info, R, 1.45);
+    const useDirect = info.pushOutCos > 0.5 && info.selfAngAbs < 0.45;
+    let tx = useDirect ? fx + f.vx * 0.16 : P.x;
+    let ty = useDirect ? fy + f.vy * 0.16 : P.y;
+    const tr = Math.sqrt(tx * tx + ty * ty), maxTR = Math.max(0, R - 0.4);
+    if (tr > maxTR && tr > 1e-6) { tx *= maxTR / tr; ty *= maxTR / tr; }
+
+    let vdx = (tx - me.x) * 3.4, vdy = (ty - me.y) * 3.4;
+    const vs = Math.sqrt(vdx * vdx + vdy * vdy);
+    if (vs > 6.0) { vdx *= 6.0 / vs; vdy *= 6.0 / vs; }
+    const aim = (d < 3.3 && info.pushOutCos > 0.1) ? info.chi :
+      (vs > 0.15 ? Math.atan2(vdy, vdx) : info.chi);
+    const mv = srDriveVec(me, vdx, vdy, aim);
+    return srCmd(mv.drive, mv.turn, false, false);
+  }
+
+  // Circle to the inner / flank side without cutting through the opponent.
+  const P = srStandPoint(me, info, R, 2.05);
+  let vdx = (P.x - me.x) * 2.8, vdy = (P.y - me.y) * 2.8;
+  const vs0 = Math.sqrt(vdx * vdx + vdy * vdy);
+  if (vs0 > 4.8) { vdx *= 4.8 / vs0; vdy *= 4.8 / vs0; }
+
+  if (d < 2.75) {
+    const f2mx = (me.x - fx) / (d || 1), f2my = (me.y - fy) / (d || 1);
+    const tx = -f2my, ty = f2mx;
+    const betaP = Math.atan2(P.y - fy, P.x - fx);
+    const curB = Math.atan2(me.y - fy, me.x - fx);
+    let sgn = srWrap(betaP - curB) >= 0 ? 1 : -1;
+    if (memory.circSign !== undefined && t < memory.circUntil) sgn = memory.circSign;
+    else { memory.circSign = sgn; memory.circUntil = t + 0.6; }
+    vdx = tx * sgn * 4.5 + f2mx * (2.15 - d) * 3.0;
+    vdy = ty * sgn * 4.5 + f2my * (2.15 - d) * 3.0;
+  }
+
+  const sv = srSafeV(C, vdx, vdy);
+  vdx = sv.x; vdy = sv.y;
+  const aim = d < 1.6 ? info.chi : (Math.sqrt(vdx * vdx + vdy * vdy) > 0.2 ? Math.atan2(vdy, vdx) : info.chi);
+  const mv = srDriveVec(me, vdx, vdy, aim);
+  return srCmd(mv.drive, mv.turn, false, false);
+}
+
+function srThreeWay(C) {
+  const me = C.me, memory = C.memory, t = C.t, R = C.R;
+  const i0 = C.infos[0], i1 = C.infos[1];
+  const d12 = Math.sqrt((i0.fx - i1.fx) * (i0.fx - i1.fx) + (i0.fy - i1.fy) * (i0.fy - i1.fy));
+  const a0 = Math.abs(srWrap(Math.atan2(i1.fy - i0.fy, i1.fx - i0.fx) - i0.f.heading));
+  const a1 = Math.abs(srWrap(Math.atan2(i0.fy - i1.fy, i0.fx - i1.fx) - i1.f.heading));
+  const pairFacing = d12 < 4.0 && a0 < 0.7 && a1 < 0.7;
+  const pairBrawl = d12 < 3.8 && (pairFacing || (i0.st.interest < 0.45 && i1.st.interest < 0.45) ||
+    t - i0.st.lastBumpT < 0.3 || t - i1.st.lastBumpT < 0.3);
+
+  for (let k = 0; k < 2; k++) {
+    const info = C.infos[k], other = C.infos[1 - k];
+    const f = info.f, st = info.st;
+    let sc = Math.max(0, 3.4 - info.mF35) * 13;
+    if (info.angAtFoe > 0.80) sc += 16;
+    else if (info.angAtFoe > 0.72) sc += 6;
+    else sc -= 6;
+    if (f.bracing) sc -= 28;
+    if (f.energy < 30) sc += 10;
+    if (!info.canDash) sc += 5;
+    if (info.freshUnbrace) sc += 35;
+    if (t - st.lastBumpT < 0.4) sc += 12;
+    if (info.leavingSoon) sc -= 45;
+    sc -= info.d * 3.2;
+    if (info.pushOutCos > 0.4) sc += 12;
+    else if (info.pushOutCos < -0.2) sc -= 12;
+    if (other.d < 2.5) sc -= (2.5 - other.d) * 14;
+    if (other.d > 4.5) sc += 6;
+    const backClear = srRayExit(me.x, me.y, -info.pushDirX, -info.pushDirY, R);
+    if (info.pushOutCos < 0.25 && backClear < 2.2) sc -= (2.2 - backClear) * 18;
+    if (info.fR > C.r + 0.8 && R < 4) sc -= (info.fR - C.r - 0.8) * 8;
+    info.score = sc;
+  }
+
+  let best = i0, bestVal = i0.score + (memory.engageId === i0.f.id ? 12 : 0);
+  const v1 = i1.score + (memory.engageId === i1.f.id ? 12 : 0);
+  if (v1 > bestVal) { best = i1; bestVal = v1; }
+
+  let thr = t < 10 ? 38 : (t < 28 ? 29 : 20);
+  if (pairBrawl && best.mF35 > 1.8 && !best.freshUnbrace && t < 38) thr += 15;
+  if (me.energy < 50 && !best.freshUnbrace) thr += 8;
+
+  let eng = null;
+  if (best.score > thr && C.margin > 0.95) eng = best;
+  if (!eng && memory.engageId && memory.engageUntil > t) {
+    const cur = memory.engageId === i0.f.id ? i0 : (memory.engageId === i1.f.id ? i1 : null);
+    if (cur && !cur.f.bracing && !cur.leavingSoon && cur.score > thr - 10 && C.margin > 0.95) eng = cur;
+  }
+
+  if (eng && !eng.f.bracing) {
+    memory.engageId = eng.f.id;
+    memory.engageUntil = t + 0.5;
+    const st = srTryStrike(C, eng);
+    if (st) return st;
+
+    const P = srStandPoint(me, eng, R, 1.45);
+    const useDirect = eng.pushOutCos > 0.5 && eng.selfAngAbs < 0.45;
+    let tx = useDirect ? eng.fx + eng.f.vx * 0.15 : P.x;
+    let ty = useDirect ? eng.fy + eng.f.vy * 0.15 : P.y;
+    const tr = Math.sqrt(tx * tx + ty * ty), maxTR = Math.max(0, R - 0.4);
+    if (tr > maxTR && tr > 1e-6) { tx *= maxTR / tr; ty *= maxTR / tr; }
+
+    let vdx = (tx - me.x) * 3.2, vdy = (ty - me.y) * 3.2;
+    const vs = Math.sqrt(vdx * vdx + vdy * vdy);
+    if (vs > 5.8) { vdx *= 5.8 / vs; vdy *= 5.8 / vs; }
+
+    const other = C.infos[0] === eng ? i1 : i0;
+    if (other.d < 2.4) {
+      const od = other.d || 1;
+      vdx += (me.x - other.x) / od * (2.4 - other.d) * 5;
+      vdy += (me.y - other.y) / od * (2.4 - other.d) * 5;
+    }
+    const aim = (eng.d < 3.0 && eng.pushOutCos > 0.1) ? eng.chi :
+      (Math.sqrt(vdx * vdx + vdy * vdy) > 0.2 ? Math.atan2(vdy, vdx) : eng.chi);
+    const mv = srDriveVec(me, vdx, vdy, aim);
+    return srCmd(mv.drive, mv.turn, false, false);
+  }
+
+  memory.engageId = null;
+  memory.engageUntil = 0;
+
+  const rComfort = Math.max(0, Math.min(R - 1.5, Math.max(0.25, R * 0.26)));
+  const idChar = me.id ? String(me.id).charCodeAt(0) : 65;
+  const alpha = t * 0.5 + (idChar - 65) * 2.094;
+  let ax = Math.cos(alpha) * rComfort * 0.5;
+  let ay = Math.sin(alpha) * rComfort * 0.5;
+
+  let repX = 0, repY = 0;
+  let nearInfo = i0.d < i1.d ? i0 : i1;
+  for (let k = 0; k < 2; k++) {
+    const info = C.infos[k];
+    if (info.d < 4.2) {
+      const w = (4.2 - info.d) / 4.2 * (1 + info.st.interest * 0.8 + (info.f.bracing ? 0.6 : 0));
+      const dd = info.d || 1;
+      repX += (me.x - info.fx) / dd * w;
+      repY += (me.y - info.fy) / dd * w;
+    }
+  }
+  ax += repX * rComfort * 0.85;
+  ay += repY * rComfort * 0.85;
+  const ar = Math.sqrt(ax * ax + ay * ay);
+  if (ar > rComfort && ar > 1e-6) { ax *= rComfort / ar; ay *= rComfort / ar; }
+
+  let vdx = (ax - me.x) * 2.6, vdy = (ay - me.y) * 2.6;
+  const vs0 = Math.sqrt(vdx * vdx + vdy * vdy);
+  if (vs0 > 4.6) { vdx *= 4.6 / vs0; vdy *= 4.6 / vs0; }
+
+  // Local avoidance of bodies, especially braced fronts and brawlers.
+  for (let k = 0; k < 2; k++) {
+    const info = C.infos[k];
+    if (info.d < 3.0) {
+      const dd = info.d || 1;
+      const ax2 = (me.x - info.fx) / dd, ay2 = (me.y - info.fy) / dd;
+      const s = (3.0 - info.d) * (info.f.bracing ? 5.5 : 3.2);
+      vdx += ax2 * s * 0.7 - ay2 * s * 0.5;
+      vdy += ay2 * s * 0.7 + ax2 * s * 0.5;
+    }
+  }
+  if (C.margin < 1.3) {
+    vdx -= C.ux * (1.3 - C.margin) * 7;
+    vdy -= C.uy * (1.3 - C.margin) * 7;
+  }
+  const sv = srSafeV(C, vdx, vdy);
+  vdx = sv.x; vdy = sv.y;
+  const vlen = Math.sqrt(vdx * vdx + vdy * vdy);
+  const aim = vlen > 0.35 ? Math.atan2(vdy, vdx) : nearInfo.chi;
+  const mv = srDriveVec(me, vdx, vdy, aim);
+  return srCmd(mv.drive, mv.turn, false, false);
+}
+
+function srDecide(C) {
+  const me = C.me, memory = C.memory, t = C.t, R = C.R;
+
+  // 1. Ring survival: predicted coast margin plus brake-brace stopping distance (v/9).
+  const mEnter = Math.min(0.8, Math.max(0.15, R * 0.32));
+  const mExit = Math.min(1.1, Math.max(0.24, R * 0.5));
+  const danger = C.marginCoast < mEnter * 0.62 || C.margin < mEnter * 0.52 ||
+    (C.vOut > 3.0 && C.margin - C.vOut / 9 < 0.32);
+  if (memory.recover) {
+    if (C.margin > mExit && C.vOut < 1.0 && C.marginCoast > mExit * 0.85) memory.recover = false;
+  } else if (danger) {
+    memory.recover = true;
+  }
+
+  if (memory.recover) {
+    const inX = C.r > 0.02 ? -C.ux : -Math.cos(me.heading);
+    const inY = C.r > 0.02 ? -C.uy : -Math.sin(me.heading);
+    const baseA = Math.atan2(inY, inX);
+    const offsets = [0, 0.65, -0.65, 1.15, -1.15, 1.65, -1.65];
+    let bestA = baseA, bestS = -1e9;
+    for (let o = 0; o < offsets.length; o++) {
+      const a = baseA + offsets[o];
+      const dx = Math.cos(a), dy = Math.sin(a);
+      const ex = me.x + dx * 1.6, ey = me.y + dy * 1.6;
+      const er = Math.sqrt(ex * ex + ey * ey);
+      if (er > R - 0.12) continue;
+      let s = (dx * inX + dy * inY) * 3;
+      for (let k = 0; k < C.infos.length; k++) {
+        const inf = C.infos[k];
+        if (inf.d < 2.8) {
+          const fx = (inf.fx - me.x) / (inf.d || 1), fy = (inf.fy - me.y) / (inf.d || 1);
+          const dot = fx * dx + fy * dy;
+          if (dot > 0.55) s -= (2.8 - inf.d) * 2.2 * (inf.f.bracing ? 1.6 : 1);
+        }
+      }
+      if (s > bestS) { bestS = s; bestA = a; }
+    }
+    const dirX = Math.cos(bestA), dirY = Math.sin(bestA);
+    const needBrake = (C.vOut > 1.6 && (C.margin < 0.7 || C.margin - C.vOut / 9 < 0.22 || C.marginCoast < 0.2)) ||
+      (C.margin < 0.4 && C.vOut > 0.3) ||
+      (t - memory.lastOutHitT < 0.2 && C.margin < 1.3 && C.vOut > 1.0);
+
+    if (needBrake && me.energy > 4) memory.recoverBraceUntil = t + 0.16;
+    if (memory.recoverBraceUntil > t) {
+      if (me.energy > 2.5 && (C.vOut > 0.5 || C.margin < mEnter)) {
+        const err = srWrap(bestA - me.heading);
+        return srCmd(0, srClamp(err * 3, -1, 1), false, true);
+      }
+      memory.recoverBraceUntil = 0;
+    }
+    const spd = srClamp(3.2 + (mExit + 0.2 - C.margin) * 4.5 + Math.max(0, C.vOut) * 0.6, 3.2, 6.6);
+    const mv = srDriveVec(me, dirX * spd, dirY * spd, bestA);
+    return srCmd(mv.drive, mv.turn, false, false);
+  }
+
+  // 2. Emergency stop before running into a braced robot's front (also catches fresh counter-braces).
+  if (me.energy > 4) {
+    for (let k = 0; k < C.infos.length; k++) {
+      const inf = C.infos[k];
+      if (inf.f.bracing && inf.angAtFoe < 0.95 && inf.meTowardFoe > 3.8) {
+        const stopD = inf.meTowardFoe / 9;
+        if (inf.d - C.contactD < stopD * 1.05 + 0.15) memory.frontBrakeUntil = t + 0.14;
+      }
+    }
+  }
+  if (memory.frontBrakeUntil > t && me.energy > 2.5) {
+    let target = null;
+    for (let k = 0; k < C.infos.length; k++) {
+      const inf = C.infos[k];
+      if (inf.f.bracing && inf.meTowardFoe > 1.2 && inf.d - C.contactD < inf.meTowardFoe / 9 + 0.2) {
+        if (!target || inf.d < target.d) target = inf;
+      }
+    }
+    if (target) {
+      const err = srWrap(target.chi - me.heading);
+      return srCmd(0, srClamp(err * 3, -1, 1), false, true);
+    }
+  }
+
+  // 3. Continue a defensive brace burst while it is still covering the threat.
+  if (memory.braceKind === 'def' && memory.braceUntil > t) {
+    let info = null;
+    for (let k = 0; k < C.infos.length; k++) if (C.infos[k].f.id === memory.braceFoeId) info = C.infos[k];
+    let keep = false;
+    if (info && me.energy > 6) {
+      const contDur = t - memory.braceSince;
+      if (contDur < 0.7 && info.d < 2.9 && info.selfAngAbs < 0.8) keep = true;
+      if (contDur < 0.7 && (info.tHit < 0.22 || info.d < C.contactD + 0.35) && me.energy > 14) keep = true;
+      if (keep) memory.braceUntil = Math.max(memory.braceUntil, t + 0.06);
+    }
+    if (keep && info) {
+      const err = srWrap(info.chi - me.heading);
+      return srCmd(0, srClamp(err * 3, -1, 1), false, true);
+    }
+    memory.braceUntil = 0;
+    memory.braceKind = '';
+    memory.braceCooldownUntil = t + 0.2;
+  }
+
+  // 4. Tiny-ring king-of-the-hill anchor (both 1v1 and cramped multi-way).
+  if (R < 1.2 && C.infos.length > 0) return srTinyAnchor(C);
+
+  // 5. Counter incoming rams / dashes with a front-facing brace, or pre-turn, or sidestep.
+  let threat = null, bestU = -1e9;
+  for (let k = 0; k < C.infos.length; k++) {
+    const inf = C.infos[k];
+    const recentDash = t - inf.st.lastDashT < 0.16 && inf.tHit < 0.52 && inf.angAtFoe < 0.7;
+    const isTh = (inf.foeToward > 2.1 && inf.tHit < 0.42) || recentDash ||
+      (inf.d < C.contactD + 0.3 && inf.foeToward > 0.8);
+    if (!isTh) continue;
+    const u = (0.5 - Math.min(0.5, inf.tHit)) * 4 + Math.min(inf.vc, 12) * 0.2 + (recentDash ? 1.5 : 0);
+    if (u > bestU) { bestU = u; threat = inf; }
+  }
+
+  if (threat && t >= memory.braceCooldownUntil) {
+    const eGate = C.margin < 1.0 ? 8 : 19;
+    if (me.energy > eGate) {
+      if (threat.selfAngAbs < 0.56) {
+        memory.braceSince = t;
+        memory.braceUntil = t + 0.21;
+        memory.braceKind = 'def';
+        memory.braceFoeId = threat.f.id;
+        const err = srWrap(threat.chi - me.heading);
+        return srCmd(0, srClamp(err * 3, -1, 1), false, true);
+      }
+      if (threat.tHit < 0.14 && threat.selfAngAbs < 1.05 && me.energy > 12) {
+        memory.braceSince = t;
+        memory.braceUntil = t + 0.18;
+        memory.braceKind = 'def';
+        memory.braceFoeId = threat.f.id;
+        const err = srWrap(threat.chi - me.heading);
+        return srCmd(0, srClamp(err * 3, -1, 1), false, true);
+      }
+    }
+    const needTurn = Math.max(0, threat.selfAngAbs - 0.50) / 3.6 + 0.03;
+    if (threat.selfAngAbs < 1.8 && threat.tHit > needTurn + 0.03) {
+      const ix = C.r > 0.05 ? -C.ux : -Math.cos(threat.chi);
+      const iy = C.r > 0.05 ? -C.uy : -Math.sin(threat.chi);
+      const mv = srDriveVec(me, ix * 1.5, iy * 1.5, threat.chi);
+      return srCmd(mv.drive, mv.turn, false, false);
+    }
+    if (threat.tHit < 0.32 || threat.vc > 4.5) {
+      const nx = (me.x - threat.fx) / (threat.d || 1), ny = (me.y - threat.fy) / (threat.d || 1);
+      const p1x = -ny, p1y = nx;
+      const sgn = (p1x * (-C.ux) + p1y * (-C.uy)) >= 0 ? 1 : -1;
+      let vdx = p1x * sgn * 5.4 - C.ux * 2.6, vdy = p1y * sgn * 5.4 - C.uy * 2.6;
+      if (C.r < 0.1) { vdx = p1x * sgn * 5.4; vdy = p1y * sgn * 5.4; }
+      const sv = srSafeV(C, vdx, vdy);
+      const aim = Math.atan2(sv.y, sv.x);
+      const mv = srDriveVec(me, sv.x, sv.y, aim);
+      return srCmd(mv.drive, mv.turn, false, false);
+    }
+  }
+
+  // 6. Normal combat.
+  if (C.infos.length === 0) {
+    const vdx = -me.x * 4, vdy = -me.y * 4;
+    const aim = Math.sqrt(vdx * vdx + vdy * vdy) > 0.2 ? Math.atan2(vdy, vdx) : me.heading;
+    const mv = srDriveVec(me, vdx, vdy, aim);
+    return srCmd(mv.drive, mv.turn, false, false);
+  }
+  if (C.infos.length === 1) return srOneVsOne(C);
+  return srThreeWay(C);
+}
+
+function brain(me, foes, ring, memory) {
+  if (!foes) foes = [];
+  const t = isFinite(ring.time) ? ring.time : 0;
+
+  if (!memory.srInit) {
+    memory.srInit = true;
+    memory.lastT = t;
+    memory.prevVx = me.vx; memory.prevVy = me.vy;
+    memory.prevDrive = 0; memory.prevBrace = false; memory.prevDash = false;
+    memory.dashT = -10;
+    memory.recover = false; memory.recoverBraceUntil = 0;
+    memory.braceUntil = 0; memory.braceSince = -10; memory.braceKind = '';
+    memory.braceFoeId = null; memory.braceCooldownUntil = 0;
+    memory.frontBrakeUntil = 0;
+    memory.engageId = null; memory.engageUntil = 0;
+    memory.atkHoldUntil = 0; memory.lastOutHitT = -10; memory.lastHitT = -10;
+    memory.orbBrSign = 1; memory.orbBrUntil = 0;
+    memory.circSign = 1; memory.circUntil = 0;
+    memory.foes = {};
+  }
+
+  let dt = t - memory.lastT;
+  if (!(dt > 0 && dt < 0.25)) dt = 1 / 60;
+
+  const R = ring.radius > 0 ? ring.radius : 6;
+  const r = Math.sqrt(me.x * me.x + me.y * me.y);
+  const ux = r > 1e-5 ? me.x / r : 1, uy = r > 1e-5 ? me.y / r : 0;
+  const margin = R - r;
+  const vOut = me.vx * ux + me.vy * uy;
+  const contactD = (ring.robotRadius > 0 ? ring.robotRadius : 0.55) * 2;
+  const rOff = R - srRingR(t);
+
+  // Detect external knocks on us to react faster to edge-bound slides.
+  if (t - memory.lastT > 0 && t - memory.lastT < 0.25) {
+    const dtS = t - memory.lastT;
+    const hx = Math.cos(me.heading), hy = Math.sin(me.heading);
+    let pvx, pvy;
+    if (memory.prevBrace) {
+      const dmp = Math.exp(-9 * dtS);
+      pvx = memory.prevVx * dmp; pvy = memory.prevVy * dmp;
+    } else {
+      const f0 = memory.prevVx * hx + memory.prevVy * hy;
+      const lX = memory.prevVx - f0 * hx, lY = memory.prevVy - f0 * hy;
+      const driveA = memory.prevDrive >= 0 ? 15 * memory.prevDrive : 9 * memory.prevDrive;
+      const f1 = f0 * Math.exp(-2.2 * dtS) + driveA * dtS;
+      const lD = Math.exp(-9 * dtS);
+      pvx = f1 * hx + lX * lD; pvy = f1 * hy + lY * lD;
+    }
+    if (memory.prevDash) { pvx += 7.5 * hx; pvy += 7.5 * hy; }
+    const rx = me.vx - pvx, ry = me.vy - pvy;
+    const rm = Math.sqrt(rx * rx + ry * ry);
+    if (rm > 1.5) {
+      memory.lastHitT = t;
+      const radImp = (rx * me.x + ry * me.y) / (r || 1);
+      if (radImp > 2.0) memory.lastOutHitT = t;
+    }
+  }
+
+  const coastSelf = srCoast(me.x, me.y, me.vx, me.vy, me.heading, 0.3);
+  const rCoast = Math.sqrt(coastSelf.x * coastSelf.x + coastSelf.y * coastSelf.y);
+  const R03 = Math.max(0.45, srRingR(t + 0.3) + rOff);
+  const marginCoast = R03 - rCoast;
+  const R035 = Math.max(0.45, srRingR(t + 0.35) + rOff);
+
+  const infos = [];
+  const driveMe = memory.prevDrive || 0, braceMe = !!memory.prevBrace;
+
+  for (let i = 0; i < foes.length; i++) {
+    const f = foes[i];
+    let st = memory.foes[f.id];
+    if (!st) {
+      st = {
+        lastT: t, vx: f.vx, vy: f.vy, energy: f.energy,
+        lastDashT: -10, lastBumpT: -10, unbraceT: -10,
+        wasBracing: !!f.bracing, interest: 0
+      };
+      memory.foes[f.id] = st;
+    } else {
+      const dtF = Math.max(1e-4, t - st.lastT);
+      const de = st.energy - f.energy;
+      if (de > 30) st.lastDashT = t;
+      const dvx = f.vx - st.vx, dvy = f.vy - st.vy;
+      if (dvx * dvx + dvy * dvy > 9.0 && de < 25) st.lastBumpT = t;
+
+      const dxm = me.x - f.x, dym = me.y - f.y;
+      const dm = Math.sqrt(dxm * dxm + dym * dym) || 1;
+      const angFM = Math.abs(srWrap(Math.atan2(dym, dxm) - f.heading));
+      const vtow = (f.vx * dxm + f.vy * dym) / dm;
+      const targ = (!f.bracing && angFM < 0.55 && dm < 7.0 && vtow > 0.6) ? 1 : 0;
+      st.interest += (targ - st.interest) * Math.min(1, dtF * 2.5);
+
+      if (st.wasBracing && !f.bracing) st.unbraceT = t;
+      st.wasBracing = !!f.bracing;
+      st.lastT = t; st.vx = f.vx; st.vy = f.vy; st.energy = f.energy;
+    }
+
+    const fx = f.x, fy = f.y;
+    const fR = Math.sqrt(fx * fx + fy * fy);
+    const dx = fx - me.x, dy = fy - me.y;
+    const d = Math.max(1e-4, Math.sqrt(dx * dx + dy * dy));
+    const pushDirX = dx / d, pushDirY = dy / d;
+    let ox, oy;
+    if (fR > 0.25) { ox = fx / fR; oy = fy / fR; }
+    else { ox = pushDirX; oy = pushDirY; }
+    const pushOutCos = pushDirX * ox + pushDirY * oy;
+
+    const chi = Math.atan2(dy, dx);
+    const selfAng = srWrap(chi - me.heading);
+    const nx = -pushDirX, ny = -pushDirY; // unit vector from foe to me
+    const foeToMeAng = Math.atan2(me.y - fy, me.x - fx);
+    const angAtFoe = Math.abs(srWrap(foeToMeAng - f.heading));
+    const foeToward = f.vx * nx + f.vy * ny;
+    const vc = (f.vx - me.vx) * nx + (f.vy - me.vy) * ny;
+    const meTowardFoe = -(me.vx * nx + me.vy * ny);
+    const tHit = srTimeToContact(me, f, 0.45, driveMe, braceMe, contactD);
+
+    const cp = srCoast(fx, fy, f.vx, f.vy, f.heading, 0.35);
+    const pr = Math.sqrt(cp.x * cp.x + cp.y * cp.y);
+    const leavingSoon = pr > R035 - 0.05;
+
+    infos.push({
+      f: f, st: st, x: fx, y: fy, fx: fx, fy: fy, fR: fR,
+      ox: ox, oy: oy, d: d,
+      pushDirX: pushDirX, pushDirY: pushDirY, pushOutCos: pushOutCos,
+      chi: chi, selfAng: selfAng, selfAngAbs: Math.abs(selfAng),
+      angAtFoe: angAtFoe, foeToward: foeToward, vc: vc, meTowardFoe: meTowardFoe,
+      tHit: tHit, fMargin: R - fR, mF35: R035 - fR,
+      canDash: f.energy >= 45 && (t - st.lastDashT) >= 0.49,
+      freshUnbrace: (t - st.unbraceT) < 0.45,
+      leavingSoon: leavingSoon
+    });
+  }
+
+  const C = {
+    me: me, foes: foes, ring: ring, memory: memory, t: t, R: R, rOff: rOff,
+    contactD: contactD, r: r, ux: ux, uy: uy, margin: margin, vOut: vOut,
+    rCoast: rCoast, marginCoast: marginCoast, infos: infos
+  };
+
+  const cmd = srDecide(C);
+  return srEmit(me, memory, t, cmd);
+}

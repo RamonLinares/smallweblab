@@ -1,0 +1,3309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mountain Rescue</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #1a2233;
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: #fff; user-select: none; -webkit-user-select: none;
+  }
+  #gameCanvas { display: block; width: 100%; height: 100%; }
+  .hud { position: absolute; pointer-events: none; }
+  .panel {
+    background: linear-gradient(180deg, rgba(10, 22, 38, 0.74), rgba(10, 22, 38, 0.62));
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.28);
+  }
+  #hudTopLeft { top: 20px; left: 22px; padding: 14px 18px; width: 270px; }
+  .rowLabel { font-size: 11px; letter-spacing: 2px; color: #9fc4e8; font-weight: 700; }
+  .bigVal { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .unit { font-size: 14px; font-weight: 600; color: #b8d4ef; margin-left: 3px; }
+  .barOuter { width: 100%; height: 12px; background: rgba(255,255,255,0.14); border-radius: 6px; overflow: hidden; margin-top: 6px; }
+  #fuelBar { height: 100%; width: 100%; background: linear-gradient(90deg, #2ee59d, #a8f55a); border-radius: 6px; transition: background 0.3s; }
+  .statLine { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; }
+  #savedPips { display: inline-block; margin-left: 8px; }
+  .pip { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-left: 4px; background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); }
+  .pip.saved { background: #39f5a0; border-color: #39f5a0; box-shadow: 0 0 8px #39f5a0; }
+
+  #hudWind { top: 20px; right: 22px; padding: 12px 18px; width: 178px; text-align: center; }
+  #windDial { width: 96px; height: 96px; margin: 4px auto 0 auto; position: relative; }
+  #windArrowSvg { width: 96px; height: 96px; overflow: visible; }
+  #windSpeedTxt { font-size: 22px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  #windHint { font-size: 10px; color: #9fc4e8; letter-spacing: 1px; }
+
+  #hudBottomLeft { bottom: 22px; left: 22px; padding: 14px 18px; width: 268px; }
+  .twoCol { display: flex; gap: 22px; }
+  #ropeBar { width: 100%; height: 5px; background: rgba(255,255,255,0.14); border-radius: 3px; margin-top: 8px; position: relative; }
+  #ropeBarFill { height: 100%; background: #ffd166; border-radius: 3px; width: 30%; }
+  #ropeHint { font-size: 11px; color: #b8d4ef; margin-top: 6px; }
+
+  #targetPanel { bottom: 22px; left: 50%; transform: translateX(-50%); padding: 10px 22px; text-align: center; min-width: 260px; }
+  #targetArrowWrap { width: 54px; height: 54px; margin: 0 auto 2px auto; position: relative; }
+  #targetArrowSvg { width: 54px; height: 54px; }
+  #targetLabel { font-size: 14px; font-weight: 800; letter-spacing: 1.2px; color: #ffd166; }
+  #targetDist { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  #hudKeys { bottom: 22px; right: 22px; padding: 10px 14px; font-size: 11.5px; line-height: 1.75; color: #d6e7f7; text-align: left; }
+  #hudKeys b { color: #fff; display: inline-block; min-width: 68px; }
+
+  #toastBox { top: 74px; left: 50%; transform: translateX(-50%); text-align: center; width: 760px; }
+  .toast {
+    display: inline-block; margin-bottom: 6px; padding: 8px 18px; border-radius: 20px;
+    background: rgba(12, 26, 44, 0.82); border: 1px solid rgba(255, 209, 102, 0.55);
+    color: #ffe6a8; font-weight: 700; font-size: 15px; letter-spacing: 0.4px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+  }
+  #contextHint { bottom: 188px; top: auto; left: 50%; transform: translateX(-50%); text-align: center; width: auto; max-width: 900px; font-size: 14px; font-weight: 700; color: #ffffff; background: rgba(10, 22, 38, 0.78); border: 1px solid rgba(255,255,255,0.18); border-radius: 18px; padding: 6px 16px; display: none; }
+  #contextHint:not(:empty) { display: inline-block; }
+  #lowFuelWarn { top: 165px; left: 50%; transform: translateX(-50%); font-size: 18px; font-weight: 900; letter-spacing: 2px; color: #ff5b5b; text-shadow: 0 0 12px rgba(255,0,0,0.6); display: none; }
+
+  #grabRing { width: 76px; height: 76px; margin-left: -38px; margin-top: -38px; display: none; }
+  #grabRing svg { width: 76px; height: 76px; transform: rotate(-90deg); }
+
+  .worldMarker { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; text-align: center; }
+  .wmDiamond { width: 16px; height: 16px; margin: 0 auto; transform: rotate(45deg); border: 2.5px solid #ffd166; background: rgba(255, 160, 20, 0.35); box-shadow: 0 0 10px rgba(255,190,60,0.8); border-radius: 3px; }
+  .wmLabel { margin-top: 7px; display: inline-block; padding: 2px 8px; border-radius: 10px; background: rgba(10,20,34,0.72); color: #ffe08a; font-size: 12px; font-weight: 800; white-space: nowrap; border: 1px solid rgba(255,209,102,0.4); }
+  .wmPad .wmDiamond { border-color: #4dffa6; background: rgba(40, 220, 130, 0.35); box-shadow: 0 0 12px rgba(77,255,166,0.85); width: 20px; height: 20px; }
+  .wmPad .wmLabel { color: #8affc4; border-color: rgba(77,255,166,0.5); }
+
+  #ropeCamBadge { top: 22px; left: 50%; transform: translateX(-50%); padding: 7px 18px; font-size: 13px; font-weight: 800; letter-spacing: 2px; color: #7dffc4; display: none; }
+  #crosshair { top: 50%; left: 50%; width: 40px; height: 40px; margin-left: -20px; margin-top: -20px; display: none; }
+
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; pointer-events: none; }
+  #titleOverlay { justify-content: flex-start; background: linear-gradient(90deg, rgba(6,14,26,0.78) 0%, rgba(6,14,26,0.48) 38%, rgba(6,14,26,0.0) 68%); }
+  .titleCard { margin-left: 64px; width: 520px; padding: 34px 38px; border-radius: 18px; background: rgba(9, 20, 36, 0.72); border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 20px 60px rgba(0,0,0,0.4); }
+  .kicker { font-size: 13px; letter-spacing: 4px; color: #ff7a45; font-weight: 800; }
+  h1 { margin: 6px 0 8px 0; font-size: 54px; line-height: 1.0; letter-spacing: 1px; font-weight: 900; color: #ffffff; text-shadow: 0 4px 24px rgba(255,110,40,0.3); }
+  .subtitle { color: #c7dcf2; font-size: 15px; line-height: 1.45; margin-bottom: 20px; }
+  .keyGrid { display: grid; grid-template-columns: 128px 1fr; row-gap: 9px; column-gap: 12px; font-size: 14px; align-items: center; margin-bottom: 20px; }
+  .keyCap { display: inline-block; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.28); border-bottom-width: 3px; border-radius: 6px; padding: 3px 9px; font-weight: 800; font-size: 12.5px; text-align: center; color: #fff; margin-right: 4px; }
+  .startPrompt { margin-top: 12px; padding: 13px 18px; text-align: center; border-radius: 10px; background: linear-gradient(90deg, #ff5a1f, #ff8c1a); color: #fff; font-size: 22px; font-weight: 900; letter-spacing: 0.6px; box-shadow: 0 6px 24px rgba(255, 106, 26, 0.45); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.03); filter: brightness(1.12); } }
+
+  #endOverlay { justify-content: center; background: rgba(5, 12, 24, 0.34); }
+  .endCard { width: 560px; padding: 34px 40px; border-radius: 18px; background: rgba(9, 20, 36, 0.86); border: 1px solid rgba(255,255,255,0.2); text-align: center; box-shadow: 0 24px 70px rgba(0,0,0,0.5); }
+  #endTitle { font-size: 44px; font-weight: 900; margin: 4px 0 8px 0; letter-spacing: 1px; }
+  #endSub { color: #c7dcf2; font-size: 15px; margin-bottom: 22px; }
+  .endStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
+  .endStat { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 12px 8px; }
+  .endStatVal { font-size: 27px; font-weight: 900; margin-top: 4px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud" style="display:none;">
+  <div class="hud panel" id="hudTopLeft">
+    <div style="display:flex; justify-content:space-between; align-items:baseline;">
+      <span class="rowLabel">FUEL</span>
+      <span class="bigVal" id="fuelTxt">100<span class="unit">%</span></span>
+    </div>
+    <div class="barOuter"><div id="fuelBar"></div></div>
+    <div class="statLine">
+      <span class="rowLabel">SAVED</span>
+      <span><span class="bigVal" id="savedTxt" style="font-size:22px;">0/3</span><span id="savedPips"><span class="pip"></span><span class="pip"></span><span class="pip"></span></span></span>
+    </div>
+    <div class="statLine">
+      <span class="rowLabel">TIME</span>
+      <span class="bigVal" id="timeTxt" style="font-size:22px;">00:00</span>
+    </div>
+  </div>
+
+  <div class="hud panel" id="hudWind">
+    <div class="rowLabel">WIND (REL. TO NOSE)</div>
+    <div id="windDial">
+      <svg id="windArrowSvg" viewBox="-50 -50 100 100">
+        <circle cx="0" cy="0" r="43" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
+        <line x1="0" y1="-43" x2="0" y2="-36" stroke="#ffd166" stroke-width="3"/>
+        <polygon points="0,-49 -4,-40 4,-40" fill="#ffd166"/>
+        <text x="0" y="-51" text-anchor="middle" fill="#ffd166" font-size="9" font-weight="bold"></text>
+        <polygon points="-5,-33 0,-43 5,-33" fill="#7dffc4"/>
+        <g id="windArrowGroup">
+          <line x1="0" y1="20" x2="0" y2="-26" stroke="#6cc8ff" stroke-width="5" stroke-linecap="round"/>
+          <polygon points="0,-36 -11,-20 11,-20" fill="#6cc8ff"/>
+        </g>
+      </svg>
+    </div>
+    <div id="windSpeedTxt">0.0<span class="unit">m/s</span></div>
+    <div id="windHint">stronger near summit</div>
+  </div>
+
+  <div class="hud panel" id="hudBottomLeft">
+    <div class="twoCol">
+      <div>
+        <div class="rowLabel">HEIGHT AGL</div>
+        <div class="bigVal"><span id="aglTxt">20</span><span class="unit">m</span></div>
+      </div>
+      <div>
+        <div class="rowLabel">ROPE</div>
+        <div class="bigVal"><span id="ropeTxt">14.0</span><span class="unit">m</span></div>
+      </div>
+    </div>
+    <div id="ropeBar"><div id="ropeBarFill"></div></div>
+    <div id="ropeHint"><b>E</b> let out &nbsp;·&nbsp; <b>Q</b> pull in &nbsp;·&nbsp; 5–40 m</div>
+  </div>
+
+  <div class="hud panel" id="targetPanel">
+    <div id="targetArrowWrap">
+      <svg id="targetArrowSvg" viewBox="-30 -30 60 60">
+        <circle cx="0" cy="0" r="27" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+        <g id="targetArrowGroup">
+          <polygon points="0,-23 -13,4 -4,1 -4,20 4,20 4,1 13,4" fill="#ffd166" stroke="#1b2430" stroke-width="1.5"/>
+        </g>
+      </svg>
+    </div>
+    <div id="targetLabel">NEAREST HIKER</div>
+    <div id="targetDist">120 m</div>
+  </div>
+
+  <div class="hud panel" id="hudKeys">
+    <div><b>↑ / ↓</b> Fly forward / back</div>
+    <div><b>← / →</b> Turn left / right</div>
+    <div><b>W / S</b> Climb / Descend</div>
+    <div><b>E / Q</b> Rope out / in</div>
+    <div><b>C</b> Rope cam &nbsp; <b>R</b> Restart</div>
+  </div>
+
+  <div class="hud" id="toastBox"></div>
+  <div class="hud" id="contextHint"></div>
+  <div class="hud" id="lowFuelWarn">⚠ LOW FUEL ⚠</div>
+  <div class="hud" id="ropeCamBadge" style="background:rgba(10,25,35,0.8); border:1px solid #4dffa6; border-radius:16px;">ROPE CAM · PRESS C TO EXIT</div>
+  <div class="hud" id="crosshair">
+    <svg width="40" height="40" viewBox="-20 -20 40 40">
+      <circle cx="0" cy="0" r="14" fill="none" stroke="#4dffa6" stroke-width="1.6" stroke-dasharray="5 4"/>
+      <line x1="0" y1="-19" x2="0" y2="-11" stroke="#4dffa6" stroke-width="2"/>
+      <line x1="0" y1="19" x2="0" y2="11" stroke="#4dffa6" stroke-width="2"/>
+    </svg>
+  </div>
+  <div class="hud" id="grabRing">
+    <svg viewBox="-38 -38 76 76">
+      <circle cx="0" cy="0" r="30" fill="none" stroke="rgba(0,0,0,0.45)" stroke-width="7"/>
+      <circle id="grabArc" cx="0" cy="0" r="30" fill="none" stroke="#4dffa6" stroke-width="6" stroke-dasharray="188.5" stroke-dashoffset="188.5"/>
+    </svg>
+  </div>
+
+  <div class="hud worldMarker" id="wm0"><div class="wmDiamond"></div><div class="wmLabel"></div></div>
+  <div class="hud worldMarker" id="wm1"><div class="wmDiamond"></div><div class="wmLabel"></div></div>
+  <div class="hud worldMarker" id="wm2"><div class="wmDiamond"></div><div class="wmLabel"></div></div>
+  <div class="hud worldMarker wmPad" id="wmPad" style="display:none;"><div class="wmDiamond"></div><div class="wmLabel"></div></div>
+</div>
+
+<!-- Title -->
+<div class="overlay" id="titleOverlay">
+  <div class="titleCard">
+    <div class="kicker">ALPINE RESCUE SERVICE · FLIGHT 07</div>
+    <h1>MOUNTAIN<br>RESCUE</h1>
+    <div class="subtitle">Three hikers are stranded on the mountain. Lower your hoist hook within 2 m of a hiker for 1 second, carry one at a time, and set them down gently on the valley landing pad. Avoid rock, trees and the hut!</div>
+    <div class="keyGrid">
+      <div><span class="keyCap">↑</span><span class="keyCap">↓</span></div><div>Fly forwards / backwards</div>
+      <div><span class="keyCap">←</span><span class="keyCap">→</span></div><div>Turn left / right</div>
+      <div><span class="keyCap">W</span><span class="keyCap">S</span></div><div>Climb (W) / Descend (S)</div>
+      <div><span class="keyCap">E</span><span class="keyCap">Q</span></div><div>Let out / pull in rope (5–40 m)</div>
+      <div><span class="keyCap">C</span></div><div>Top-down rope camera on / off</div>
+      <div><span class="keyCap">R</span></div><div>Restart flight</div>
+    </div>
+    <div style="font-size:12.5px; color:#9fc4e8; line-height:1.4;">Fuel lasts 240 s while hovering — climbing and carrying hikers burn more. Wind is stronger near the summit. Hikers let go if slammed into rock faster than 6 m/s.</div>
+    <div class="startPrompt">Press Enter to start</div>
+  </div>
+</div>
+
+<!-- End -->
+<div class="overlay" id="endOverlay" style="display:none;">
+  <div class="endCard">
+    <div class="kicker" id="endKicker">MISSION REPORT</div>
+    <div id="endTitle">CRASHED</div>
+    <div id="endSub">The helicopter was lost on the mountain.</div>
+    <div class="endStats">
+      <div class="endStat"><div class="rowLabel">HIKERS SAVED</div><div class="endStatVal" id="endSaved">0/3</div></div>
+      <div class="endStat"><div class="rowLabel">TIME</div><div class="endStatVal" id="endTime">00:00</div></div>
+      <div class="endStat"><div class="rowLabel">FUEL LEFT</div><div class="endStatVal" id="endFuel">0%</div></div>
+    </div>
+    <div class="startPrompt">Press R to start again</div>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ============================================================
+  // UTILITIES & DETERMINISTIC NOISE
+  // ============================================================
+  const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function hash2(ix, iz) {
+    let h = (ix * 374761393 + iz * 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    h = h ^ (h >>> 16);
+    return (h >>> 0) / 4294967295;
+  }
+  function vnoise(x, z) {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const fx = x - ix, fz = z - iz;
+    const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+    const a = hash2(ix, iz), b = hash2(ix + 1, iz);
+    const c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+    return lerp(lerp(a, b, u), lerp(c, d, u), v) * 2 - 1;
+  }
+  function fbm(x, z, oct) {
+    let s = 0, amp = 0.5, f = 1, norm = 0;
+    for (let i = 0; i < oct; i++) {
+      s += vnoise(x * f, z * f) * amp;
+      norm += amp; amp *= 0.5; f *= 2.03;
+    }
+    return s / norm;
+  }
+  function ridged(x, z, oct) {
+    let s = 0, amp = 0.5, f = 1, norm = 0;
+    for (let i = 0; i < oct; i++) {
+      const n = 1 - Math.abs(vnoise(x * f + 31.7, z * f - 12.3));
+      s += (n * n * 0.55 + n * 0.45) * amp;
+      norm += amp; amp *= 0.5; f *= 2.07;
+    }
+    return s / norm;
+  }
+  function smax(a, b, k) {
+    const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1);
+    return lerp(a, b, h) + k * h * (1 - h);
+  }
+  let seed = 1337;
+  function srand() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+
+  // ============================================================
+  // TERRAIN HEIGHT (exact match to rendered triangles)
+  // ============================================================
+  const WORLD_HALF = 300;
+  const GRID_STEP = 2;
+  const GRID_N = (WORLD_HALF * 2) / GRID_STEP + 1; // 301
+  const gridH = new Float32Array(GRID_N * GRID_N);
+
+  const PAD = { x: 0, y: 12.3, z: 60, r: 6 };
+  const HUT = { x: 25, z: 62, baseY: 12.0, w: 8.4, d: 7.4, doorX: 20.6, doorZ: 62 };
+  const WINDSOCK = { x: -9.5, z: 53.5 };
+
+  const SITE1 = { x: -100, z: -4 };   // open snow field
+  const LEDGE = { x: -14, z: -32 };   // narrow ledge (x,z multiples of grid step)
+  const GULLY = { x: 118, z: -20 };   // gully bottom center
+
+  function peak(x, z, cx, cz, h, rx, rz) {
+    const dx = (x - cx) / rx, dz = (z - cz) / rz;
+    return h * Math.exp(-(dx * dx + dz * dz));
+  }
+  function gullyCenterX(z) {
+    return 118 + 6 * Math.sin((z - GULLY.z) * 0.03);
+  }
+  function rawMountain(x, z) {
+    // Broad open valley floor rising gradually northwards into alpine foothills
+    let h = 12 + smoothstep(30, -95, z) * 50 + fbm(x * 0.011, z * 0.011, 3) * 6;
+
+    // Major alpine peaks (summit ~215m, >150m above 12m valley)
+    h = smax(h, peak(x, z, -38, -182, 216, 104, 96), 30);   // main summit
+    h = smax(h, peak(x, z, 178, -162, 204, 108, 98), 28);
+    h = smax(h, peak(x, z, -212, -118, 198, 98, 96), 28);
+    h = smax(h, peak(x, z, 245, -248, 230, 125, 110), 26);
+    h = smax(h, peak(x, z, -248, -248, 232, 125, 110), 26);
+    h = smax(h, peak(x, z, 35, -268, 212, 160, 62), 25);
+
+    // Ledge buttress massif (steep south-facing rock wall above ledge)
+    h = smax(h, peak(x, z, -16, -98, 172, 92, 60), 22);
+    // East massif for gully
+    h = smax(h, peak(x, z, 134, -82, 142, 70, 68), 22);
+    // West shoulder behind open snowfield
+    h = smax(h, peak(x, z, -178, -18, 112, 76, 68), 24);
+
+    const mtnMask = smoothstep(15, -95, z) * clamp((h - 25) / 90, 0, 1.3);
+    h += (ridged(x * 0.017, z * 0.017, 4) - 0.55) * 34 * mtnMask;
+    h += fbm(x * 0.05, z * 0.05, 3) * 7.0 * clamp((h - 20) / 50, 0.1, 1.2);
+    // Sharp crag ribs on upper mountain rock faces
+    h += (ridged(x * 0.058, z * 0.058, 3) - 0.45) * 13.0 * clamp((h - 52) / 55, 0, 1.2);
+    // Subtle rock strata benches on steep high faces -> layered cliffs with snowy ledges
+    {
+      const steepMask = clamp((h - 62) / 50, 0, 1);
+      if (steepMask > 0.01) {
+        const stepH = 6.2;
+        const tr = h / stepH;
+        const fl = Math.floor(tr), fr = tr - fl;
+        const terrY = (fl + smoothstep(0.2, 0.88, fr)) * stepH;
+        h = lerp(h, terrY, steepMask * 0.45);
+      }
+    }
+    h += fbm(x * 0.17, z * 0.17, 2) * 1.3 * clamp((h - 18) / 30, 0.05, 1.0);
+
+    // Flat alpine meadow around helipad and hut
+    const dPad = Math.hypot(x - 12, z - 60);
+    const flatW = 1 - smoothstep(42, 105, dPad);
+    h = lerp(h, 12.0, flatW);
+    return h;
+  }
+
+  function computeTerrainHeight(x, z) {
+    let h = rawMountain(x, z);
+
+    // 1. Open snow field for Hiker 1: broad gentle apron matching surrounding slope (no artificial rim)
+    {
+      const d = Math.hypot(x - SITE1.x, z - SITE1.z);
+      if (d < 98) {
+        const w = 1 - smoothstep(42, 98, d);
+        const ySnow0 = rawMountain(SITE1.x, SITE1.z);
+        const snowPlane = ySnow0 + (x - SITE1.x) * 0.022 - (z - SITE1.z) * 0.028;
+        h = lerp(h, snowPlane, w);
+      }
+    }
+
+    // 2. Narrow natural ledge (~4.8m wide) with rock wall >=25m high right beside it
+    {
+      const u = x - LEDGE.x; // along ledge
+      if (Math.abs(u) < 32 && z > LEDGE.z - 38 && z < LEDGE.z + 64) {
+        const zC = LEDGE.z + Math.sin(u * 0.16) * 2.0; // winding ledge line, exact at u=0
+        const s = z - zC; // cross ledge (+ south / drop, - north / rock wall)
+        const hw = 2.4 + 0.3 * Math.sin(u * 0.33); // half-width ~2.4m at center
+        const yL = Math.max(rawMountain(LEDGE.x, LEDGE.z), 82);
+        const shelfY = yL + u * 0.06;
+        LEDGE.y = yL;
+        const wu = 1 - smoothstep(12, 24, Math.abs(u));
+        let prof, wCross;
+        if (s >= -hw && s <= hw) {
+          prof = shelfY + s * 0.03;
+          wCross = 1;
+        } else if (s < -hw) {
+          // Inner rock wall: slope 5.8 -> >28m rise at 5m behind lip (~49m tall rock face)
+          const dIn = -hw - s;
+          const wallTop = shelfY + 8.5 * 5.8; // +49.3 m sheer rock wall
+          const crag = vnoise(u * 0.32, s * 0.45) * 1.2 * smoothstep(0.3, 2.5, dIn) + vnoise(u * 0.8, s * 0.9) * 0.35 * smoothstep(0.2, 1.5, dIn);
+          if (dIn <= 8.5) prof = shelfY + dIn * 5.8 + crag;
+          else prof = lerp(wallTop + crag, Math.max(rawMountain(x, z), wallTop + 2), smoothstep(8.5, 24, dIn));
+          wCross = 1 - smoothstep(22, 32, dIn);
+        } else {
+          // Steep natural rock slope below ledge (no artificial chasm)
+          const dOut = s - hw;
+          const rampY = shelfY - dOut * 2.55;
+          prof = Math.max(h, rampY);
+          wCross = 1 - smoothstep(28, 48, dOut);
+        }
+        h = lerp(h, prof, wu * wCross);
+      }
+    }
+
+    // 3. Narrow gully (16m rim-to-rim, 6m bottom, ~22m walls) for Hiker 3
+    {
+      const cx = gullyCenterX(z);
+      const d = Math.abs(x - cx);
+      if (d < 42 && z > -75 && z < 42) {
+        const z0 = GULLY.z;
+        const floor0 = rawMountain(gullyCenterX(z0), z0);
+        const floorY = floor0 + (z - z0) * 0.28;
+        const endW = smoothstep(-72, -46, z) * (1 - smoothstep(12, 38, z));
+        if (d <= 8.0) {
+          let prof;
+          if (d <= 3.0) prof = floorY + d * d * 0.05;
+          else prof = floorY + 0.45 + (d - 3.0) * 4.37 + vnoise(x * 0.45, z * 0.32) * 1.1 * smoothstep(3.1, 4.2, d) * (1 - smoothstep(6.5, 8.0, d));
+          h = lerp(h, prof, endW);
+        } else {
+          const rimY = floorY + 22.3;
+          const wRim = endW * (1 - smoothstep(10, 26, d));
+          h = lerp(h, Math.max(h, rimY), wRim);
+        }
+      }
+    }
+
+    // 4. Exact flatness under helipad & hut meadow
+    const dPad2 = Math.hypot(x - PAD.x, z - PAD.z);
+    if (dPad2 < 14) h = lerp(h, 12.0, 1 - smoothstep(8, 14, dPad2));
+    return h;
+  }
+
+  for (let iz = 0; iz < GRID_N; iz++) {
+    for (let ix = 0; ix < GRID_N; ix++) {
+      const x = -WORLD_HALF + ix * GRID_STEP;
+      const z = -WORLD_HALF + iz * GRID_STEP;
+      gridH[iz * GRID_N + ix] = computeTerrainHeight(x, z);
+    }
+  }
+
+  function ground(x, z) {
+    let gx = (x + WORLD_HALF) / GRID_STEP;
+    let gz = (z + WORLD_HALF) / GRID_STEP;
+    gx = clamp(gx, 0, GRID_N - 1.0001);
+    gz = clamp(gz, 0, GRID_N - 1.0001);
+    const ix = Math.floor(gx), iz = Math.floor(gz);
+    const fx = gx - ix, fz = gz - iz;
+    const i = iz * GRID_N + ix;
+    const h00 = gridH[i], h10 = gridH[i + 1];
+    const h01 = gridH[i + GRID_N], h11 = gridH[i + GRID_N + 1];
+    // Triangles (a, c, b) and (b, c, d) split along b-c where fx + fz == 1
+    if (fx + fz <= 1) {
+      return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
+    } else {
+      return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
+    }
+  }
+
+  // Pad top surface included for rope / hiker resting on pad (not for ground())
+  function surfaceHeight(x, z) {
+    const g = ground(x, z);
+    const dx = x - PAD.x, dz = z - PAD.z;
+    if (dx * dx + dz * dz < 6.2 * 6.2 && PAD.y > g) return PAD.y;
+    return g;
+  }
+
+  // ============================================================
+  // THREE.JS SCENE, SKY & LIGHTING
+  // ============================================================
+  const canvas = document.getElementById('gameCanvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  const FOG_COLOR = new THREE.Color(0xe0ab8c);
+  scene.fog = new THREE.FogExp2(FOG_COLOR, 0.00082);
+
+  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.5, 6500);
+  camera.position.set(18, 34, 115);
+
+  const sunDir = new THREE.Vector3(-0.80, 0.295, 0.52).normalize();
+  const hemi = new THREE.HemisphereLight(0xa8cbff, 0x62607a, 1.15);
+  scene.add(hemi);
+
+  const sunLight = new THREE.DirectionalLight(0xffc586, 2.35);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.left = -175;
+  sunLight.shadow.camera.right = 175;
+  sunLight.shadow.camera.top = 175;
+  sunLight.shadow.camera.bottom = -175;
+  sunLight.shadow.camera.near = 20;
+  sunLight.shadow.camera.far = 760;
+  sunLight.shadow.bias = -0.00015;
+  sunLight.shadow.normalBias = 0.12;
+  scene.add(sunLight);
+  scene.add(sunLight.target);
+
+  // Sky dome shader
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uSunDir: { value: sunDir.clone() },
+      uFogColor: { value: FOG_COLOR.clone() }
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uSunDir;
+      uniform vec3 uFogColor;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = d.y;
+        vec3 hor = vec3(1.5, 0.62, 0.18);
+        vec3 mid = vec3(0.72, 0.44, 0.68);
+        vec3 top = vec3(0.07, 0.25, 0.72);
+        vec3 col = mix(hor, mid, smoothstep(-0.01, 0.055, h));
+        col = mix(col, top, smoothstep(0.05, 0.27, h));
+        float s = max(dot(d, uSunDir), 0.0);
+        col += vec3(1.1, 0.52, 0.18) * pow(s, 4.0) * 0.45;
+        col += vec3(1.0, 0.78, 0.42) * pow(s, 70.0) * 0.9;
+        col += vec3(1.8, 1.4, 0.9) * smoothstep(0.9991, 0.9996, s);
+        col = mix(col, vec3(0.95, 0.56, 0.28), 1.0 - smoothstep(-0.04, 0.01, h));
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(4800, 32, 20), skyMat);
+  skyDome.frustumCulled = false;
+  scene.add(skyDome);
+
+  // Procedural canvas textures
+  function makeNoiseTexture(size, base, spread, streaks) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        // Tileable-ish fine grain
+        const n = vnoise(x * 0.13, y * 0.13) * 0.45 + vnoise(x * 0.39 + 11, y * 0.39 + 7) * 0.35 + (hash2(x, y) - 0.5) * 0.4;
+        const v = clamp(base + n * spread, 0, 255);
+        const idx = (y * size + x) * 4;
+        img.data[idx] = img.data[idx + 1] = img.data[idx + 2] = v;
+        img.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    return tex;
+  }
+  const rockNoiseTex = makeNoiseTexture(256, 205, 55, false);
+  rockNoiseTex.repeat.set(110, 110);
+
+  // Rich seamless rock detail texture with cracks & fissures (triplanar sampled)
+  function makeRockDetailTexture() {
+    const S = 512;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(S, S);
+    // Periodic Perlin gradient noise: truly tileable, no grid/checkerboard artifacts
+    function perNoise(x, y, per, seedOff) {
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+      const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+      function grad(gx, gy, dx, dy) {
+        const wx = (((gx % per) + per) % per) + seedOff * 71;
+        const wy = (((gy % per) + per) % per) + seedOff * 37;
+        const a = hash2(wx, wy) * Math.PI * 2;
+        return Math.cos(a) * dx + Math.sin(a) * dy;
+      }
+      const n00 = grad(ix, iy, fx, fy);
+      const n10 = grad(ix + 1, iy, fx - 1, fy);
+      const n01 = grad(ix, iy + 1, fx, fy - 1);
+      const n11 = grad(ix + 1, iy + 1, fx - 1, fy - 1);
+      return lerp(lerp(n00, n10, u), lerp(n01, n11, u), v) * 1.4;
+    }
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const u = x / S, v = y / S;
+        const n1 = perNoise(u * 16, v * 16, 16, 1);
+        const n2 = perNoise(u * 32, v * 32, 32, 2);
+        const n3 = perNoise(u * 64, v * 64, 64, 3);
+        const n4 = perNoise(u * 128, v * 128, 128, 4);
+        // Domain-warped cracks for organic rock fissures
+        const wx = u * 10 + n1 * 0.9, wy = v * 10 + n2 * 0.9;
+        const cr = Math.abs(perNoise(wx, wy, 10, 5));
+        const crack = smoothstep(0.05, 0.0, cr);
+        const grain = hash2(x * 3 + 1, y * 7 + 5) - 0.5;
+        let val = 142 + n1 * 72 + n2 * 42 + n3 * 18 + n4 * 6 + grain * 10 - crack * 65;
+        val = clamp(val, 18, 252);
+        const idx = (y * S + x) * 4;
+        img.data[idx] = img.data[idx + 1] = img.data[idx + 2] = val;
+        img.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    return tex;
+  }
+  const rockDetailTex = makeRockDetailTexture();
+
+  // Main terrain mesh with triplanar rock detail + derivative bump (no UV stretching on cliffs)
+  (function buildTerrain() {
+    const nVerts = GRID_N * GRID_N;
+    const pos = new Float32Array(nVerts * 3);
+    const col = new Float32Array(nVerts * 3);
+    const uv = new Float32Array(nVerts * 2);
+    const rockAttr = new Float32Array(nVerts);
+    for (let iz = 0; iz < GRID_N; iz++) {
+      for (let ix = 0; ix < GRID_N; ix++) {
+        const i = iz * GRID_N + ix;
+        const x = -WORLD_HALF + ix * GRID_STEP;
+        const z = -WORLD_HALF + iz * GRID_STEP;
+        pos[i * 3] = x; pos[i * 3 + 1] = gridH[i]; pos[i * 3 + 2] = z;
+        uv[i * 2] = (x + WORLD_HALF) / (WORLD_HALF * 2);
+        uv[i * 2 + 1] = (z + WORLD_HALF) / (WORLD_HALF * 2);
+      }
+    }
+    const indices = new Uint32Array((GRID_N - 1) * (GRID_N - 1) * 6);
+    let k = 0;
+    for (let iz = 0; iz < GRID_N - 1; iz++) {
+      for (let ix = 0; ix < GRID_N - 1; ix++) {
+        const a = iz * GRID_N + ix, b = a + 1, c = a + GRID_N, d = c + 1;
+        indices[k++] = a; indices[k++] = c; indices[k++] = b;
+        indices[k++] = b; indices[k++] = c; indices[k++] = d;
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(indices, 1));
+    geo.computeVertexNormals();
+
+    const nor = geo.attributes.normal.array;
+    const cSnow = new THREE.Color(0xf0f5ff);
+    const cSnowBlue = new THREE.Color(0xdbe8fb);
+    const cRockDark = new THREE.Color(0x323842);
+    const cRockLight = new THREE.Color(0x646c79);
+    const cMeadow = new THREE.Color(0x6f7c54);
+    const tmpC = new THREE.Color(), snowC = new THREE.Color();
+
+    for (let i = 0; i < nVerts; i++) {
+      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+      const ny = nor[i * 3 + 1];
+      const n1 = vnoise(x * 0.07, z * 0.07);
+      const n2 = vnoise(x * 0.29 + 7, z * 0.29 - 3);
+      const n3 = vnoise(x * 0.9, z * 0.9);
+      // Snow on moderate slopes; cool slate rock exposed on steep cliffs & crags
+      const strata = 0.5 + 0.26 * Math.sin(y * 0.62 + n1 * 3.0) + n2 * 0.25 + n3 * 0.1;
+      tmpC.copy(cRockDark).lerp(cRockLight, clamp(strata, 0, 1));
+      snowC.copy(cSnow).lerp(cSnowBlue, clamp(0.3 - n1 * 0.35, 0, 0.6));
+      const slopeRock = smoothstep(0.69, 0.47, ny + n2 * 0.07 + n3 * 0.03);
+      const cragRock = smoothstep(150, 205, y) * smoothstep(0.88, 0.7, ny) * 0.45;
+      const rockFactor = clamp(slopeRock + cragRock, 0, 1);
+      rockAttr[i] = rockFactor;
+      tmpC.lerp(snowC, 1 - rockFactor);
+      // Alpine meadow patches near hut in valley
+      const dPad = Math.hypot(x - 12, z - 60);
+      if (dPad < 50 && y < 18) {
+        const mw = (1 - smoothstep(24, 48, dPad)) * clamp(0.55 + n1 * 0.7, 0, 1) * 0.75;
+        tmpC.lerp(cMeadow, mw);
+      }
+      const b = 0.97 + n3 * 0.03;
+      col[i * 3] = tmpC.r * b; col[i * 3 + 1] = tmpC.g * b; col[i * 3 + 2] = tmpC.b * b;
+    }
+    geo.setAttribute('aRock', new THREE.BufferAttribute(rockAttr, 1));
+    geo.attributes.color.needsUpdate = true;
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.86, metalness: 0.0
+    });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uRockDetail = { value: rockDetailTex };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;\nvarying float vRock;\nattribute float aRock;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNor = normalize(mat3(modelMatrix) * objectNormal);\nvRock = aRock;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+uniform sampler2D uRockDetail;
+varying vec3 vWPos;
+varying vec3 vWNor;
+varying float vRock;
+float gRockHB = 0.0;
+float triTex(vec3 p, vec3 w, float sc) {
+  return texture2D(uRockDetail, p.zy * sc).r * w.x + texture2D(uRockDetail, p.xz * sc).r * w.y + texture2D(uRockDetail, p.xy * sc).r * w.z;
+}
+`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 wn = normalize(vWNor);
+  vec3 w = pow(abs(wn), vec3(4.0));
+  w /= (w.x + w.y + w.z + 0.0001);
+  float dMacro = triTex(vWPos, w, 0.017);
+  float dMicro = triTex(vWPos, w, 0.075);
+  float snowG = texture2D(uRockDetail, vWPos.xz * 0.11).r;
+  float strata = 0.9 + 0.1 * sin(vWPos.y * 0.5 + dMacro * 10.0 + dMicro * 2.5);
+  float rockMul = mix(0.64, 1.38, clamp(dMicro * 0.55 + dMacro * 0.45, 0.0, 1.0)) * strata;
+  float snowMul = 0.95 + snowG * 0.09;
+  diffuseColor.rgb *= mix(snowMul, rockMul, vRock);
+  gRockHB = mix(snowG * 0.04, dMicro * 0.8 + dMacro * 0.7, vRock);
+}
+`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  vec3 nW = normalize(vWNor);
+  vec3 dpdx = dFdx(vWPos);
+  vec3 dpdy = dFdy(vWPos);
+  float dbdx = dFdx(gRockHB);
+  float dbdy = dFdy(gRockHB);
+  vec3 r1 = cross(dpdy, nW);
+  vec3 r2 = cross(nW, dpdx);
+  float det = dot(dpdx, r1);
+  vec3 grad = sign(det) * (dbdx * r1 + dbdy * r2);
+  vec3 pertW = normalize(abs(det) * nW - 0.32 * grad);
+  normal = normalize((viewMatrix * vec4(pertW, 0.0)).xyz);
+}
+`);
+    };
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    scene.add(mesh);
+  })();
+
+  // Distant outer mountains ring so horizon looks infinite
+  (function buildOuterMountains() {
+    const size = 7600, segs = 110;
+    const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+    geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position;
+    const col = new Float32Array(p.count * 3);
+    const cSnow = new THREE.Color(0xf3f0f4), cRock = new THREE.Color(0x59525a);
+    const tc = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      const m = Math.max(Math.abs(x), Math.abs(z));
+      let y;
+      if (m < 302) y = -40;
+      else {
+        const ramp = smoothstep(310, 1950, m);
+        const peaks = 290 + ridged(x * 0.0013, z * 0.0013, 4) * 330 + fbm(x * 0.003, z * 0.003, 3) * 80;
+        y = lerp(4, peaks, ramp);
+      }
+      p.setY(i, y);
+      tc.copy(cRock).lerp(cSnow, 0.82);
+      col[i * 3] = tc.r; col[i * 3 + 1] = tc.g; col[i * 3 + 2] = tc.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    mesh.receiveShadow = false;
+    scene.add(mesh);
+  })();
+
+  // ============================================================
+  // GEOMETRY MERGE HELPER (core three.js only)
+  // ============================================================
+  function M(x, y, z, rx, ry, rz, sx, sy, sz) {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0, 'XYZ'));
+    m.compose(new THREE.Vector3(x || 0, y || 0, z || 0), q, new THREE.Vector3(sx === undefined ? 1 : sx, sy === undefined ? 1 : sy, sz === undefined ? 1 : sz));
+    return m;
+  }
+  function mergeParts(parts) {
+    let total = 0;
+    const prepped = parts.map(p => {
+      let g = p.geo.clone();
+      if (p.matrix) g.applyMatrix4(p.matrix);
+      if (g.index) g = g.toNonIndexed();
+      if (!g.attributes.normal) g.computeVertexNormals();
+      total += g.attributes.position.count;
+      return { g, color: new THREE.Color(p.color === undefined ? 0xffffff : p.color), colorFn: p.colorFn };
+    });
+    const pos = new Float32Array(total * 3);
+    const nor = new Float32Array(total * 3);
+    const col = new Float32Array(total * 3);
+    let o = 0;
+    const tc = new THREE.Color();
+    for (const item of prepped) {
+      const g = item.g;
+      const pa = g.attributes.position.array, na = g.attributes.normal.array;
+      const cnt = g.attributes.position.count;
+      pos.set(pa, o * 3);
+      nor.set(na, o * 3);
+      for (let i = 0; i < cnt; i++) {
+        if (item.colorFn) item.colorFn(pa[i * 3], pa[i * 3 + 1], pa[i * 3 + 2], tc);
+        else tc.copy(item.color);
+        col[(o + i) * 3] = tc.r;
+        col[(o + i) * 3 + 1] = tc.g;
+        col[(o + i) * 3 + 2] = tc.b;
+      }
+      o += cnt;
+      g.dispose();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return geo;
+  }
+  const vcMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.02 });
+
+  // ============================================================
+  // LANDING PAD, HUT, WINDSOCK, TREES, ROCKS, CLOUDS
+  // ============================================================
+  PAD.y = 12.32;
+  // Helipad
+  (function buildPad() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#3a3f46'; ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 5000; i++) {
+      ctx.fillStyle = 'rgba(255,255,255,' + (Math.random() * 0.05) + ')';
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+    }
+    ctx.strokeStyle = '#f5c518'; ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.arc(256, 256, 224, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.arc(256, 256, 196, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#f5c518';
+    ctx.font = 'bold 210px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('H', 256, 266);
+    // Red corner cross accents
+    ctx.fillStyle = '#d92626';
+    for (let a = 0; a < 4; a++) {
+      ctx.save(); ctx.translate(256, 256); ctx.rotate(a * Math.PI / 2);
+      ctx.fillRect(-8, -206, 16, 26); ctx.fillRect(-22, -194, 44, 14);
+      ctx.restore();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(PAD.r, 64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(PAD.x, PAD.y, PAD.z);
+    disc.receiveShadow = true;
+    scene.add(disc);
+
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(PAD.r + 0.12, PAD.r + 0.3, 0.34, 64), new THREE.MeshStandardMaterial({ color: 0x777c85, roughness: 0.9 }));
+    rim.position.set(PAD.x, PAD.y - 0.2, PAD.z);
+    rim.receiveShadow = true;
+    scene.add(rim);
+  })();
+
+  // Wooden hut with lit windows & smoking chimney
+  const chimneyTop = new THREE.Vector3(HUT.x + 1.9, HUT.baseY + 8.5, HUT.z - 1.6);
+  (function buildHut() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#6b4426'; ctx.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 8; row++) {
+      const y = row * 32;
+      const grad = ctx.createLinearGradient(0, y, 0, y + 32);
+      grad.addColorStop(0, '#8a5a33'); grad.addColorStop(0.5, '#714826'); grad.addColorStop(0.92, '#4b2f18'); grad.addColorStop(1, '#2c1b0d');
+      ctx.fillStyle = grad; ctx.fillRect(0, y, 256, 32);
+      ctx.fillStyle = 'rgba(40,22,8,0.25)';
+      for (let k = 0; k < 14; k++) ctx.fillRect(Math.random() * 256, y + 4 + Math.random() * 22, 20 + Math.random() * 50, 1.5);
+    }
+    const woodTex = new THREE.CanvasTexture(c);
+    woodTex.colorSpace = THREE.SRGBColorSpace;
+    woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
+    woodTex.repeat.set(2, 1);
+    const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.88 });
+    const darkWood = new THREE.MeshStandardMaterial({ color: 0x3f2715, roughness: 0.9 });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fd, roughness: 0.85 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x3b2b24, roughness: 0.9 });
+
+    const hut = new THREE.Group();
+    hut.position.set(HUT.x, HUT.baseY, HUT.z);
+    scene.add(hut);
+
+    // Foundation
+    const found = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.8, 8.0), new THREE.MeshStandardMaterial({ color: 0x66615c, roughness: 0.95 }));
+    found.position.y = 0.2; found.castShadow = true; found.receiveShadow = true; hut.add(found);
+
+    // Cabin walls (width x=8.4, height 3.8, depth z=7.4) - ridge along z so gable faces -x (toward pad)
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(HUT.w, 3.8, HUT.d), woodMat);
+    walls.position.y = 2.2; walls.castShadow = true; walls.receiveShadow = true; hut.add(walls);
+
+    // Gable triangles on south and north end walls (ridge runs along Z)
+    const triShape = new THREE.Shape();
+    triShape.moveTo(-HUT.w / 2, 0); triShape.lineTo(HUT.w / 2, 0); triShape.lineTo(0, 2.7); triShape.closePath();
+    const triGeo = new THREE.ExtrudeGeometry(triShape, { depth: 0.2, bevelEnabled: false });
+    for (const sz of [-1, 1]) {
+      const gm = new THREE.Mesh(triGeo, woodMat);
+      gm.position.set(0, 4.1, sz > 0 ? HUT.d / 2 - 0.2 : -HUT.d / 2);
+      gm.castShadow = true; gm.receiveShadow = true;
+      hut.add(gm);
+    }
+
+    // Corner logs
+    const logGeo = new THREE.CylinderGeometry(0.24, 0.24, 4.2, 10);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const l = new THREE.Mesh(logGeo, darkWood);
+      l.position.set(sx * HUT.w / 2, 2.2, sz * HUT.d / 2);
+      l.castShadow = true; hut.add(l);
+    }
+
+    // Roof slabs with thick snow caps (ridge at x=0,y=6.8, eaves at x=±5.0,y=4.1)
+    const halfSpan = 5.0, drop = 2.7;
+    const slopeLen = Math.hypot(halfSpan, drop);
+    const slopeAng = Math.atan2(drop, halfSpan);
+    for (const side of [-1, 1]) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.22, HUT.d + 1.6), roofMat);
+      slab.position.set(side * halfSpan * 0.5, 4.1 + drop * 0.5, 0);
+      slab.rotation.z = -side * slopeAng;
+      slab.castShadow = true; slab.receiveShadow = true; hut.add(slab);
+
+      const snowSlab = new THREE.Mesh(new THREE.BoxGeometry(slopeLen + 0.06, 0.3, HUT.d + 1.7), snowMat);
+      snowSlab.position.set(side * halfSpan * 0.5, 4.1 + drop * 0.5 + 0.25, 0);
+      snowSlab.rotation.z = -side * slopeAng;
+      snowSlab.castShadow = true; snowSlab.receiveShadow = true; hut.add(snowSlab);
+    }
+    // Ridge snow cap
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.35, HUT.d + 1.8), snowMat);
+    ridge.position.set(0, 4.1 + drop + 0.12, 0); ridge.castShadow = true; hut.add(ridge);
+
+    // Open doorway on west wall facing pad + slid-open wooden door
+    const doorOpen = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.2), new THREE.MeshBasicMaterial({ color: 0x2a180b }));
+    doorOpen.rotation.y = -Math.PI / 2;
+    doorOpen.position.set(-HUT.w / 2 - 0.09, 1.65, 0); hut.add(doorOpen);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 1.2), darkWood);
+    door.position.set(-HUT.w / 2 - 0.15, 1.65, -1.25); hut.add(door);
+    const winFrameMat = darkWood;
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xffc86b });
+    const glowHaloMat = new THREE.MeshBasicMaterial({ color: 0xffaa44, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false });
+
+    function addWindow(x, y, z, ry, w, h) {
+      const g = new THREE.Group();
+      g.position.set(x, y, z); g.rotation.y = ry;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, h + 0.24, 0.12), winFrameMat);
+      g.add(frame);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glowMat);
+      pane.position.z = 0.07; g.add(pane);
+      const barV = new THREE.Mesh(new THREE.BoxGeometry(0.07, h, 0.05), winFrameMat); barV.position.z = 0.09; g.add(barV);
+      const barH = new THREE.Mesh(new THREE.BoxGeometry(w, 0.07, 0.05), winFrameMat); barH.position.z = 0.09; g.add(barH);
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(w * 2.1, h * 2.1), glowHaloMat);
+      halo.position.z = 0.12; g.add(halo);
+      hut.add(g);
+    }
+    addWindow(-HUT.w / 2 - 0.06, 2.3, -2.1, -Math.PI / 2, 1.2, 1.1);
+    addWindow(-HUT.w / 2 - 0.06, 2.3, 2.1, -Math.PI / 2, 1.2, 1.1);
+    addWindow(-2.2, 2.3, HUT.d / 2 + 0.06, 0, 1.3, 1.1);
+    addWindow(2.2, 2.3, HUT.d / 2 + 0.06, 0, 1.3, 1.1);
+    addWindow(0, 5.1, -HUT.d / 2 - 0.06, Math.PI, 1.0, 0.9);
+    addWindow(0, 5.1, HUT.d / 2 + 0.06, 0, 1.0, 0.9);
+    addWindow(HUT.w / 2 + 0.06, 2.3, 0, Math.PI / 2, 1.4, 1.1);
+
+    // Warm light spilling out onto snow
+    const warmLight = new THREE.PointLight(0xffa645, 38, 36, 1.7);
+    warmLight.position.set(-HUT.w / 2 - 2.5, 2.8, 0);
+    hut.add(warmLight);
+
+    // Lanterns beside door
+    for (const zOff of [-1.0, 1.0]) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.22), glowMat);
+      l.position.set(-HUT.w / 2 - 0.2, 2.7, zOff); hut.add(l);
+    }
+
+    // Stone chimney on roof
+    const stoneTex = makeNoiseTexture(128, 150, 60, true);
+    stoneTex.colorSpace = THREE.SRGBColorSpace;
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.2, 1.15), new THREE.MeshStandardMaterial({ color: 0x77706c, roughness: 0.95, bumpMap: stoneTex, bumpScale: 0.1 }));
+    chim.position.set(1.9, 6.4, -1.6); chim.castShadow = true; chim.receiveShadow = true; hut.add(chim);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.24, 1.45), new THREE.MeshStandardMaterial({ color: 0x4c4744 }));
+    cap.position.set(1.9, 8.55, -1.6); cap.castShadow = true; hut.add(cap);
+    chimneyTop.set(HUT.x + 1.9, HUT.baseY + 8.75, HUT.z - 1.6);
+
+    // Woodpile & small porch
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 3.6), darkWood);
+    porch.position.set(-HUT.w / 2 - 1.0, 0.6, 0); porch.receiveShadow = true; hut.add(porch);
+    const logParts = [];
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 5 - r; k++) {
+      logParts.push({ geo: new THREE.CylinderGeometry(0.16, 0.16, 1.4, 8), matrix: M(HUT.x + HUT.w / 2 + 1.0, HUT.baseY + 0.2 + r * 0.28, HUT.z - 1.6 + k * 0.32 + r * 0.16, Math.PI / 2, 0, 0), color: 0x7a4f2b });
+    }
+    const wp = new THREE.Mesh(mergeParts(logParts), vcMat);
+    wp.castShadow = true; wp.receiveShadow = true; scene.add(wp);
+  })();
+
+  // Windsock
+  const windsockPivot = new THREE.Group();
+  const windsockCloth = new THREE.Group();
+  (function buildWindsock() {
+    const gy = ground(WINDSOCK.x, WINDSOCK.z);
+    const grp = new THREE.Group();
+    grp.position.set(WINDSOCK.x, gy, WINDSOCK.z);
+    scene.add(grp);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 6.5, 10), new THREE.MeshStandardMaterial({ color: 0xd8dde4, metalness: 0.5, roughness: 0.4 }));
+    pole.position.y = 3.25; pole.castShadow = true; grp.add(pole);
+    windsockPivot.position.y = 6.45;
+    grp.add(windsockPivot);
+
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const ctx = c.getContext('2d');
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#ff5a14' : '#f7f7f2';
+      ctx.fillRect(i * 52, 0, 52, 64);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sockGeo = new THREE.CylinderGeometry(0.19, 0.38, 2.7, 16, 4, true);
+    // Cylinder top radius 0.19 (small end) -> put small end at far +Z, wide at origin
+    sockGeo.translate(0, -1.35, 0);
+    sockGeo.rotateX(-Math.PI / 2); // local -Y -> +Z? check: rotateX(-PI/2): y'=z, z'=-y. (0,-1.35,0)->(0,0,+1.35). Good, small end at +Z!
+    const sockMat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.8 });
+    const sock = new THREE.Mesh(sockGeo, sockMat);
+    sock.castShadow = true;
+    windsockCloth.add(sock);
+    windsockCloth.rotation.x = 0.5;
+    windsockPivot.add(windsockCloth);
+  })();
+
+  // Trees & boulders (with spatial grid for helicopter collision)
+  const trees = [];
+  const treeGrid = new Map();
+  const TREE_CELL = 20;
+  function treeKey(cx, cz) { return cx * 1000 + cz; }
+  function addTreeToGrid(idx, tx, tz) {
+    const cx = Math.floor(tx / TREE_CELL), cz = Math.floor(tz / TREE_CELL);
+    const k = treeKey(cx, cz);
+    let arr = treeGrid.get(k);
+    if (!arr) { arr = []; treeGrid.set(k, arr); }
+    arr.push(idx);
+  }
+
+  (function buildTreesAndRocks() {
+    const parts = [];
+    // Trunk
+    parts.push({ geo: new THREE.CylinderGeometry(0.16, 0.28, 2.2, 7), matrix: M(0, 1.1, 0, 0, 0, 0), color: 0x4a3220 });
+    // 3 snow-dusted foliage cones
+    const cGreen = new THREE.Color(0x153c28), cGreenLight = new THREE.Color(0x24553a), cSnow = new THREE.Color(0xf2f7fd);
+    const cones = [
+      { r: 2.5, h: 4.4, y: 3.4 },
+      { r: 1.95, h: 4.0, y: 5.4 },
+      { r: 1.3, h: 3.5, y: 7.4 }
+    ];
+    for (const c of cones) {
+      parts.push({
+        geo: new THREE.ConeGeometry(c.r, c.h, 9),
+        matrix: M(0, c.y, 0, 0, 0, 0),
+        colorFn: (x, y, z, out) => {
+          const localH = clamp((y - (c.y - c.h * 0.5)) / c.h, 0, 1);
+          const r = Math.hypot(x, z) / c.r;
+          out.copy(cGreen).lerp(cGreenLight, localH * 0.6);
+          const snowAmt = clamp((localH - 0.58) * 2.0 + (1 - r) * 0.12 + vnoise(x * 3.5, z * 3.5) * 0.22 - 0.05, 0, 1) * 0.88;
+          out.lerp(cSnow, snowAmt);
+        }
+      });
+    }
+    const treeGeo = mergeParts(parts);
+
+    const placements = [];
+    for (let i = 0; i < 9000 && placements.length < 1250; i++) {
+      const x = (srand() * 2 - 1) * 295;
+      const z = (srand() * 2 - 1) * 295;
+      const y = ground(x, z);
+      if (y > 118 || y < 12.5) continue; // treeline & valley floor rules
+      // Avoid steep rock faces
+      const gx = (ground(x + 1.5, z) - ground(x - 1.5, z)) / 3;
+      const gz = (ground(x, z + 1.5) - ground(x, z - 1.5)) / 3;
+      const slope = Math.hypot(gx, gz);
+      if (slope > 0.85) continue;
+      // Keep clear of meadow/pad/hut, hiker sites, ledge and gully
+      if (Math.hypot(x - 12, z - 60) < 45) continue;
+      if (Math.hypot(x - SITE1.x, z - SITE1.z) < 46) continue;
+      if (Math.abs(x - LEDGE.x) < 30 && z > LEDGE.z - 32 && z < LEDGE.z + 34) continue;
+      if (z > -72 && z < 38 && Math.abs(x - gullyCenterX(z)) < 22) continue;
+      // Random clumping noise for natural forest patches
+      if (vnoise(x * 0.03, z * 0.03) < -0.25) continue;
+      const scale = 0.78 + srand() * 0.65;
+      placements.push({ x, y, z, scale, rot: srand() * Math.PI * 2, h: 9.2 * scale });
+    }
+
+    const inst = new THREE.InstancedMesh(treeGeo, vcMat, placements.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
+    placements.forEach((t, i) => {
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rot);
+      sc.set(t.scale, t.scale, t.scale);
+      pv.set(t.x, t.y - 0.15, t.z);
+      m4.compose(pv, q, sc);
+      inst.setMatrixAt(i, m4);
+      const idx = trees.length;
+      trees.push({ x: t.x, y: t.y, z: t.z, h: t.h, r: 2.2 * t.scale });
+      addTreeToGrid(idx, t.x, t.z);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    scene.add(inst);
+
+    // Boulders / crag rocks
+    const rockGeo = new THREE.DodecahedronGeometry(1, 1);
+    // Perturb vertices for craggy silhouette
+    const rp = rockGeo.attributes.position;
+    for (let i = 0; i < rp.count; i++) {
+      const vx = rp.getX(i), vy = rp.getY(i), vz = rp.getZ(i);
+      const s = 1 + vnoise(vx * 2.5 + vx * 5, vz * 2.5 + vy * 3) * 0.22;
+      rp.setXYZ(i, vx * s, vy * s * 0.78, vz * s);
+    }
+    rockGeo.computeVertexNormals();
+    const rockPlacements = [];
+    for (let i = 0; i < 3000 && rockPlacements.length < 420; i++) {
+      const x = (srand() * 2 - 1) * 292;
+      const z = (srand() * 2 - 1) * 292;
+      const y = ground(x, z);
+      if (y < 13 || y > 215) continue;
+      if (Math.hypot(x - 12, z - 60) < 40) continue;
+      if (Math.hypot(x - SITE1.x, z - SITE1.z) < 44) continue;
+      if (Math.abs(x - LEDGE.x) < 26 && z > LEDGE.z - 26 && z < LEDGE.z + 26) continue;
+      if (z > -65 && z < 35 && Math.abs(x - gullyCenterX(z)) < 14) continue;
+      const s = 0.8 + srand() * 2.8;
+      rockPlacements.push({ x, y: y - s * 0.25, z, s, ry: srand() * 6.28 });
+    }
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x625c5e, roughness: 0.95, bumpMap: rockNoiseTex, bumpScale: 0.15 });
+    const rInst = new THREE.InstancedMesh(rockGeo, rockMat, rockPlacements.length);
+    rockPlacements.forEach((r, i) => {
+      q.setFromEuler(new THREE.Euler(0, r.ry, (srand() - 0.5) * 0.3));
+      sc.set(r.s * 1.2, r.s * 0.85, r.s);
+      pv.set(r.x, r.y, r.z);
+      m4.compose(pv, q, sc);
+      rInst.setMatrixAt(i, m4);
+    });
+    rInst.instanceMatrix.needsUpdate = true;
+    rInst.castShadow = true;
+    rInst.receiveShadow = true;
+    rInst.frustumCulled = false;
+    scene.add(rInst);
+  })();
+
+  // Clouds (merged puff clusters drifting with wind)
+  const cloudGroups = [];
+  (function buildClouds() {
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, emissive: 0xbba298, emissiveIntensity: 0.65, transparent: true, opacity: 0.92 });
+    for (let i = 0; i < 30; i++) {
+      const parts = [];
+      const puffs = 7 + Math.floor(srand() * 7);
+      const span = 28 + srand() * 40;
+      for (let k = 0; k < puffs; k++) {
+        const r = 11 + srand() * 15;
+        const ox = (srand() * 2 - 1) * span;
+        const oz = (srand() * 2 - 1) * span * 0.6;
+        const oy = (srand() * 2 - 1) * 4 + Math.max(0, 8 - Math.hypot(ox, oz) * 0.15);
+        parts.push({ geo: new THREE.SphereGeometry(r, 14, 10), matrix: M(ox, oy, oz, 0, srand() * 3, 0, 1.35, 0.55, 1.0), color: 0xffffff });
+      }
+      const m = new THREE.Mesh(mergeParts(parts), cloudMat);
+      const angle = (i / 30) * Math.PI * 2 + srand() * 0.3;
+      const rad = 220 + srand() * 1050;
+      const x = Math.cos(angle) * rad, z = Math.sin(angle) * rad;
+      const y = 235 + srand() * 120 + (Math.hypot(x, z) < 420 ? 35 : 0);
+      m.position.set(x, y, z);
+      scene.add(m);
+      cloudGroups.push({ mesh: m, baseX: x, baseZ: z, y, phase: srand() * 100 });
+    }
+  })();
+
+  // ============================================================
+  // RESCUE HELICOPTER MODEL (red, turning rotors)
+  // ============================================================
+  // Small procedural environment map for glossy helicopter paint, glass and steel hook
+  const envTex = (function () {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'varying vec3 vP; void main(){ vec3 d = normalize(vP); float h = d.y; vec3 c = mix(vec3(0.55,0.42,0.36), vec3(0.35,0.58,1.0), smoothstep(-0.05, 0.55, h)); c = mix(c, vec3(1.2,0.75,0.4), 1.0 - smoothstep(0.0, 0.35, abs(h))); c += vec3(3.0, 2.2, 1.2) * pow(max(dot(d, normalize(vec3(-0.8, 0.3, 0.52))), 0.0), 48.0); gl_FragColor = vec4(c, 1.0); }'
+    }));
+    envScene.add(envSky);
+    const rt = pmrem.fromScene(envScene, 0.03);
+    pmrem.dispose();
+    return rt.texture;
+  })();
+
+  const heliGroup = new THREE.Group();
+  const mainRotor = new THREE.Group();
+  const tailRotor = new THREE.Group();
+  const rotorBlurTex = (function () {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+    g.addColorStop(0, 'rgba(30,34,42,0.0)');
+    g.addColorStop(0.15, 'rgba(30,34,42,0.35)');
+    g.addColorStop(0.55, 'rgba(30,34,42,0.55)');
+    g.addColorStop(0.92, 'rgba(30,34,42,0.45)');
+    g.addColorStop(1, 'rgba(30,34,42,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c);
+    return t;
+  })();
+  const rotorBlurMat = new THREE.MeshBasicMaterial({ map: rotorBlurTex, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+  let heliMats = [];
+  const heliMaterials = {
+    red: new THREE.MeshStandardMaterial({ color: 0xc20b14, roughness: 0.34, metalness: 0.08, envMap: envTex, envMapIntensity: 0.32 }),
+    darkRed: new THREE.MeshStandardMaterial({ color: 0x8e0910, roughness: 0.4, metalness: 0.1, envMap: envTex, envMapIntensity: 0.3 }),
+    white: new THREE.MeshStandardMaterial({ color: 0xf6f7f9, roughness: 0.32, metalness: 0.1, envMap: envTex, envMapIntensity: 0.4 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x262a31, roughness: 0.5, metalness: 0.3, envMap: envTex, envMapIntensity: 0.5 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x122c44, roughness: 0.1, metalness: 0.3, envMap: envTex, envMapIntensity: 0.55 }),
+    yellow: new THREE.MeshStandardMaterial({ color: 0xf7c61f, roughness: 0.4, envMap: envTex, envMapIntensity: 0.5 }),
+    steel: new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.3, metalness: 0.45, envMap: envTex, envMapIntensity: 1.0 })
+  };
+
+  (function buildHeli() {
+    const hm = heliMaterials;
+    function add(geo, mat, x, y, z, rx, ry, rz, sx, sy, sz, shadow) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x || 0, y || 0, z || 0);
+      m.rotation.set(rx || 0, ry || 0, rz || 0);
+      if (sx !== undefined) m.scale.set(sx, sy, sz);
+      m.castShadow = shadow !== false;
+      m.receiveShadow = true;
+      heliGroup.add(m);
+      return m;
+    }
+    // Main cabin (nose toward -Z)
+    add(new THREE.SphereGeometry(1.5, 28, 20), hm.red, 0, 0.05, -0.2, 0, 0, 0, 1.05, 0.94, 1.68);
+    add(new THREE.SphereGeometry(1.1, 24, 16), hm.red, 0, -0.38, -1.75, 0, 0, 0, 1.02, 0.78, 1.25);
+    // Wrap-around windshield conforming exactly to cabin ellipsoid on front face
+    add(new THREE.SphereGeometry(1, 28, 18, Math.PI * 1.2, Math.PI * 0.6, Math.PI * 0.22, Math.PI * 0.28), hm.glass, 0, 0.05, -0.2, 0, 0, 0, 1.585, 1.42, 2.535, false);
+    // White rescue stripe & cross on sides
+    for (const s of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.07, 0.26, 2.4), hm.white, s * 1.53, -0.12, 0.1, 0, s * 0.04, 0);
+      add(new THREE.BoxGeometry(0.07, 0.78, 0.25), hm.white, s * 1.52, 0.48, -0.3);
+      add(new THREE.BoxGeometry(0.07, 0.25, 0.78), hm.white, s * 1.52, 0.48, -0.3);
+    }
+    // Sleek rounded engine housing & small dark exhausts on top
+    add(new THREE.SphereGeometry(1, 20, 14), hm.darkRed, 0, 1.26, 0.25, 0, 0, 0, 0.68, 0.4, 1.25);
+    for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.13, 0.15, 0.38, 10), hm.dark, s * 0.4, 1.54, 0.92, Math.PI / 2 - 0.35, 0, 0);
+
+    // Tail boom
+    add(new THREE.CylinderGeometry(0.25, 0.62, 5.7, 16), hm.red, 0, 0.62, 4.15, Math.PI / 2 - 0.095, 0, 0);
+    // Tail stripes
+    add(new THREE.CylinderGeometry(0.39, 0.43, 0.42, 16), hm.white, 0, 0.78, 4.95, Math.PI / 2 - 0.095, 0, 0);
+    add(new THREE.CylinderGeometry(0.34, 0.37, 0.26, 16), hm.white, 0, 0.83, 5.45, Math.PI / 2 - 0.095, 0, 0);
+    // Vertical stabilizer & horizontal stabilizers
+    add(new THREE.BoxGeometry(0.17, 2.05, 0.95), hm.red, 0, 1.32, 6.85, 0.18, 0, 0);
+    add(new THREE.BoxGeometry(0.19, 0.35, 0.98), hm.yellow, 0, 2.25, 6.68, 0.18, 0, 0);
+    add(new THREE.BoxGeometry(2.7, 0.09, 0.58), hm.red, 0, 0.66, 5.5);
+
+    // Skids (bottom at y = -1.9)
+    const skidMat = hm.dark;
+    for (const s of [-1, 1]) {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 1.38, -1.5, -2.75),
+        new THREE.Vector3(s * 1.38, -1.84, -2.4),
+        new THREE.Vector3(s * 1.38, -1.84, -0.5),
+        new THREE.Vector3(s * 1.38, -1.84, 1.95)
+      ]);
+      const tube = new THREE.TubeGeometry(curve, 24, 0.085, 8, false);
+      add(tube, skidMat, 0, 0, 0);
+      for (const z of [-1.25, 1.05]) {
+        const strut = new THREE.CylinderGeometry(0.065, 0.065, 1.3, 8);
+        add(strut, skidMat, s * 1.18, -1.28, z, 0, 0, s * 0.4);
+      }
+    }
+
+    // Belly winch housing
+    add(new THREE.BoxGeometry(0.62, 0.44, 0.75), hm.steel, 0, -1.05, -0.15);
+
+    // Navigation lights (emissive)
+    const navR = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff2222 }));
+    navR.position.set(1.6, 0.25, -0.8); heliGroup.add(navR);
+    const navG = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0x33ff55 }));
+    navG.position.set(-1.6, 0.25, -0.8); heliGroup.add(navG);
+    const strobeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), strobeMat);
+    strobe.position.set(0, 2.45, 6.6); heliGroup.add(strobe);
+    heliGroup.userData.strobeMat = strobeMat;
+
+    // Searchlight cone under nose
+    const beamGeo = new THREE.ConeGeometry(3.4, 16, 24, 1, true);
+    beamGeo.translate(0, -8, 0);
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff2cc, transparent: true, opacity: 0.012, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.position.set(0, -1.0, -1.8); beam.rotation.x = -0.35;
+    heliGroup.add(beam);
+
+    // Main rotor
+    mainRotor.position.set(0, 2.02, 0);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.35, 12), hm.steel);
+    mainRotor.add(hub);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.55, 10), hm.steel);
+    mast.position.set(0, -0.2, 0); mainRotor.add(mast);
+    for (let i = 0; i < 4; i++) {
+      const bg = new THREE.Group();
+      bg.rotation.y = i * Math.PI / 2;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(5.25, 0.055, 0.34), hm.dark);
+      blade.position.x = 2.82;
+      blade.castShadow = true;
+      bg.add(blade);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.35), hm.yellow);
+      tip.position.x = 5.38; bg.add(tip);
+      mainRotor.add(bg);
+    }
+    const blur = new THREE.Mesh(new THREE.CircleGeometry(5.55, 48), rotorBlurMat);
+    blur.rotation.x = -Math.PI / 2; blur.position.y = 0.03;
+    mainRotor.add(blur);
+    heliGroup.add(mainRotor);
+
+    // Tail rotor on left side of fin (spins around X)
+    tailRotor.position.set(-0.28, 1.32, 6.85);
+    for (let i = 0; i < 2; i++) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.75, 0.18), i === 0 ? hm.yellow : hm.dark);
+      b.rotation.x = i * Math.PI / 2;
+      tailRotor.add(b);
+    }
+    heliGroup.add(tailRotor);
+
+    scene.add(heliGroup);
+    const set = new Set();
+    heliGroup.traverse(o => {
+      if (o.isMesh && o.material && o.material !== rotorBlurMat && o.material !== beamMat && !o.material.userData.isNav) {
+        set.add(o.material);
+      }
+    });
+    heliMats = Array.from(set);
+    heliMats.forEach(m => { m.userData.origOpacity = m.opacity; m.userData.origTrans = m.transparent; });
+  })();
+
+  // ============================================================
+  // HIKERS (bright clothes, wave, articulated)
+  // ============================================================
+  const HAND_HEIGHT = 1.80; // hands above feet when holding hook
+  const HIKER_TETHER = 0.35; // strap length from hook to hands
+  const hikers = [];
+
+  function makeHikerMesh(jacket, pants, pack, hat) {
+    const root = new THREE.Group();
+    // Body merged: torso, head, hat, backpack
+    const bodyParts = [
+      { geo: new THREE.BoxGeometry(0.54, 0.64, 0.34), matrix: M(0, 1.08, 0), color: jacket },
+      { geo: new THREE.SphereGeometry(0.17, 12, 10), matrix: M(0, 1.55, 0.02), color: 0xf0c097 },
+      { geo: new THREE.SphereGeometry(0.178, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), matrix: M(0, 1.59, 0.01), color: hat },
+      { geo: new THREE.CylinderGeometry(0.06, 0.06, 0.1, 8), matrix: M(0, 1.79, 0.01), color: hat },
+      { geo: new THREE.BoxGeometry(0.38, 0.5, 0.24), matrix: M(0, 1.12, -0.25), color: pack },
+      { geo: new THREE.BoxGeometry(0.4, 0.08, 0.26), matrix: M(0, 1.39, -0.25), color: 0x222222 }
+    ];
+    const body = new THREE.Mesh(mergeParts(bodyParts), vcMat);
+    body.castShadow = true;
+    root.add(body);
+
+    function limb(w, h, d, colMain, colEnd, px, py, pz, endOffsetY) {
+      const g = new THREE.Group();
+      g.position.set(px, py, pz);
+      const parts = [
+        { geo: new THREE.BoxGeometry(w, h, d), matrix: M(0, -h / 2, 0), color: colMain },
+        { geo: new THREE.BoxGeometry(w * 1.08, 0.14, d * 1.25), matrix: M(0, -h - 0.03, endOffsetY || 0.03), color: colEnd }
+      ];
+      const m = new THREE.Mesh(mergeParts(parts), vcMat);
+      m.castShadow = true;
+      g.add(m);
+      root.add(g);
+      return g;
+    }
+    const legL = limb(0.19, 0.72, 0.22, pants, 0x1d1d22, -0.14, 0.76, 0, 0.05);
+    const legR = limb(0.19, 0.72, 0.22, pants, 0x1d1d22, 0.14, 0.76, 0, 0.05);
+    const armL = limb(0.14, 0.56, 0.15, jacket, 0x262626, -0.34, 1.33, 0, 0.0);
+    const armR = limb(0.14, 0.56, 0.15, jacket, 0x262626, 0.34, 1.33, 0, 0.0);
+    scene.add(root);
+    return { root, legL, legR, armL, armR };
+  }
+
+  function initHikersData() {
+    const defs = [
+      { name: 'Hiker 1', x: SITE1.x, z: SITE1.z, jacket: 0xff6200, pants: 0x1b3f7a, pack: 0xe01b24, hat: 0xffe000 },
+      { name: 'Hiker 2', x: LEDGE.x, z: LEDGE.z, jacket: 0xdcff00, pants: 0x222b45, pack: 0xff4d00, hat: 0xff2a8a },
+      { name: 'Hiker 3', x: gullyCenterX(GULLY.z), z: GULLY.z, jacket: 0x00e5ff, pants: 0x2c313c, pack: 0xffcf00, hat: 0xff2222 }
+    ];
+    defs.forEach((d, i) => {
+      const gy = ground(d.x, d.z);
+      const rig = makeHikerMesh(d.jacket, d.pants, d.pack, d.hat);
+      hikers.push({
+        idx: i, name: d.name,
+        homeX: d.x, homeZ: d.z,
+        x: d.x, y: gy, z: d.z, // feet position
+        state: 'waiting',
+        rig,
+        falling: false, fallVel: new THREE.Vector3(),
+        groundTimer: 0, grabCooldown: 0,
+        walking: false, walkTarget: null, reachedDoor: false,
+        phase: i * 2.1
+      });
+    });
+  }
+  initHikersData();
+
+  // Flare smoke markers above waiting hikers (small Points clouds)
+  const FLARE_PER_HIKER = 26;
+  const flareCount = FLARE_PER_HIKER * 3;
+  const flarePos = new Float32Array(flareCount * 3);
+  const flareSize = new Float32Array(flareCount);
+  const flareAlpha = new Float32Array(flareCount);
+  const flareAge = new Float32Array(flareCount);
+  for (let i = 0; i < flareCount; i++) flareAge[i] = (i % FLARE_PER_HIKER) / FLARE_PER_HIKER * 4.0;
+
+  // ============================================================
+  // PARTICLE SYSTEMS (chimney smoke, blowing snow, bursts)
+  // ============================================================
+  function makePointsMaterial(extraBlend) {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: extraBlend ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: { uScale: { value: 1000 } },
+      vertexShader: `
+        attribute float aSize;
+        attribute float aAlpha;
+        attribute vec3 aColor;
+        varying float vAlpha;
+        varying vec3 vColor;
+        uniform float uScale;
+        void main() {
+          vAlpha = aAlpha;
+          vColor = aColor;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = clamp(aSize * uScale / max(-mv.z, 0.5), 0.0, 180.0);
+        }
+      `,
+      fragmentShader: `
+        varying float vAlpha;
+        varying vec3 vColor;
+        void main() {
+          vec2 c = gl_PointCoord - vec2(0.5);
+          float d = length(c) * 2.0;
+          float a = smoothstep(1.0, 0.15, d) * vAlpha;
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(vColor, a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `
+    });
+  }
+
+  function makeParticleCloud(count, blend) {
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    const size = new Float32Array(count);
+    const alpha = new Float32Array(count);
+    const color = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) { color[i * 3] = 1; color[i * 3 + 1] = 1; color[i * 3 + 2] = 1; }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(color, 3));
+    const mat = makePointsMaterial(blend);
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    scene.add(pts);
+    return { geo, mat, pos, size, alpha, color, pts, vel: new Float32Array(count * 3), age: new Float32Array(count), life: new Float32Array(count) };
+  }
+
+  // Chimney smoke
+  const SMOKE_N = 85;
+  const smokeSys = makeParticleCloud(SMOKE_N, false);
+  (function initSmoke() {
+    for (let i = 0; i < SMOKE_N; i++) {
+      smokeSys.life[i] = 7.5;
+      smokeSys.age[i] = (i / SMOKE_N) * 7.5;
+    }
+  })();
+
+  // Blowing snow around helicopter/camera
+  const SNOW_N = 1500;
+  const snowSys = makeParticleCloud(SNOW_N, false);
+  const snowBase = new Float32Array(SNOW_N * 3);
+  (function initSnow() {
+    for (let i = 0; i < SNOW_N; i++) {
+      snowBase[i * 3] = (srand() * 2 - 1) * 70;
+      snowBase[i * 3 + 1] = (srand() * 2 - 1) * 32;
+      snowBase[i * 3 + 2] = (srand() * 2 - 1) * 70;
+      snowSys.color[i * 3] = 0.95; snowSys.color[i * 3 + 1] = 0.97; snowSys.color[i * 3 + 2] = 1.0;
+      snowSys.size[i] = 0.18 + srand() * 0.22;
+      snowSys.alpha[i] = 0.24 + srand() * 0.24;
+    }
+    snowSys.geo.attributes.aSize.needsUpdate = true;
+    snowSys.geo.attributes.aAlpha.needsUpdate = true;
+    snowSys.geo.attributes.aColor.needsUpdate = true;
+  })();
+
+  // Burst particles (crash smoke/fire, rescue celebration)
+  const BURST_N = 160;
+  const burstSys = makeParticleCloud(BURST_N, false);
+  let burstCursor = 0;
+  function spawnBurst(x, y, z, count, kind) {
+    for (let k = 0; k < count; k++) {
+      const i = burstCursor;
+      burstCursor = (burstCursor + 1) % BURST_N;
+      burstSys.pos[i * 3] = x + (Math.random() - 0.5) * 2;
+      burstSys.pos[i * 3 + 1] = y + Math.random() * 1.5;
+      burstSys.pos[i * 3 + 2] = z + (Math.random() - 0.5) * 2;
+      const sp = kind === 'fire' ? 9 : 4.5;
+      burstSys.vel[i * 3] = (Math.random() - 0.5) * sp * 2;
+      burstSys.vel[i * 3 + 1] = Math.random() * sp + 2;
+      burstSys.vel[i * 3 + 2] = (Math.random() - 0.5) * sp * 2;
+      burstSys.age[i] = 0;
+      burstSys.life[i] = kind === 'fire' ? 1.4 + Math.random() : 4 + Math.random() * 2;
+      burstSys.size[i] = kind === 'fire' ? 2.5 : 1.6;
+      if (kind === 'fire') {
+        burstSys.color[i * 3] = 1.0; burstSys.color[i * 3 + 1] = 0.38 + Math.random() * 0.3; burstSys.color[i * 3 + 2] = 0.12;
+      } else if (kind === 'confetti') {
+        const cols = [[1, 0.3, 0.25], [0.3, 1, 0.55], [1, 0.85, 0.2], [0.3, 0.75, 1]][k % 4];
+        burstSys.color[i * 3] = cols[0]; burstSys.color[i * 3 + 1] = cols[1]; burstSys.color[i * 3 + 2] = cols[2];
+      } else {
+        burstSys.color[i * 3] = 0.3; burstSys.color[i * 3 + 1] = 0.3; burstSys.color[i * 3 + 2] = 0.32;
+      }
+    }
+    burstSys.geo.attributes.aColor.needsUpdate = true;
+  }
+
+  // Flare points geometry (3 hikers)
+  const flareGeo = new THREE.BufferGeometry();
+  flareGeo.setAttribute('position', new THREE.BufferAttribute(flarePos, 3));
+  flareGeo.setAttribute('aSize', new THREE.BufferAttribute(flareSize, 1));
+  flareGeo.setAttribute('aAlpha', new THREE.BufferAttribute(flareAlpha, 1));
+  (function initFlareCol() {
+    const col = new Float32Array(flareCount * 3);
+    for (let i = 0; i < flareCount; i++) { col[i * 3] = 1.0; col[i * 3 + 1] = 0.48; col[i * 3 + 2] = 0.18; }
+    flareGeo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  })();
+  const flareMat = makePointsMaterial(false);
+  const flarePts = new THREE.Points(flareGeo, flareMat);
+  flarePts.frustumCulled = false;
+  scene.add(flarePts);
+
+  // ============================================================
+  // ROPE & HOOK (custom Verlet physics)
+  // ============================================================
+  const NUM_SEG = 24;
+  const NPTS = NUM_SEG + 1; // 25 points, 0 = winch, NUM_SEG = hook
+  const rp = new Float64Array((NPTS + 1) * 3);   // current positions (rope 0..NUM_SEG, NPTS = hiker hands)
+  const rprev = new Float64Array((NPTS + 1) * 3);
+  const rinvMass = new Float64Array(NPTS + 1);
+  for (let i = 0; i < NPTS; i++) rinvMass[i] = 1.0;
+  rinvMass[NPTS - 1] = 0.45; // heavy steel hook
+  rinvMass[NPTS] = 0.042;    // hiker mass (hands/harness particle)
+
+  let ropeLength = 14;
+  let attachedHiker = null;
+  let grabTimer = 0;
+  let winchX = 0, winchY = 0, winchZ = 0;
+
+  // Thick cable mesh updated in place
+  const ROPE_RADIAL = 6;
+  const ropeGeo = new THREE.BufferGeometry();
+  const ropeVerts = new Float32Array(NPTS * ROPE_RADIAL * 3);
+  (function buildRopeMeshIndices() {
+    const idx = [];
+    for (let i = 0; i < NPTS - 1; i++) {
+      for (let j = 0; j < ROPE_RADIAL; j++) {
+        const a = i * ROPE_RADIAL + j;
+        const b = i * ROPE_RADIAL + (j + 1) % ROPE_RADIAL;
+        const c = (i + 1) * ROPE_RADIAL + j;
+        const d = (i + 1) * ROPE_RADIAL + (j + 1) % ROPE_RADIAL;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    ropeGeo.setAttribute('position', new THREE.BufferAttribute(ropeVerts, 3));
+    ropeGeo.setIndex(idx);
+  })();
+  const ropeMesh = new THREE.Mesh(ropeGeo, new THREE.MeshStandardMaterial({ color: 0x3c4149, roughness: 0.55, metalness: 0.5 }));
+  ropeMesh.frustumCulled = false;
+  ropeMesh.castShadow = true;
+  scene.add(ropeMesh);
+
+  const hookGroup = new THREE.Group();
+  (function buildHook() {
+    const mat = new THREE.MeshStandardMaterial({ color: 0xf2c41f, roughness: 0.32, metalness: 0.35, envMap: envTex, envMapIntensity: 0.8 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0xb5bdc7, roughness: 0.25, metalness: 0.5, envMap: envTex, envMapIntensity: 1.1 });
+    const block = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.3, 10), mat);
+    block.position.y = -0.12; hookGroup.add(block);
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 8, 16, Math.PI * 1.45), steel);
+    torus.position.y = -0.38; torus.rotation.z = Math.PI * 0.78; hookGroup.add(torus);
+    hookGroup.castShadow = true;
+    scene.add(hookGroup);
+  })();
+
+  function updateWinchPos() {
+    // Local (0, -1.26, -0.15) rotated by helicopter attitude
+    heliEuler.set(heli.rotX, heli.heading, heli.rotZ, 'YXZ');
+    _tmpQ.setFromEuler(heliEuler);
+    _tmpV.set(0, -1.26, -0.15).applyQuaternion(_tmpQ);
+    winchX = heli.pos.x + _tmpV.x;
+    winchY = heli.pos.y + _tmpV.y;
+    winchZ = heli.pos.z + _tmpV.z;
+  }
+
+  function resetRopeStraightDown() {
+    updateWinchPos();
+    const segLen = ropeLength / NUM_SEG;
+    for (let i = 0; i < NPTS; i++) {
+      const x = winchX, y = winchY - i * segLen, z = winchZ;
+      rp[i * 3] = x; rp[i * 3 + 1] = y; rp[i * 3 + 2] = z;
+      rprev[i * 3] = x; rprev[i * 3 + 1] = y; rprev[i * 3 + 2] = z;
+    }
+    const hx = rp[(NPTS - 1) * 3], hy = rp[(NPTS - 1) * 3 + 1] - HIKER_TETHER, hz = rp[(NPTS - 1) * 3 + 2];
+    rp[NPTS * 3] = hx; rp[NPTS * 3 + 1] = hy; rp[NPTS * 3 + 2] = hz;
+    rprev[NPTS * 3] = hx; rprev[NPTS * 3 + 1] = hy; rprev[NPTS * 3 + 2] = hz;
+  }
+
+  function pushPointOutOfHut(px, py, pz, out) {
+    // Prefer horizontal push-out for rope/hikers so rope slides off roof edge rather than popping up through it
+    const minX = HUT.x - HUT.w / 2 - 0.25, maxX = HUT.x + HUT.w / 2 + 0.25;
+    const minZ = HUT.z - HUT.d / 2 - 0.25, maxZ = HUT.z + HUT.d / 2 + 0.25;
+    const minY = HUT.baseY, maxY = HUT.baseY + 6.95;
+    if (px > minX && px < maxX && pz > minZ && pz < maxZ && py > minY && py < maxY) {
+      const dxl = px - minX, dxr = maxX - px, dzl = pz - minZ, dzr = maxZ - pz;
+      const mH = Math.min(dxl, dxr, dzl, dzr);
+      out.x = px; out.y = py; out.z = pz;
+      if (mH === dxl) out.x = minX;
+      else if (mH === dxr) out.x = maxX;
+      else if (mH === dzl) out.z = minZ;
+      else out.z = maxZ;
+      return true;
+    }
+    return false;
+  }
+
+  // Resolve hiker body (feet to head) against rock walls and ground. Impact speed uses physical pre-step velocity.
+  const _bodyPush = { x: 0, y: 0, z: 0, pushX: 0, pushZ: 0, impact: 0 };
+  function resolveHikerBody(handsX, handsY, handsZ, h, preVx, preVz) {
+    const R = 0.48;
+    const levels = [0.28, 0.95, 1.62];
+    let feetX = handsX, feetZ = handsZ, handsYY = handsY;
+    let totalPushX = 0, totalPushZ = 0;
+    let impactSpeed = 0;
+    const vx = preVx, vz = preVz;
+
+    for (let iter = 0; iter < 4; iter++) {
+      const feetY = handsYY - HAND_HEIGHT;
+      let px = 0, pz = 0;
+      // Center ground check (feet)
+      const gc = surfaceHeight(feetX, feetZ);
+      if (feetY < gc) {
+        handsYY += (gc - feetY);
+      }
+      for (let l = 0; l < 3; l++) {
+        const yS = feetY + levels[l];
+        for (let d = 0; d < 8; d++) {
+          const ang = d * Math.PI / 4;
+          const ux = Math.cos(ang), uz = Math.sin(ang);
+          const g = ground(feetX + ux * R, feetZ + uz * R);
+          if (g > yS) {
+            // Horizontal penetration approx (wall slope high -> smaller push needed)
+            const gdx = (ground(feetX + ux * (R + 1) - 0.5, feetZ + uz * (R + 1) - 0.5) - ground(feetX - ux * 0.5, feetZ - uz * 0.5));
+            const slopeEst = Math.max(2.0, Math.abs(gdx) * 0.7);
+            const pen = Math.min((g - yS) / slopeEst, R * 0.95);
+            px -= ux * pen;
+            pz -= uz * pen;
+          }
+        }
+      }
+      // Hut walls
+      _hutOut.x = feetX; _hutOut.y = feetY + 0.9; _hutOut.z = feetZ;
+      if (pushPointOutOfHut(_hutOut.x, _hutOut.y, _hutOut.z, _hutOut)) {
+        px += (_hutOut.x - feetX) * 1.0;
+        pz += (_hutOut.z - feetZ) * 1.0;
+      }
+
+      const pMag = Math.hypot(px, pz);
+      if (pMag > 0.001) {
+        // Closing speed into wall: push points away from wall -> direction (px, pz)
+        const nx = px / pMag, nz = pz / pMag;
+        const closing = -(vx * nx + vz * nz);
+        if (closing > impactSpeed && pMag > 0.03) impactSpeed = closing;
+        const f = 0.65;
+        feetX += px * f; feetZ += pz * f;
+        handsYY += (iter === 0 ? 0 : 0);
+        totalPushX += px * f; totalPushZ += pz * f;
+      } else {
+        break;
+      }
+    }
+    // Ensure feet above ground at final position
+    const gf = surfaceHeight(feetX, feetZ);
+    if (feetYValue(handsYY) < gf) handsYY = gf + HAND_HEIGHT;
+    _bodyPush.x = feetX; _bodyPush.y = handsYY; _bodyPush.z = feetZ;
+    _bodyPush.pushX = totalPushX; _bodyPush.pushZ = totalPushZ;
+    _bodyPush.impact = impactSpeed;
+    return _bodyPush;
+  }
+  function feetYValue(handsY) { return handsY - HAND_HEIGHT; }
+  const _hutOut = { x: 0, y: 0, z: 0 };
+
+  // ============================================================
+  // GAME STATE, INPUT, AUDIO
+  // ============================================================
+  let phase = 'title'; // "title", "flying", "won", "lost"
+  let endReason = '';
+  let fuel = 100;
+  let savedCount = 0;
+  let flightTime = 0;
+  let ropeCam = false;
+  let crashed = false;
+  let crashVel = new THREE.Vector3();
+  let crashedRotorSpin = 0;
+  let lowFuelBeepTimer = 0;
+
+  const heli = {
+    pos: new THREE.Vector3(0, PAD.y + 22, 86),
+    vel: new THREE.Vector3(),
+    heading: 0,
+    yawRate: 0,
+    rotX: 0, rotZ: 0,
+    holdY: PAD.y + 22,
+    rpm: 1.0,
+    accelF: 0, accelR: 0
+  };
+  const heliEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const _tmpQ = new THREE.Quaternion();
+  const _tmpV = new THREE.Vector3();
+  const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+  const _camLook = new THREE.Vector3(0, 20, 40);
+  const _camPos = new THREE.Vector3(18, 34, 115);
+
+  // Wind
+  let windOverride = false;
+  const fixedWind = { x: 0, z: 0 };
+  const windBase = { x: 2.5, z: 1.2 };
+  const effWind = { x: 2.5, z: 1.2 };
+  let simTime = 0;
+
+  function updateNaturalWind(t) {
+    const speed = 4.2 + 2.2 * Math.sin(t * 0.061) + 1.3 * Math.sin(t * 0.137 + 1.2);
+    const dir = 0.7 + 1.1 * Math.sin(t * 0.043 + 0.4) + 0.35 * Math.cos(t * 0.11);
+    windBase.x = Math.sin(dir) * speed;
+    windBase.z = Math.cos(dir) * speed;
+  }
+
+  function windScaleAt(y) {
+    if (windOverride) return 1.0;
+    // Stronger near summit (y ~ 200m)
+    return 1.0 + clamp((y - 28) / 165, 0, 2.0) * 0.9;
+  }
+  function windXAt(x, y, z) {
+    const s = windScaleAt(y);
+    const gust = windOverride ? 1.0 : (1.0 + 0.16 * Math.sin(simTime * 1.6 + x * 0.045 + z * 0.03));
+    return windBase.x * s * gust;
+  }
+  function windZAt(x, y, z) {
+    const s = windScaleAt(y);
+    const gust = windOverride ? 1.0 : (1.0 + 0.16 * Math.cos(simTime * 1.4 + z * 0.05 - x * 0.02));
+    return windBase.z * s * gust;
+  }
+
+  // Input
+  const keysDown = new Set();
+  function keyId(e) {
+    if (e.code && (e.code.startsWith('Key') || e.code.startsWith('Arrow') || e.code === 'Enter' || e.code === 'Space')) return e.code;
+    const k = e.key || '';
+    if (k === 'Enter') return 'Enter';
+    if (k.startsWith('Arrow')) return k;
+    if (k.length === 1) return 'Key' + k.toUpperCase();
+    return k;
+  }
+  function down() {
+    for (let i = 0; i < arguments.length; i++) if (keysDown.has(arguments[i])) return true;
+    return false;
+  }
+
+  window.addEventListener('keydown', (e) => {
+    const id = keyId(e);
+    keysDown.add(id);
+    if (e.key && e.key.length === 1) keysDown.add('Key' + e.key.toUpperCase());
+    if (id.startsWith('Arrow') || id === 'Space') e.preventDefault();
+
+    if (e.repeat) return;
+    ensureAudio();
+    if (id === 'Enter') {
+      if (phase === 'title') startGame();
+      else if (phase === 'won' || phase === 'lost') startGame();
+    } else if (id === 'KeyR') {
+      if (phase === 'flying' || phase === 'won' || phase === 'lost') startGame();
+    } else if (id === 'KeyC') {
+      if (phase === 'flying') setRopeCam(!ropeCam);
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    const id = keyId(e);
+    keysDown.delete(id);
+    if (e.key && e.key.length === 1) keysDown.delete('Key' + e.key.toUpperCase());
+  });
+  window.addEventListener('blur', () => { keysDown.clear(); });
+  window.addEventListener('pointerdown', () => { ensureAudio(); });
+
+  function setRopeCam(on) {
+    ropeCam = on;
+    heliGroup.visible = !on;
+    document.getElementById('ropeCamBadge').style.display = on ? 'block' : 'none';
+    document.getElementById('crosshair').style.display = on ? 'block' : 'none';
+  }
+
+  // WebAudio synthesised sounds
+  let audioCtx = null, masterGain = null;
+  let rotorNoiseGain, rotorFilter, rotorLFO, rotorLFOGain, rotorWhineOsc, rotorWhineGain, rotorThumpGain;
+  let windSoundGain, windSoundFilter;
+  let winchOsc, winchGain, winchFilter;
+
+  function makeNoiseBuffer(ctx) {
+    const len = ctx.sampleRate * 2;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + w * 0.099046;
+      b1 = 0.963 * b1 + w * 0.2965164;
+      b2 = 0.57 * b2 + w * 1.0526913;
+      d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.16;
+    }
+    return buf;
+  }
+
+  function ensureAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return;
+    }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.55;
+      masterGain.connect(audioCtx.destination);
+
+      const noiseBuf = makeNoiseBuffer(audioCtx);
+      // Rotor chop: noise -> lowpass -> chop gain modulated by LFO
+      const rNoise = audioCtx.createBufferSource();
+      rNoise.buffer = noiseBuf; rNoise.loop = true;
+      rotorFilter = audioCtx.createBiquadFilter();
+      rotorFilter.type = 'lowpass'; rotorFilter.frequency.value = 420; rotorFilter.Q.value = 1.4;
+      rotorNoiseGain = audioCtx.createGain(); rotorNoiseGain.gain.value = 0.5;
+      const rotorOut = audioCtx.createGain(); rotorOut.gain.value = 0.45;
+      rotorLFO = audioCtx.createOscillator(); rotorLFO.type = 'sawtooth'; rotorLFO.frequency.value = 22;
+      rotorLFOGain = audioCtx.createGain(); rotorLFOGain.gain.value = 0.36;
+      const rotorDC = audioCtx.createConstantSource(); rotorDC.offset.value = 0.55;
+      rotorLFO.connect(rotorLFOGain); rotorLFOGain.connect(rotorNoiseGain.gain);
+      rotorDC.connect(rotorNoiseGain.gain);
+      rNoise.connect(rotorFilter); rotorFilter.connect(rotorNoiseGain); rotorNoiseGain.connect(rotorOut); rotorOut.connect(masterGain);
+      rotorThumpGain = rotorOut;
+      rNoise.start(); rotorLFO.start(); rotorDC.start();
+
+      // Turbine whine
+      rotorWhineOsc = audioCtx.createOscillator(); rotorWhineOsc.type = 'sine'; rotorWhineOsc.frequency.value = 980;
+      rotorWhineGain = audioCtx.createGain(); rotorWhineGain.gain.value = 0.018;
+      rotorWhineOsc.connect(rotorWhineGain); rotorWhineGain.connect(masterGain); rotorWhineOsc.start();
+
+      // Wind sound
+      const wNoise = audioCtx.createBufferSource(); wNoise.buffer = noiseBuf; wNoise.loop = true;
+      windSoundFilter = audioCtx.createBiquadFilter(); windSoundFilter.type = 'bandpass'; windSoundFilter.frequency.value = 420; windSoundFilter.Q.value = 1.1;
+      windSoundGain = audioCtx.createGain(); windSoundGain.gain.value = 0.08;
+      wNoise.connect(windSoundFilter); windSoundFilter.connect(windSoundGain); windSoundGain.connect(masterGain);
+      wNoise.start();
+
+      // Winch motor
+      winchOsc = audioCtx.createOscillator(); winchOsc.type = 'sawtooth'; winchOsc.frequency.value = 210;
+      winchFilter = audioCtx.createBiquadFilter(); winchFilter.type = 'bandpass'; winchFilter.frequency.value = 680; winchFilter.Q.value = 2.5;
+      winchGain = audioCtx.createGain(); winchGain.gain.value = 0;
+      winchOsc.connect(winchFilter); winchFilter.connect(winchGain); winchGain.connect(masterGain);
+      winchOsc.start();
+    } catch (err) {
+      audioCtx = null;
+    }
+  }
+
+  function playTone(freq, startOffset, dur, type, vol) {
+    if (!audioCtx) return;
+    try {
+      const t0 = audioCtx.currentTime + startOffset;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol || 0.18, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g); g.connect(masterGain);
+      osc.start(t0); osc.stop(t0 + dur + 0.05);
+    } catch (e) {}
+  }
+
+  function playRescueSound(isFinal) {
+    const notes = isFinal ? [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5] : [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => playTone(f, i * 0.11, 0.55, 'triangle', 0.22));
+  }
+  function playAttachSound() {
+    playTone(330, 0, 0.12, 'square', 0.09);
+    playTone(660, 0.09, 0.18, 'sine', 0.16);
+  }
+  function playSlipSound() {
+    playTone(440, 0, 0.16, 'sawtooth', 0.12);
+    playTone(290, 0.14, 0.28, 'sawtooth', 0.12);
+  }
+  function playCrashSound() {
+    if (!audioCtx) return;
+    try {
+      const t0 = audioCtx.currentTime;
+      const src = audioCtx.createBufferSource(); src.buffer = makeNoiseBuffer(audioCtx);
+      const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(900, t0); f.frequency.exponentialRampToValueAtTime(90, t0 + 1.2);
+      const g = audioCtx.createGain(); g.gain.setValueAtTime(0.7, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 1.4);
+      src.connect(f); f.connect(g); g.connect(masterGain); src.start(t0); src.stop(t0 + 1.5);
+      const osc = audioCtx.createOscillator(); osc.type = 'sine'; osc.frequency.setValueAtTime(130, t0); osc.frequency.exponentialRampToValueAtTime(28, t0 + 1.0);
+      const og = audioCtx.createGain(); og.gain.setValueAtTime(0.5, t0); og.gain.exponentialRampToValueAtTime(0.001, t0 + 1.1);
+      osc.connect(og); og.connect(masterGain); osc.start(t0); osc.stop(t0 + 1.2);
+    } catch (e) {}
+  }
+
+  // ============================================================
+  // GAME FLOW: START / RESET / WIN / LOSE
+  // ============================================================
+  function resetWorldState() {
+    fuel = 100;
+    savedCount = 0;
+    flightTime = 0;
+    crashed = false;
+    crashVel.set(0, 0, 0);
+    endReason = '';
+    attachedHiker = null;
+    grabTimer = 0;
+    ropeLength = 14;
+    windOverride = false;
+    setRopeCam(false);
+
+    heli.pos.set(0, PAD.y + 22, 86);
+    heli.vel.set(0, 0, 0);
+    heli.heading = 0; heli.yawRate = 0;
+    heli.rotX = 0; heli.rotZ = 0;
+    heli.holdY = heli.pos.y;
+    heli.rpm = 1.0;
+    heliEuler.set(0, 0, 0, 'YXZ');
+    heliGroup.rotation.copy(heliEuler);
+    heliGroup.position.copy(heli.pos);
+
+    hikers.forEach((h, i) => {
+      const sx = h.homeX, sz = h.homeZ;
+      h.x = sx; h.z = sz; h.y = ground(sx, sz);
+      h.state = 'waiting';
+      h.falling = false; h.fallVel.set(0, 0, 0);
+      h.grabCooldown = 0; h.groundTimer = 0;
+      h.walking = false; h.reachedDoor = false;
+      h.rig.root.visible = true;
+      h.rig.root.position.set(h.x, h.y, h.z);
+      h.rig.root.rotation.set(0, 0, 0);
+    });
+
+    resetRopeStraightDown();
+    clearToasts();
+    document.getElementById('endOverlay').style.display = 'none';
+  }
+
+  function startGame() {
+    ensureAudio();
+    resetWorldState();
+    phase = 'flying';
+    document.getElementById('titleOverlay').style.display = 'none';
+    document.getElementById('endOverlay').style.display = 'none';
+    document.getElementById('hud').style.display = 'block';
+    // Snap chase camera behind helicopter
+    _camPos.set(heli.pos.x - Math.sin(heli.heading) * -24, heli.pos.y + 9, heli.pos.z + 24);
+    _camPos.set(heli.pos.x + Math.sin(heli.heading) * 24, heli.pos.y + 9, heli.pos.z + Math.cos(heli.heading) * 24);
+    _camLook.copy(heli.pos);
+    showToast('Rescue 3 hikers — follow the arrow to the nearest hiker!', 4.5);
+  }
+
+  function showEndScreen() {
+    const titleEl = document.getElementById('endTitle');
+    const subEl = document.getElementById('endSub');
+    const kicker = document.getElementById('endKicker');
+    if (phase === 'won') {
+      kicker.textContent = 'MISSION ACCOMPLISHED';
+      titleEl.textContent = 'ALL HIKERS SAVED!';
+      titleEl.style.color = '#4dffa6';
+      subEl.textContent = 'Every stranded hiker is safe and warm inside the mountain hut.';
+    } else if (endReason === 'outOfFuel') {
+      kicker.textContent = 'MISSION FAILED';
+      titleEl.textContent = 'OUT OF FUEL';
+      titleEl.style.color = '#ff6b5b';
+      subEl.textContent = 'The tank ran dry and the engine stopped. Watch your fuel gauge!';
+    } else {
+      kicker.textContent = 'MISSION FAILED';
+      titleEl.textContent = 'CRASHED';
+      titleEl.style.color = '#ff6b5b';
+      subEl.textContent = endSubReason || 'The helicopter hit the mountain.';
+    }
+    document.getElementById('endSaved').textContent = savedCount + '/3';
+    document.getElementById('endTime').textContent = fmtTime(flightTime);
+    document.getElementById('endFuel').textContent = Math.max(0, Math.round(fuel)) + '%';
+    document.getElementById('endOverlay').style.display = 'flex';
+  }
+
+  let endSubReason = '';
+  function triggerCrash(reason) {
+    if (phase !== 'flying' || crashed) return;
+    crashed = true;
+    endSubReason = reason || 'The helicopter touched the mountain.';
+    crashVel.copy(heli.vel).multiplyScalar(0.4);
+    endReason = 'crash';
+    phase = 'lost';
+    if (attachedHiker) releaseHiker(attachedHiker, true);
+    setRopeCam(false);
+    spawnBurst(heli.pos.x, heli.pos.y, heli.pos.z, 70, 'fire');
+    spawnBurst(heli.pos.x, heli.pos.y + 1, heli.pos.z, 50, 'smoke');
+    playCrashSound();
+    showEndScreen();
+  }
+
+  function triggerOutOfFuel() {
+    if (phase !== 'flying') return;
+    endReason = 'outOfFuel';
+    phase = 'lost';
+    playSlipSound();
+    showToast('FUEL EMPTY — ENGINE STOPPED!', 6);
+    showEndScreen();
+  }
+
+  function triggerWin() {
+    if (phase !== 'flying') return;
+    phase = 'won';
+    playRescueSound(true);
+    spawnBurst(PAD.x, PAD.y + 2, PAD.z, 80, 'confetti');
+    showEndScreen();
+  }
+
+  // ============================================================
+  // ROPE SIMULATION (Verlet with constraints & collisions)
+  // ============================================================
+  function solveRope(h) {
+    const dt = h;
+    // Winch pay out / reel in
+    const eHeld = down('KeyE');
+    const qHeld = down('KeyQ');
+    let winchMoving = false;
+    if (eHeld && !qHeld) {
+      const nl = Math.min(40, ropeLength + 9.0 * dt);
+      winchMoving = nl > ropeLength + 0.0001;
+      ropeLength = nl;
+    } else if (qHeld && !eHeld) {
+      const nl = Math.max(5, ropeLength - 8.0 * dt);
+      winchMoving = nl < ropeLength - 0.0001;
+      ropeLength = nl;
+    }
+    updateAudioWinch(winchMoving, eHeld, qHeld);
+
+    updateWinchPos();
+    const segLen = ropeLength / NUM_SEG;
+    const N = attachedHiker ? NPTS + 1 : NPTS;
+
+    // Capture physical pre-substep velocity of hiker for accurate impact speed (>6 m/s rule)
+    let hPreVx = 0, hPreVz = 0;
+    if (attachedHiker) {
+      const hb0 = NPTS * 3;
+      hPreVx = (rp[hb0] - rprev[hb0]) / h;
+      hPreVz = (rp[hb0 + 2] - rprev[hb0 + 2]) / h;
+    }
+
+    // Verlet integration of free points (1..N-1)
+    const damp = 0.997;
+    const invH = 1 / h;
+    for (let i = 1; i < N; i++) {
+      const b = i * 3;
+      if (!Number.isFinite(rp[b]) || !Number.isFinite(rp[b + 1]) || !Number.isFinite(rp[b + 2])) {
+        const pb = (i - 1) * 3;
+        rp[b] = rprev[b] = rp[pb]; rp[b + 1] = rprev[b + 1] = rp[pb + 1] - segLen; rp[b + 2] = rprev[b + 2] = rp[pb + 2];
+        continue;
+      }
+      const px = rp[b], py = rp[b + 1], pz = rp[b + 2];
+      let vx = (px - rprev[b]) * invH * damp;
+      let vy = (py - rprev[b + 1]) * invH * damp;
+      let vz = (pz - rprev[b + 2]) * invH * damp;
+
+      const isHikerP = (attachedHiker && i === NPTS);
+      const dragK = isHikerP ? 0.85 : (i === NPTS - 1 ? 0.62 : 0.32);
+      const wx = windXAt(px, py, pz), wz = windZAt(px, py, pz);
+      // Air drag toward wind velocity + gravity (m/s^2 integrated over h)
+      vx += (wx - vx) * dragK * h;
+      vz += (wz - vz) * dragK * h;
+      vy += (-9.81 - vy * 0.15) * h;
+      if (i >= NPTS - 1) {
+        vx += Math.sin(simTime * 3.1 + py * 0.2) * 0.6 * h;
+      }
+
+      rprev[b] = px; rprev[b + 1] = py; rprev[b + 2] = pz;
+      rp[b] = px + vx * h;
+      rp[b + 1] = py + vy * h;
+      rp[b + 2] = pz + vz * h;
+    }
+
+    // Pin point 0 at winch
+    rp[0] = winchX; rp[1] = winchY; rp[2] = winchZ;
+
+    const ITER = 16;
+    for (let it = 0; it < ITER; it++) {
+      rp[0] = winchX; rp[1] = winchY; rp[2] = winchZ;
+      // Alternate direction each iteration for symmetric convergence
+      const forward = (it & 1) === 0;
+      for (let k = 0; k < NUM_SEG; k++) {
+        const i = forward ? k : (NUM_SEG - 1 - k);
+        const a = i * 3, b = (i + 1) * 3;
+        const dx = rp[b] - rp[a], dy = rp[b + 1] - rp[a + 1], dz = rp[b + 2] - rp[a + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        // Cable is strong in tension, very soft in compression (goes slack instead of buckling like a rod)
+        const rawDiff = (d - segLen) / Math.max(d, 0.05);
+        const diff = rawDiff > 0 ? Math.min(rawDiff, 0.5) : Math.max(rawDiff * 0.06, -0.012);
+        const wa = (i === 0) ? 0 : rinvMass[i];
+        const wb = rinvMass[i + 1];
+        const ws = wa + wb;
+        if (ws <= 0) continue;
+        const ca = (wa / ws) * diff, cb = (wb / ws) * diff;
+        rp[a] += dx * ca; rp[a + 1] += dy * ca; rp[a + 2] += dz * ca;
+        rp[b] -= dx * cb; rp[b + 1] -= dy * cb; rp[b + 2] -= dz * cb;
+      }
+
+      // Hiker hands tether to hook
+      if (attachedHiker) {
+        const a = (NPTS - 1) * 3, b = NPTS * 3;
+        const dx = rp[b] - rp[a], dy = rp[b + 1] - rp[a + 1], dz = rp[b + 2] - rp[a + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const diff = clamp((d - HIKER_TETHER) / Math.max(d, 0.05), -0.5, 0.5);
+        const wa = rinvMass[NPTS - 1], wb = rinvMass[NPTS], ws = wa + wb;
+        rp[a] += dx * (wa / ws) * diff; rp[a + 1] += dy * (wa / ws) * diff; rp[a + 2] += dz * (wa / ws) * diff;
+        rp[b] -= dx * (wb / ws) * diff; rp[b + 1] -= dy * (wb / ws) * diff; rp[b + 2] -= dz * (wb / ws) * diff;
+      }
+
+      // Terrain & obstacle collision for rope points: move prev along with position (no velocity injection!)
+      for (let i = 1; i < NPTS; i++) {
+        const b = i * 3;
+        const r = (i === NPTS - 1) ? 0.22 : 0.06;
+        const g = surfaceHeight(rp[b], rp[b + 2]) + r;
+        if (rp[b + 1] < g) {
+          rp[b + 1] = g;
+          // Inelastic normal stop + Coulomb-like tangential friction on contact
+          rprev[b + 1] = g;
+          rprev[b] = lerp(rprev[b], rp[b], 0.45);
+          rprev[b + 2] = lerp(rprev[b + 2], rp[b + 2], 0.45);
+        }
+        if ((it & 3) === 0) {
+          const hu = pushPointOutOfHut(rp[b], rp[b + 1], rp[b + 2], _hutOut);
+          if (hu) {
+            const cdx = _hutOut.x - rp[b], cdz = _hutOut.z - rp[b + 2];
+            rp[b] += cdx; rp[b + 2] += cdz;
+            rprev[b] += cdx; rprev[b + 2] += cdz;
+          }
+        }
+      }
+
+      // Midpoint edge-lift so cable bends over sharp rock lips instead of cutting through
+      if ((it & 1) === 0) {
+        for (let i = 0; i < NUM_SEG; i++) {
+          const a = i * 3, b = (i + 1) * 3;
+          const mx = (rp[a] + rp[b]) * 0.5, mz = (rp[a + 2] + rp[b + 2]) * 0.5;
+          const g = surfaceHeight(mx, mz) + 0.08;
+          const my = (rp[a + 1] + rp[b + 1]) * 0.5;
+          if (my < g) {
+            const lift = (g - my) * 0.55;
+            if (i > 0) rp[a + 1] += lift;
+            rp[b + 1] += lift;
+          }
+        }
+      }
+    }
+
+    // Hiker body collision against walls & rock; apply reaction & true impact check
+    if (attachedHiker) {
+      const hb = NPTS * 3;
+      const beforeX = rp[hb], beforeY = rp[hb + 1], beforeZ = rp[hb + 2];
+      const res = resolveHikerBody(beforeX, beforeY, beforeZ, h, hPreVx, hPreVz);
+      const dx = res.x - beforeX, dz = res.z - beforeZ;
+      rp[hb] = res.x; rp[hb + 1] = res.y; rp[hb + 2] = res.z;
+      // Apply horizontal push partially to hook (rope drapes around rock corners) without energy injection
+      rp[(NPTS - 1) * 3] += dx * 0.45;
+      rp[(NPTS - 1) * 3 + 2] += dz * 0.45;
+      rprev[(NPTS - 1) * 3] += dx * 0.45;
+      rprev[(NPTS - 1) * 3 + 2] += dz * 0.45;
+      // Carry prev along with wall depenetration, plus wall friction (hiker slides, doesn't bounce)
+      rprev[hb] = lerp(rprev[hb] + dx, rp[hb], 0.28);
+      rprev[hb + 2] = lerp(rprev[hb + 2] + dz, rp[hb + 2], 0.28);
+      rprev[hb + 1] += res.y - beforeY;
+      if (res.impact > 6.0) {
+        releaseHiker(attachedHiker, false);
+      }
+    }
+
+    // Velocity clamp pass (prevents runaway whip from large constraint corrections, e.g. after teleport)
+    const maxDisp = 26.0 * h;
+    for (let i = 1; i < N; i++) {
+      const b = i * 3;
+      const dx = rp[b] - rprev[b], dy = rp[b + 1] - rprev[b + 1], dz = rp[b + 2] - rprev[b + 2];
+      const dl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dl > maxDisp) {
+        const s = maxDisp / dl;
+        rprev[b] = rp[b] - dx * s;
+        rprev[b + 1] = rp[b + 1] - dy * s;
+        rprev[b + 2] = rp[b + 2] - dz * s;
+      }
+    }
+
+    // Final strict non-penetration pass (guarantees rope points >= ground)
+    for (let i = 1; i < NPTS; i++) {
+      const b = i * 3;
+      const r = (i === NPTS - 1) ? 0.2 : 0.05;
+      const g = surfaceHeight(rp[b], rp[b + 2]) + r;
+      if (rp[b + 1] < g) rp[b + 1] = g;
+    }
+  }
+
+  function releaseHiker(h, fromCrash) {
+    if (!attachedHiker || attachedHiker !== h) return;
+    const hb = NPTS * 3;
+    const fx = rp[hb], fy = rp[hb + 1] - HAND_HEIGHT, fz = rp[hb + 2];
+    const vx = (rp[hb] - rprev[hb]) * 120, vy = (rp[hb + 1] - rprev[hb + 1]) * 120, vz = (rp[hb + 2] - rprev[hb + 2]) * 120;
+    attachedHiker = null;
+    grabTimer = 0;
+    h.state = 'waiting';
+    h.rig.root.rotation.set(0, h.rig.root.rotation.y, 0);
+    h.falling = true;
+    h.x = fx; h.y = fy; h.z = fz;
+    h.fallVel.set(clamp(vx * 0.55, -14, 14), clamp(vy * 0.4, -18, 2), clamp(vz * 0.55, -14, 14));
+    if (fromCrash) { h.fallVel.y = -2; }
+    h.grabCooldown = 4.0;
+    h.groundTimer = 0;
+    playSlipSound();
+    showToast(h.name + ' lost grip on the hook and is dropping!', 4.2);
+  }
+
+  function deliverHiker(h) {
+    h.state = 'saved';
+    attachedHiker = null;
+    grabTimer = 0;
+    savedCount++;
+    h.falling = false;
+    h.rig.root.rotation.set(0, h.rig.root.rotation.y, 0);
+    h.walking = true;
+    h.reachedDoor = false;
+    h.x = h.rig.root.position.x;
+    h.z = h.rig.root.position.z;
+    h.y = PAD.y;
+    playRescueSound(false);
+    spawnBurst(h.x, PAD.y + 1.2, h.z, 24, 'confetti');
+    showToast('Hiker safe! Saved ' + savedCount + '/3', 4.5);
+    if (savedCount >= 3) {
+      triggerWin();
+    }
+  }
+
+  // Update hikers not hanging (waiting, falling, walking to hut) and hiker visual pose
+  const _upVec = new THREE.Vector3(0, 1, 0);
+  function updateHikers(h, animTime) {
+    for (let i = 0; i < hikers.length; i++) {
+      const hk = hikers[i];
+      if (hk.grabCooldown > 0) hk.grabCooldown = Math.max(0, hk.grabCooldown - h);
+      const rig = hk.rig;
+
+      if (hk === attachedHiker && hk.state === 'hanging') {
+        const hb = NPTS * 3;
+        const fx = rp[hb], fz = rp[hb + 2];
+        let fy = rp[hb + 1] - HAND_HEIGHT;
+        const gs = surfaceHeight(fx, fz);
+        if (fy < gs) fy = gs;
+        hk.x = fx; hk.y = fy; hk.z = fz;
+        rig.root.position.set(fx, fy, fz);
+
+        // Body orientation: tilt along hook direction above hands
+        const dx = rp[(NPTS - 1) * 3] - fx;
+        const dy = rp[(NPTS - 1) * 3 + 1] - (fy + HAND_HEIGHT);
+        const dz = rp[(NPTS - 1) * 3 + 2] - fz;
+        _v1.set(dx, dy, dz).normalize();
+        _tmpQ.setFromUnitVectors(_upVec, _v1);
+        rig.root.quaternion.copy(_tmpQ);
+        // Face helicopter or keep heading
+        rig.armL.rotation.set(0.12, 0, -2.92);
+        rig.armR.rotation.set(0.12, 0, 2.92);
+        rig.legL.rotation.set(0.28 + Math.sin(animTime * 3.1 + i) * 0.12, 0, 0.06);
+        rig.legR.rotation.set(0.14 + Math.cos(animTime * 2.7 + i) * 0.12, 0, -0.06);
+
+        // Check gentle landing on landing pad
+        const distPad = Math.hypot(fx - PAD.x, fz - PAD.z);
+        const feetAbove = fy - PAD.y;
+        const vyH = (rp[hb + 1] - rprev[hb + 1]) / h;
+        const vxH = (rp[hb] - rprev[hb]) / h, vzH = (rp[hb + 2] - rprev[hb + 2]) / h;
+        const hSpeed = Math.hypot(vxH, vzH);
+        if (phase === 'flying' && distPad < PAD.r - 0.2 && feetAbove >= -0.5 && feetAbove < 1.45 && vyH > -3.8 && hSpeed < 4.6) {
+          deliverHiker(hk);
+          continue;
+        }
+      } else if (hk.state === 'saved') {
+        if (hk.walking) {
+          // Walk to hut porch then through door
+          const stage1X = HUT.doorX - 1.4, stage1Z = HUT.doorZ;
+          const targetX = hk.reachedDoor ? HUT.x - 2.2 : (HUT.x - HUT.w / 2 - 0.45);
+          const targetZ = hk.reachedDoor ? HUT.doorZ : HUT.doorZ;
+          const dx = targetX - hk.x, dz = targetZ - hk.z;
+          const d = Math.hypot(dx, dz);
+          const spd = 3.3;
+          if (d > 0.08) {
+            const step = Math.min(d, spd * h);
+            hk.x += dx / d * step; hk.z += dz / d * step;
+            hk.y = lerp(hk.y, ground(hk.x, hk.z) + 0.4, Math.min(1, h * 4));
+            rig.root.rotation.set(0, Math.atan2(dx, dz), 0);
+            hk.walkYaw = Math.atan2(dx, dz);
+            const w = Math.sin(animTime * 9);
+            rig.legL.rotation.set(w * 0.55, 0, 0);
+            rig.legR.rotation.set(-w * 0.55, 0, 0);
+            rig.armL.rotation.set(-w * 0.45, 0, -0.15);
+            rig.armR.rotation.set(w * 0.45, 0, 0.15);
+          } else if (!hk.reachedDoor) {
+            hk.reachedDoor = true;
+            hk.walking = true;
+            rig.root.rotation.set(0, hk.walkYaw || -Math.PI / 2, 0);
+          } else {
+            hk.walking = false;
+            rig.root.visible = false;
+            hk.x = HUT.x - 2.5; hk.z = HUT.doorZ; hk.y = HUT.baseY;
+          }
+          if (hk.reachedDoor && hk.walking) {
+            // On porch / through doorway keep sensible y
+            hk.y = HUT.baseY + 0.72;
+            rig.root.position.set(hk.x, hk.y, hk.z);
+          } else {
+            rig.root.position.set(hk.x, hk.y, hk.z);
+          }
+        } else {
+          rig.root.position.set(hk.x, hk.y, hk.z);
+        }
+      } else {
+        // waiting (possibly falling / landing from slip)
+        if (hk.falling) {
+          hk.fallVel.y -= 9.81 * h;
+          hk.fallVel.x *= Math.exp(-h * 0.4);
+          hk.fallVel.z *= Math.exp(-h * 0.4);
+          hk.x += hk.fallVel.x * h;
+          hk.y += hk.fallVel.y * h;
+          hk.z += hk.fallVel.z * h;
+          // Keep out of walls & slide downhill
+          const g = surfaceHeight(hk.x, hk.z);
+          if (hk.y < g) {
+            hk.y = g;
+            hk.fallVel.y = 0;
+          }
+          // Push away from steep walls around body
+          const gL = ground(hk.x - 0.5, hk.z), gR = ground(hk.x + 0.5, hk.z);
+          const gD = ground(hk.x, hk.z - 0.5), gU = ground(hk.x, hk.z + 0.5);
+          const gx = (gR - gL), gz = (gU - gD);
+          if (Math.hypot(gx, gz) > 0.8) {
+            hk.fallVel.x -= gx * 1.6 * h * 10;
+            hk.fallVel.z -= gz * 1.6 * h * 10;
+          }
+          const speedH = Math.hypot(hk.fallVel.x, hk.fallVel.z);
+          const onG = hk.y <= surfaceHeight(hk.x, hk.z) + 0.05;
+          if (onG && speedH < 1.6) hk.groundTimer += h;
+          else hk.groundTimer = 0;
+          rig.root.rotation.z = clamp(-hk.fallVel.x * 0.04, -0.7, 0.7);
+          if (hk.groundTimer > 0.4 || hk.grabCooldown <= 0.1) {
+            hk.falling = false;
+            hk.x = clamp(hk.x, -290, 290); hk.z = clamp(hk.z, -290, 290);
+            hk.y = ground(hk.x, hk.z);
+            rig.root.rotation.set(0, rig.root.rotation.y, 0);
+          }
+        }
+        rig.root.position.set(hk.x, hk.y, hk.z);
+        // Face helicopter and wave enthusiastically
+        const ang = Math.atan2(heli.pos.x - hk.x, heli.pos.z - hk.z);
+        rig.root.rotation.set(0, lerpAngle(rig.root.rotation.y, ang, Math.min(1, h * 4)), 0);
+        const t = animTime * 8.5 + hk.phase;
+        rig.armR.rotation.set(0, 0, 2.55 + Math.sin(t) * 0.55);
+        rig.armL.rotation.set(0, 0, -0.45 + Math.sin(t * 0.5) * 0.25);
+        if (Math.sin(animTime * 0.8 + hk.phase) > 0.4) {
+          rig.armL.rotation.z = -2.45 + Math.cos(t) * 0.45;
+        }
+        rig.legL.rotation.set(0, 0, 0.03);
+        rig.legR.rotation.set(0, 0, -0.03);
+      }
+    }
+  }
+
+  function lerpAngle(a, b, t) {
+    let d = (b - a) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return a + d * t;
+  }
+
+  function checkHikerGrab(dt) {
+    if (attachedHiker || phase !== 'flying') {
+      grabTimer = 0;
+      return;
+    }
+    const kx = rp[(NPTS - 1) * 3], ky = rp[(NPTS - 1) * 3 + 1], kz = rp[(NPTS - 1) * 3 + 2];
+    let best = null, bestD = Infinity;
+    for (const hk of hikers) {
+      if (hk.state !== 'waiting' || hk.falling || hk.grabCooldown > 0) continue;
+      // Distance from hook to hiker body segment (feet+0.4 to feet+1.75)
+      const y0 = hk.y + 0.4, y1 = hk.y + 1.75;
+      const cy = clamp(ky, y0, y1);
+      const d = Math.hypot(kx - hk.x, ky - cy, kz - hk.z);
+      if (d < 2.0 && d < bestD) { bestD = d; best = hk; }
+    }
+    if (best) {
+      grabTimer += dt;
+      if (grabTimer >= 1.0) {
+        // Attach!
+        attachedHiker = best;
+        best.state = 'hanging';
+        best.falling = false;
+        grabTimer = 0;
+        const hb = NPTS * 3;
+        const handsX = best.x, handsY = best.y + HAND_HEIGHT, handsZ = best.z;
+        rp[hb] = handsX; rp[hb + 1] = handsY; rp[hb + 2] = handsZ;
+        // Inherit hook velocity for smooth catch
+        rprev[hb] = handsX - (rp[(NPTS - 1) * 3] - rprev[(NPTS - 1) * 3]);
+        rprev[hb + 1] = handsY - (rp[(NPTS - 1) * 3 + 1] - rprev[(NPTS - 1) * 3 + 1]);
+        rprev[hb + 2] = handsZ - (rp[(NPTS - 1) * 3 + 2] - rprev[(NPTS - 1) * 3 + 2]);
+        heli.vel.y -= 0.75; // feel the weight!
+        heli.holdY -= 0.5;
+        playAttachSound();
+        showToast(best.name + ' grabbed the hook! Fly to the valley pad (green H).', 5.0);
+      }
+    } else {
+      grabTimer = 0;
+    }
+  }
+
+  // ============================================================
+  // HELICOPTER FLIGHT PHYSICS & COLLISIONS
+  // ============================================================
+  function nearbyTreesHit(px, py, pz, radius, bottomOff, topOff) {
+    const cx = Math.floor(px / TREE_CELL), cz = Math.floor(pz / TREE_CELL);
+    for (let ix = cx - 1; ix <= cx + 1; ix++) {
+      for (let iz = cz - 1; iz <= cz + 1; iz++) {
+        const arr = treeGrid.get(treeKey(ix, iz));
+        if (!arr) continue;
+        for (let k = 0; k < arr.length; k++) {
+          const t = trees[arr[k]];
+          const d = Math.hypot(px - t.x, pz - t.z);
+          if (d < radius + t.r * 0.82) {
+            if (py + topOff > t.y + 0.4 && py - bottomOff < t.y + t.h - 0.6) return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  const HUT_BOXES = [
+    { x: HUT.x, z: HUT.z, hw: HUT.w / 2, hd: HUT.d / 2, y0: HUT.baseY - 0.5, y1: HUT.baseY + 4.2 },          // cabin walls
+    { x: HUT.x, z: HUT.z, hw: 4.85, hd: HUT.d / 2 + 0.75, y0: HUT.baseY + 4.0, y1: HUT.baseY + 7.05 },        // roof & snow cap
+    { x: HUT.x + 1.9, z: HUT.z - 1.6, hw: 0.75, hd: 0.75, y0: HUT.baseY + 5.0, y1: HUT.baseY + 8.85 }         // chimney
+  ];
+  function heliTouchesHut() {
+    const x = heli.pos.x, y = heli.pos.y, z = heli.pos.z;
+    const yBot = y - 1.95, yTop = y + 1.65;
+    const fx = -Math.sin(heli.heading), fz = -Math.cos(heli.heading);
+    const tx = x - fx * 6.8, tz = z - fz * 6.8;
+    for (let i = 0; i < HUT_BOXES.length; i++) {
+      const b = HUT_BOXES[i];
+      // Body & skids cylinder vs box
+      if (yTop > b.y0 && yBot < b.y1) {
+        const cx = clamp(x, b.x - b.hw, b.x + b.hw), cz = clamp(z, b.z - b.hd, b.z + b.hd);
+        if ((cx - x) * (cx - x) + (cz - z) * (cz - z) < 1.95 * 1.95) return true;
+        // Tail boom point
+        const tcx = clamp(tx, b.x - b.hw - 0.3, b.x + b.hw + 0.3), tcz = clamp(tz, b.z - b.hd - 0.3, b.z + b.hd + 0.3);
+        if ((tcx - tx) * (tcx - tx) + (tcz - tz) * (tcz - tz) < 0.01 && y + 0.6 > b.y0 && y - 0.2 < b.y1) return true;
+        // Main rotor disc vs roof/chimney
+        if (b.y1 > y + 1.92 && b.y0 < y + 2.14) {
+          if ((cx - x) * (cx - x) + (cz - z) * (cz - z) < 4.95 * 4.95) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function checkHeliCrashes() {
+    if (phase !== 'flying' || crashed) return;
+    const x = heli.pos.x, y = heli.pos.y, z = heli.pos.z;
+    // Ground / rock contact (skids & belly)
+    if (y - 1.9 < ground(x, z) + 0.04) {
+      triggerCrash('The helicopter touched the ground.');
+      return;
+    }
+    // Perimeter rock check around skids/fuselage
+    for (let a = 0; a < 8; a++) {
+      const ang = a * Math.PI / 4;
+      const px = x + Math.cos(ang) * 2.05, pz = z + Math.sin(ang) * 2.05;
+      if (y - 1.65 < ground(px, pz)) {
+        triggerCrash('The helicopter struck a rock face.');
+        return;
+      }
+      // Main rotor disc hitting rock cliff
+      const rx = x + Math.cos(ang) * 4.95, rz = z + Math.sin(ang) * 4.95;
+      if (y + 1.92 < ground(rx, rz)) {
+        triggerCrash('The main rotor struck rock.');
+        return;
+      }
+    }
+    // Tail boom
+    const fx = -Math.sin(heli.heading), fz = -Math.cos(heli.heading);
+    const tx = x - fx * 6.9, tz = z - fz * 6.9;
+    if (y + 0.2 < ground(tx, tz)) {
+      triggerCrash('The tail boom struck the mountain.');
+      return;
+    }
+
+    // Trees
+    if (nearbyTreesHit(x, y, z, 1.7, 1.8, 1.8)) {
+      triggerCrash('The helicopter hit pine trees.');
+      return;
+    }
+    if (nearbyTreesHit(tx, y + 0.5, tz, 0.5, 1.0, 1.0)) {
+      triggerCrash('The tail rotor struck a tree.');
+      return;
+    }
+    // Rotor into tree tops
+    for (let a = 0; a < 8; a++) {
+      const ang = a * Math.PI / 4 + heli.heading;
+      const rx = x + Math.cos(ang) * 4.9, rz = z + Math.sin(ang) * 4.9;
+      if (nearbyTreesHit(rx, y + 2.02, rz, 0.35, 0.1, 0.1)) {
+        triggerCrash('A rotor blade struck a pine tree.');
+        return;
+      }
+    }
+
+    // Hut collision (body, skids, rotor or tail touching hut)
+    if (heliTouchesHut()) {
+      triggerCrash('The helicopter hit the wooden hut.');
+      return;
+    }
+
+    // Boundary soft containment (600x600 m world)
+    if (Math.abs(x) > 295 || Math.abs(z) > 295) {
+      const push = 9.81 * 1.4 * (1 / 120);
+      if (Math.abs(x) > 295) heli.vel.x -= Math.sign(x) * push;
+      if (Math.abs(z) > 295) heli.vel.z -= Math.sign(z) * push;
+    }
+  }
+
+  function stepHeli(dt) {
+    const laden = attachedHiker ? 1 : 0;
+    const engineOn = fuel > 0 && !crashed;
+
+    if (crashed) {
+      // Post-crash tumbling/settling on terrain
+      heli.rpm = Math.max(0, heli.rpm - dt * 1.2);
+      crashVel.y -= 9.81 * dt;
+      heli.pos.x += crashVel.x * dt;
+      heli.pos.y += crashVel.y * dt;
+      heli.pos.z += crashVel.z * dt;
+      const g = ground(heli.pos.x, heli.pos.z);
+      if (heli.pos.y < g + 1.1) {
+        heli.pos.y = g + 1.1;
+        crashVel.y = Math.abs(crashVel.y) * 0.2;
+        crashVel.x *= Math.exp(-dt * 3.5);
+        crashVel.z *= Math.exp(-dt * 3.5);
+        heli.rotX = lerp(heli.rotX, 0.38, Math.min(1, dt * 2));
+        heli.rotZ = lerp(heli.rotZ, 0.55, Math.min(1, dt * 2));
+      }
+      return;
+    }
+
+    if (!engineOn) {
+      // Engine stopped: rotor spins down and helicopter falls
+      heli.rpm = Math.max(0, heli.rpm - dt * 0.24 - heli.rpm * dt * 0.22);
+      const liftFactor = heli.rpm * heli.rpm;
+      const ay = -9.81 * (1.0 - liftFactor) - heli.vel.y * 0.22;
+      heli.vel.y += ay * dt;
+
+      // Weak residual cyclic authority proportional to rotor rpm
+      const keyUp = down('ArrowUp') ? 1 : 0, keyDown = down('ArrowDown') ? 1 : 0;
+      const fIn = keyUp - keyDown;
+      const fx = -Math.sin(heli.heading), fz = -Math.cos(heli.heading);
+      heli.vel.x += fx * fIn * 4.0 * liftFactor * dt;
+      heli.vel.z += fz * fIn * 4.0 * liftFactor * dt;
+      const wx = windXAt(heli.pos.x, heli.pos.y, heli.pos.z);
+      const wz = windZAt(heli.pos.x, heli.pos.y, heli.pos.z);
+      heli.vel.x += (wx - heli.vel.x) * 0.3 * dt;
+      heli.vel.z += (wz - heli.vel.z) * 0.3 * dt;
+
+      heli.pos.x += heli.vel.x * dt;
+      heli.pos.y += heli.vel.y * dt;
+      heli.pos.z += heli.vel.z * dt;
+
+      heli.rotX = lerp(heli.rotX, 0.32, Math.min(1, dt * 1.2));
+      heli.rotZ = lerp(heli.rotZ, Math.sin(simTime * 1.7) * 0.25, Math.min(1, dt * 2));
+      heli.holdY = heli.pos.y;
+
+      // Ground impact after engine failure = crash
+      if (heli.pos.y - 1.9 < ground(heli.pos.x, heli.pos.z)) {
+        if (phase === 'flying') {
+          triggerCrash('The helicopter crashed after running out of fuel.');
+        } else if (!crashed) {
+          crashed = true;
+          crashVel.copy(heli.vel).multiplyScalar(0.3);
+          spawnBurst(heli.pos.x, heli.pos.y, heli.pos.z, 60, 'fire');
+          spawnBurst(heli.pos.x, heli.pos.y + 1, heli.pos.z, 40, 'smoke');
+          playCrashSound();
+        }
+      }
+      return;
+    }
+
+    // Normal powered flight
+    const keyUp = down('ArrowUp') ? 1 : 0, keyDown = down('ArrowDown') ? 1 : 0;
+    const keyL = down('ArrowLeft') ? 1 : 0, keyR = down('ArrowRight') ? 1 : 0;
+    const keyW = down('KeyW') ? 1 : 0, keyS = down('KeyS') ? 1 : 0;
+
+    const react = laden ? 0.62 : 1.0;
+    const fIn = keyUp - keyDown * 0.8;
+    const targetFwdAcc = fIn * 14.5 * react;
+
+    const fx = -Math.sin(heli.heading), fz = -Math.cos(heli.heading);
+    const rx = Math.cos(heli.heading), rz = -Math.sin(heli.heading);
+    let vx = heli.vel.x, vz = heli.vel.z;
+
+    // Yaw
+    const targetYaw = (keyL - keyR) * (laden ? 0.86 : 1.32);
+    heli.yawRate += (targetYaw - heli.yawRate) * Math.min(1, dt * (laden ? 2.8 : 5.0));
+    heli.heading += heli.yawRate * dt;
+
+    // Wind push
+    const wx = windXAt(heli.pos.x, heli.pos.y, heli.pos.z);
+    const wz = windZAt(heli.pos.x, heli.pos.y, heli.pos.z);
+    const windPush = 0.2;
+
+    // Forward thrust & drag
+    vx += fx * targetFwdAcc * dt;
+    vz += fz * targetFwdAcc * dt;
+    const dragH = (keyUp || keyDown) ? 0.5 : 1.95;
+    vx *= Math.exp(-dragH * dt);
+    vz *= Math.exp(-dragH * dt);
+    vx += (wx - vx) * windPush * dt;
+    vz += (wz - vz) * windPush * dt;
+    heli.vel.x = vx; heli.vel.z = vz;
+
+    // Vertical: W climbs, S descends, none = hold altitude
+    if (keyW && !keyS) {
+      const targetVy = laden ? 4.1 : 9.2;
+      heli.vel.y += (targetVy - heli.vel.y) * Math.min(1, dt * (laden ? 1.7 : 3.2));
+      heli.holdY = heli.pos.y;
+    } else if (keyS && !keyW) {
+      const targetVy = laden ? -6.5 : -10.5;
+      heli.vel.y += (targetVy - heli.vel.y) * Math.min(1, dt * 3.4);
+      heli.holdY = heli.pos.y;
+    } else {
+      // Altitude hold: critically damped spring to holdY, decoupled from wind
+      const err = heli.holdY - heli.pos.y;
+      const ay = err * 3.4 - heli.vel.y * 4.0;
+      heli.vel.y += ay * dt;
+      if (Math.abs(err) < 0.02 && Math.abs(heli.vel.y) < 0.05) { heli.vel.y = 0; heli.pos.y = heli.holdY; }
+    }
+
+    heli.pos.x += heli.vel.x * dt;
+    heli.pos.y += heli.vel.y * dt;
+    heli.pos.z += heli.vel.z * dt;
+
+    // Lean into movements
+    const vF = heli.vel.x * fx + heli.vel.z * fz;
+    const vR = heli.vel.x * rx + heli.vel.z * rz;
+    const targetRotX = clamp(-(targetFwdAcc * 0.019 + vF * 0.009), -0.44, 0.44);
+    const targetRotZ = clamp(heli.yawRate * (0.08 + Math.min(Math.abs(vF) / 22, 1) * 0.16) - vR * 0.004, -0.45, 0.45);
+    heli.rotX = lerp(heli.rotX, targetRotX, Math.min(1, dt * 5.5));
+    heli.rotZ = lerp(heli.rotZ, targetRotZ, Math.min(1, dt * 5.5));
+
+    const targetRpm = 1.0 + (keyW ? 0.06 : 0) + (laden ? 0.04 : 0);
+    heli.rpm = lerp(heli.rpm, targetRpm, Math.min(1, dt * 2));
+
+    // Fuel consumption: 100% lasts 240s hovering; climbing & carrying hiker use more
+    if (phase === 'flying') {
+      let rate = 100 / 240;
+      if (keyW) rate += (100 / 240) * 0.9 * (laden ? 1.35 : 1.0);
+      else if (heli.vel.y > 2.2) rate += (100 / 240) * 0.6 * clamp(heli.vel.y / 9, 0, 1);
+      if (laden) rate *= 1.38;
+      fuel = Math.max(0, fuel - rate * dt);
+      if (fuel <= 0) triggerOutOfFuel();
+    }
+  }
+
+  // ============================================================
+  // ROPE VISUAL & PARTICLE UPDATES
+  // ============================================================
+  function updateRopeVisual() {
+    const rad = 0.045;
+    for (let i = 0; i < NPTS; i++) {
+      const b = i * 3;
+      const bx = (i < NPTS - 1) ? (i + 1) * 3 : b;
+      const ax = (i > 0) ? (i - 1) * 3 : b;
+      let tx = rp[bx] - rp[ax], ty = rp[bx + 1] - rp[ax + 1], tz = rp[bx + 2] - rp[ax + 2];
+      const tl = Math.hypot(tx, ty, tz) || 1;
+      tx /= tl; ty /= tl; tz /= tl;
+      // Normal perpendicular to tangent
+      let nx = -tz, ny = 0, nz = tx;
+      let nl = Math.hypot(nx, ny, nz);
+      if (nl < 0.01) { nx = 1; ny = 0; nz = 0; nl = 1; }
+      nx /= nl; nz /= nl;
+      // Binormal = T x N
+      const ux = ty * nz - tz * ny, uy = tz * nx - tx * nz, uz = tx * ny - ty * nx;
+      for (let j = 0; j < ROPE_RADIAL; j++) {
+        const a = (j / ROPE_RADIAL) * Math.PI * 2;
+        const ca = Math.cos(a) * rad, sa = Math.sin(a) * rad;
+        const vi = (i * ROPE_RADIAL + j) * 3;
+        ropeVerts[vi] = rp[b] + nx * ca + ux * sa;
+        ropeVerts[vi + 1] = rp[b + 1] + ny * ca + uy * sa;
+        ropeVerts[vi + 2] = rp[b + 2] + nz * ca + uz * sa;
+      }
+    }
+    ropeGeo.attributes.position.needsUpdate = true;
+    ropeGeo.computeVertexNormals();
+
+    const kb = (NPTS - 1) * 3, pb = (NPTS - 2) * 3;
+    hookGroup.position.set(rp[kb], rp[kb + 1], rp[kb + 2]);
+    _v1.set(rp[kb] - rp[pb], rp[kb + 1] - rp[pb + 1], rp[kb + 2] - rp[pb + 2]).normalize();
+    _tmpQ.setFromUnitVectors(_upVec, _v1.negate());
+    hookGroup.quaternion.copy(_tmpQ);
+  }
+
+  function updateParticles(dt) {
+    // Chimney smoke
+    for (let i = 0; i < SMOKE_N; i++) {
+      smokeSys.age[i] += dt;
+      if (smokeSys.age[i] >= smokeSys.life[i]) {
+        smokeSys.age[i] = 0;
+        smokeSys.pos[i * 3] = chimneyTop.x + (Math.random() - 0.5) * 0.5;
+        smokeSys.pos[i * 3 + 1] = chimneyTop.y;
+        smokeSys.pos[i * 3 + 2] = chimneyTop.z + (Math.random() - 0.5) * 0.5;
+        smokeSys.vel[i * 3] = (Math.random() - 0.5) * 0.4;
+        smokeSys.vel[i * 3 + 1] = 2.0 + Math.random() * 0.8;
+        smokeSys.vel[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+      }
+      const b = i * 3, t = smokeSys.age[i] / smokeSys.life[i];
+      const wx = windXAt(smokeSys.pos[b], smokeSys.pos[b + 1], smokeSys.pos[b + 2]);
+      const wz = windZAt(smokeSys.pos[b], smokeSys.pos[b + 1], smokeSys.pos[b + 2]);
+      smokeSys.vel[b] = lerp(smokeSys.vel[b], wx * 0.95, Math.min(1, dt * 1.5));
+      smokeSys.vel[b + 2] = lerp(smokeSys.vel[b + 2], wz * 0.95, Math.min(1, dt * 1.5));
+      smokeSys.pos[b] += smokeSys.vel[b] * dt;
+      smokeSys.pos[b + 1] += (smokeSys.vel[b + 1] * (1 - t * 0.7)) * dt;
+      smokeSys.pos[b + 2] += smokeSys.vel[b + 2] * dt;
+      smokeSys.size[i] = 1.9 + t * 10.5;
+      smokeSys.alpha[i] = Math.sin(Math.min(1, t * 4) * Math.PI * 0.5) * (1 - t) * 0.58;
+      const c = 0.78 + t * 0.16;
+      smokeSys.color[b] = c; smokeSys.color[b + 1] = c * 0.97; smokeSys.color[b + 2] = c * 0.95;
+    }
+    smokeSys.geo.attributes.position.needsUpdate = true;
+    smokeSys.geo.attributes.aSize.needsUpdate = true;
+    smokeSys.geo.attributes.aAlpha.needsUpdate = true;
+    smokeSys.geo.attributes.aColor.needsUpdate = true;
+
+    // Blowing snow around camera focus
+    const cx = heli.pos.x, cy = heli.pos.y, cz = heli.pos.z;
+    const boxX = 70, boxY = 32, boxZ = 70;
+    const wX = effWind.x, wZ = effWind.z;
+    const wSpd = Math.hypot(wX, wZ);
+    snowSys.mat.uniforms.uScale.value = window.innerHeight * 0.75;
+    for (let i = 0; i < SNOW_N; i++) {
+      const b = i * 3;
+      let x = snowBase[b] + wX * simTime * 1.6 + Math.sin(simTime * 1.3 + i) * 3.0;
+      let y = snowBase[b + 1] - simTime * (1.8 + wSpd * 0.18) + Math.cos(simTime * 1.7 + i * 0.7) * 1.2;
+      let z = snowBase[b + 2] + wZ * simTime * 1.6 + Math.cos(simTime * 1.1 + i * 1.3) * 3.0;
+      // Wrap around helicopter
+      x = ((x - cx + boxX) % (boxX * 2) + boxX * 2) % (boxX * 2) - boxX + cx;
+      y = ((y - cy + boxY) % (boxY * 2) + boxY * 2) % (boxY * 2) - boxY + cy;
+      z = ((z - cz + boxZ) % (boxZ * 2) + boxZ * 2) % (boxZ * 2) - boxZ + cz;
+      const gy = ground(x, z);
+      snowSys.pos[b] = x;
+      snowSys.pos[b + 1] = y < gy ? y + boxY * 2 : y;
+      snowSys.pos[b + 2] = z;
+    }
+    snowSys.geo.attributes.position.needsUpdate = true;
+
+    // Burst particles
+    for (let i = 0; i < BURST_N; i++) {
+      if (burstSys.life[i] <= 0 || burstSys.age[i] >= burstSys.life[i]) {
+        burstSys.alpha[i] = 0; continue;
+      }
+      burstSys.age[i] += dt;
+      const b = i * 3, t = burstSys.age[i] / burstSys.life[i];
+      burstSys.vel[b + 1] -= (burstSys.life[i] < 2 ? 8.0 : 0.4) * dt;
+      burstSys.vel[b] *= Math.exp(-dt * 1.2);
+      burstSys.vel[b + 2] *= Math.exp(-dt * 1.2);
+      burstSys.pos[b] += (burstSys.vel[b] + effWind.x * 0.4) * dt;
+      burstSys.pos[b + 1] += burstSys.vel[b + 1] * dt;
+      burstSys.pos[b + 2] += (burstSys.vel[b + 2] + effWind.z * 0.4) * dt;
+      burstSys.size[i] += dt * (burstSys.life[i] < 2 ? 3.5 : 2.0);
+      burstSys.alpha[i] = (1 - t) * (burstSys.life[i] < 2 ? 0.85 : 0.65);
+    }
+    burstSys.geo.attributes.position.needsUpdate = true;
+    burstSys.geo.attributes.aSize.needsUpdate = true;
+    burstSys.geo.attributes.aAlpha.needsUpdate = true;
+
+    // Flare smoke from waiting hikers
+    for (let hIdx = 0; hIdx < 3; hIdx++) {
+      const hk = hikers[hIdx];
+      const show = hk.state === 'waiting';
+      for (let k = 0; k < FLARE_PER_HIKER; k++) {
+        const i = hIdx * FLARE_PER_HIKER + k;
+        flareAge[i] += dt;
+        if (flareAge[i] > 3.5) flareAge[i] -= 3.5;
+        const t = flareAge[i] / 3.5;
+        // Analytic advection so particles bend with current wind without state
+        const drift = flareAge[i] * 0.5;
+        const px = hk.x + Math.sin(k * 2.3 + simTime * 0.5) * 0.35 + effWind.x * drift;
+        const py = hk.y + 1.4 + t * 9.5;
+        const pz = hk.z + Math.cos(k * 1.7 + simTime * 0.4) * 0.35 + effWind.z * drift;
+        flarePos[i * 3] = px; flarePos[i * 3 + 1] = py; flarePos[i * 3 + 2] = pz;
+        flareSize[i] = 0.8 + t * 4.5;
+        flareAlpha[i] = show ? (1 - t) * 0.42 : 0;
+      }
+    }
+    flareGeo.attributes.position.needsUpdate = true;
+    flareGeo.attributes.aSize.needsUpdate = true;
+    flareGeo.attributes.aAlpha.needsUpdate = true;
+  }
+
+  // ============================================================
+  // CAMERA
+  // ============================================================
+  let menuCamAngle = 0;
+  function updateCamera(dt) {
+    if (phase === 'title') {
+      menuCamAngle += dt * 0.16;
+      // Position camera west-southwest of heli so helicopter frames right of title card and summit behind
+      const tx = heli.pos.x - 19 + Math.sin(menuCamAngle) * 5.5;
+      const tz = heli.pos.z + 23 + Math.cos(menuCamAngle) * 3;
+      const ty = heli.pos.y + 4.0;
+      _camPos.lerp(_v1.set(tx, ty, tz), Math.min(1, dt * 2.5));
+      // Look past helicopter toward main summit vista
+      _camLook.lerp(_v1.set(heli.pos.x + 16, heli.pos.y + 9, heli.pos.z - 75), Math.min(1, dt * 2.5));
+      camera.position.copy(_camPos);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(_camLook);
+      return;
+    }
+
+    if (ropeCam && phase === 'flying') {
+      // View straight down along the rope line (from above hook along cable direction)
+      const kb = (NPTS - 1) * 3;
+      const hookX = rp[kb], hookY = rp[kb + 1], hookZ = rp[kb + 2];
+      let rxD = hookX - winchX, ryD = hookY - winchY, rzD = hookZ - winchZ;
+      const rl = Math.hypot(rxD, ryD, rzD) || 1;
+      rxD /= rl; ryD /= rl; rzD /= rl;
+      const camDist = clamp(ropeLength + 10, 18, 34);
+      _v1.set(hookX - rxD * camDist, hookY - ryD * camDist, hookZ - rzD * camDist);
+      // Never below terrain
+      const minY = ground(_v1.x, _v1.z) + 5;
+      if (_v1.y < minY) _v1.y = minY;
+      _camPos.lerp(_v1, Math.min(1, dt * 10));
+      camera.position.copy(_camPos);
+      camera.up.set(-Math.sin(heli.heading), 0, -Math.cos(heli.heading));
+      camera.lookAt(hookX + rxD * 8, hookY + ryD * 8, hookZ + rzD * 8);
+      return;
+    }
+
+    // Chase camera (framed so hook and hanging hiker stay visible below helicopter)
+    const fx = -Math.sin(heli.heading), fz = -Math.cos(heli.heading);
+    const dist = 23, height = 10.5;
+    _v1.set(heli.pos.x - fx * dist, heli.pos.y + height, heli.pos.z - fz * dist);
+    _camPos.lerp(_v1, Math.min(1, dt * 4.6));
+
+    _v2.set(heli.pos.x + fx * 5, heli.pos.y - 5.8, heli.pos.z + fz * 5);
+    _camLook.lerp(_v2, Math.min(1, dt * 7.0));
+
+    // Keep camera out of mountain and ensure clear line of sight to heli
+    const samples = 8;
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples; // t=0 at camera, t=1 at heli
+      const sx = lerp(_camPos.x, heli.pos.x, t);
+      const sz = lerp(_camPos.z, heli.pos.z, t);
+      const sy = lerp(_camPos.y, heli.pos.y + 1.0, t);
+      const g = ground(sx, sz) + (i === 0 ? 3.8 : 2.8);
+      if (sy < g) {
+        _camPos.y += (g - sy) / Math.max(1 - t, 0.25);
+      }
+    }
+    const gCam = ground(_camPos.x, _camPos.z) + 3.5;
+    if (_camPos.y < gCam) _camPos.y = gCam;
+
+    camera.position.copy(_camPos);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(_camLook);
+  }
+
+  // ============================================================
+  // HUD & MARKERS
+  // ============================================================
+  const el = id => document.getElementById(id);
+  const ui = {
+    fuelTxt: el('fuelTxt'), fuelBar: el('fuelBar'), savedTxt: el('savedTxt'),
+    timeTxt: el('timeTxt'), windSpeedTxt: el('windSpeedTxt'), windArrowGroup: el('windArrowGroup'),
+    aglTxt: el('aglTxt'), ropeTxt: el('ropeTxt'), ropeBarFill: el('ropeBarFill'),
+    targetArrowGroup: el('targetArrowGroup'), targetLabel: el('targetLabel'), targetDist: el('targetDist'),
+    toastBox: el('toastBox'), contextHint: el('contextHint'), lowFuelWarn: el('lowFuelWarn'),
+    grabRing: el('grabRing'), grabArc: el('grabArc'),
+    pips: Array.from(document.querySelectorAll('#savedPips .pip')),
+    wm: [el('wm0'), el('wm1'), el('wm2')],
+    wmLabels: [el('wm0').querySelector('.wmLabel'), el('wm1').querySelector('.wmLabel'), el('wm2').querySelector('.wmLabel')],
+    wmPad: el('wmPad'), wmPadLabel: el('wmPad').querySelector('.wmLabel')
+  };
+  let toasts = [];
+  function showToast(msg, dur) {
+    toasts.push({ msg, until: simTime + (dur || 3.5) });
+    if (toasts.length > 3) toasts.shift();
+    renderToasts();
+  }
+  function clearToasts() { toasts = []; ui.toastBox.innerHTML = ''; }
+  function renderToasts() {
+    toasts = toasts.filter(t => t.until > simTime);
+    ui.toastBox.innerHTML = toasts.map(t => '<div><span class="toast">' + t.msg + '</span></div>').join('');
+  }
+
+  function fmtTime(s) {
+    const t = Math.max(0, Math.floor(s));
+    const m = Math.floor(t / 60), ss = t % 60;
+    return (m < 10 ? '0' + m : m) + ':' + (ss < 10 ? '0' + ss : ss);
+  }
+
+  const _proj = new THREE.Vector3();
+  function placeMarker(dom, lblEl, wx, wy, wz, label, show) {
+    if (!show) { dom.style.display = 'none'; return; }
+    _proj.set(wx, wy, wz).project(camera);
+    if (_proj.z > 1 || _proj.z < -1) { dom.style.display = 'none'; return; }
+    let sx = (_proj.x * 0.5 + 0.5) * window.innerWidth;
+    let sy = (-_proj.y * 0.5 + 0.5) * window.innerHeight;
+    if (sx < 40 || sx > window.innerWidth - 40 || sy < 40 || sy > window.innerHeight - 40) { dom.style.display = 'none'; return; }
+    // Avoid overlapping HUD panels
+    if ((sx < 350 && sy < 230) || (sx > window.innerWidth - 245 && sy < 250) ||
+        (sx < 320 && sy > window.innerHeight - 155) || (sx > window.innerWidth - 245 && sy > window.innerHeight - 165) ||
+        (Math.abs(sx - window.innerWidth / 2) < 195 && sy > window.innerHeight - 220)) {
+      dom.style.display = 'none';
+      return;
+    }
+    dom.style.display = 'block';
+    dom.style.transform = 'translate3d(' + (sx - 40) + 'px,' + (sy - 20) + 'px,0)';
+    dom.style.width = '80px';
+    if (lblEl.textContent !== label) lblEl.textContent = label;
+  }
+
+  function updateHUD() {
+    ui.fuelTxt.innerHTML = Math.ceil(fuel) + '<span class="unit">%</span>';
+    const fp = clamp(fuel, 0, 100);
+    ui.fuelBar.style.width = fp + '%';
+    ui.fuelBar.style.background = fp < 20 ? 'linear-gradient(90deg,#ff3b3b,#ff7b3b)' : (fp < 40 ? 'linear-gradient(90deg,#ffae00,#ffd84d)' : 'linear-gradient(90deg,#2ee59d,#a8f55a)');
+    ui.lowFuelWarn.style.display = (fuel < 20 && phase === 'flying') ? 'block' : 'none';
+
+    ui.savedTxt.textContent = savedCount + '/3';
+    ui.pips.forEach((p, i) => { p.className = i < savedCount ? 'pip saved' : 'pip'; });
+    ui.timeTxt.textContent = fmtTime(flightTime);
+
+    const agl = Math.max(0, heli.pos.y - 1.9 - ground(heli.pos.x, heli.pos.z));
+    ui.aglTxt.textContent = Math.round(agl);
+    ui.ropeTxt.textContent = ropeLength.toFixed(1);
+    ui.ropeBarFill.style.width = ((ropeLength - 5) / 35 * 100) + '%';
+
+    // Wind: speed and arrow (relative to helicopter nose, arrow shows where wind blows)
+    const windSpd = Math.hypot(effWind.x, effWind.z);
+    ui.windSpeedTxt.innerHTML = windSpd.toFixed(1) + '<span class="unit">m/s</span>';
+    // World wind angle vs heli forward: wind screen angle clockwise from up (nose)
+    // Screen coordinates: +x is right of helicopter. Heli forward = (-sin h, -cos h) in xz.
+    // Right vector on screen when facing forward: local -X? Compute: forward f=(-sin h, -cos h), up y. right = f x up = (fz*0 - 0*1? ) -> cross((fx,0,fz),(0,1,0)) = (-fz, 0, fx).
+    const fx = -Math.sin(heli.heading), fz = -Math.cos(heli.heading);
+    const rX = -fz, rZ = fx;
+    const windRight = effWind.x * rX + effWind.z * rZ;
+    const windFwd = effWind.x * fx + effWind.z * fz;
+    const windAngleDeg = windSpd < 0.2 ? 0 : Math.atan2(windRight, windFwd) * 180 / Math.PI;
+    ui.windArrowGroup.setAttribute('transform', 'rotate(' + windAngleDeg.toFixed(1) + ')');
+
+    // Target: nearest waiting hiker OR hut while a hiker hangs on rope
+    let targetX, targetZ, targetLabel, isPadTarget = false;
+    if (attachedHiker) {
+      // Point to the hut while a hiker hangs on the rope (pad marker shows exact landing spot)
+      targetX = HUT.x; targetZ = HUT.z;
+      isPadTarget = true;
+      targetLabel = 'HUT';
+    } else {
+      let best = null, bestD = Infinity;
+      for (const hk of hikers) {
+        if (hk.state !== 'waiting') continue;
+        const d = Math.hypot(hk.x - heli.pos.x, hk.z - heli.pos.z);
+        if (d < bestD) { bestD = d; best = hk; }
+      }
+      if (best) {
+        targetX = best.x; targetZ = best.z;
+        targetLabel = best.name.toUpperCase();
+      } else {
+        targetX = PAD.x; targetZ = PAD.z; targetLabel = 'HUT';
+      }
+    }
+    // Target arrow relative to helicopter heading (up on dial = straight ahead)
+    const dxT = targetX - heli.pos.x, dzT = targetZ - heli.pos.z;
+    const tgtRight = dxT * rX + dzT * rZ;
+    const tgtFwd = dxT * fx + dzT * fz;
+    const tgtAngle = Math.atan2(tgtRight, tgtFwd) * 180 / Math.PI;
+    ui.targetArrowGroup.setAttribute('transform', 'rotate(' + tgtAngle.toFixed(1) + ')');
+    ui.targetLabel.textContent = targetLabel;
+    ui.targetLabel.style.color = isPadTarget ? '#4dffa6' : '#ffd166';
+    ui.targetArrowGroup.querySelector('polygon').setAttribute('fill', isPadTarget ? '#4dffa6' : '#ffd166');
+    const dist3D = Math.hypot(dxT, heli.pos.y - ground(targetX, targetZ), dzT);
+    ui.targetDist.textContent = Math.round(Math.hypot(dxT, dzT)) + ' m';
+
+    // Context hints
+    let hint = '';
+    if (phase === 'flying') {
+      if (ropeCam) {
+        const kb = (NPTS - 1) * 3;
+        const hookAGL = Math.max(0, rp[kb + 1] - surfaceHeight(rp[kb], rp[kb + 2]));
+        hint = 'ROPE CAM · Hook height above ground: ' + hookAGL.toFixed(1) + ' m · Nose direction is up';
+      } else if (attachedHiker) {
+        const kb = (NPTS - 1) * 3;
+        const feetY = rp[NPTS * 3 + 1] - HAND_HEIGHT;
+        const dPadH = Math.hypot(rp[NPTS * 3] - PAD.x, rp[NPTS * 3 + 2] - PAD.z);
+        if (dPadH < 12) {
+          hint = 'OVER LANDING PAD — lower hiker gently with E until they touch the H (touchdown speed < 3.8 m/s)';
+        } else {
+          hint = 'Hiker on board! Wind pushes them too — land them gently on the yellow H pad in the valley.';
+        }
+      } else if (grabTimer > 0.05) {
+        hint = 'Hook close to hiker — hold steady! ' + Math.round(grabTimer * 100) + '%';
+      } else {
+        hint = '';
+      }
+    }
+    ui.contextHint.textContent = hint;
+
+    // Grab progress ring projected at hook position
+    if (grabTimer > 0.02 && phase === 'flying') {
+      const kb = (NPTS - 1) * 3;
+      _proj.set(rp[kb], rp[kb + 1] - 0.3, rp[kb + 2]).project(camera);
+      if (_proj.z < 1) {
+        const sx = (_proj.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-_proj.y * 0.5 + 0.5) * window.innerHeight;
+        ui.grabRing.style.display = 'block';
+        ui.grabRing.style.position = 'absolute';
+        ui.grabRing.style.left = sx + 'px';
+        ui.grabRing.style.top = sy + 'px';
+        ui.grabArc.setAttribute('stroke-dashoffset', (188.5 * (1 - clamp(grabTimer, 0, 1))).toFixed(1));
+      } else ui.grabRing.style.display = 'none';
+    } else ui.grabRing.style.display = 'none';
+
+    // World markers
+    hikers.forEach((hk, i) => {
+      const d = Math.round(Math.hypot(hk.x - heli.pos.x, hk.z - heli.pos.z));
+      placeMarker(ui.wm[i], ui.wmLabels[i], hk.x, hk.y + 4.3, hk.z, 'H' + (i + 1) + ' · ' + d + 'm', hk.state === 'waiting' && phase === 'flying');
+    });
+    const showPad = (attachedHiker !== null && phase === 'flying');
+    placeMarker(ui.wmPad, ui.wmPadLabel, PAD.x, PAD.y + 4.5, PAD.z, 'PAD', showPad);
+  }
+
+  // ============================================================
+  // AUDIO PER-FRAME UPDATE
+  // ============================================================
+  let winchActive = false, winchDirUp = false;
+  function updateAudioWinch(active, eHeld, qHeld) {
+    winchActive = active;
+    winchDirUp = qHeld && !eHeld;
+  }
+
+  function updateAudio() {
+    if (!audioCtx) return;
+    if (!Number.isFinite(heli.rpm) || !Number.isFinite(effWind.x) || !Number.isFinite(effWind.z)) return;
+    const t = audioCtx.currentTime;
+    const rpm = heli.rpm;
+    const running = phase !== 'title' || true;
+    if (running) {
+      rotorLFO.frequency.setTargetAtTime(4 + 19 * rpm, t, 0.08);
+      rotorFilter.frequency.setTargetAtTime(140 + 420 * rpm, t, 0.1);
+      const vol = 0.34 * rpm + (crashed ? 0 : 0.02);
+      rotorThumpGain.gain.setTargetAtTime(vol, t, 0.12);
+      rotorWhineOsc.frequency.setTargetAtTime(250 + 850 * rpm, t, 0.15);
+      rotorWhineGain.gain.setTargetAtTime(0.016 * rpm, t, 0.12);
+    }
+    const wSpd = Math.hypot(effWind.x, effWind.z);
+    windSoundGain.gain.setTargetAtTime(clamp(wSpd * 0.016, 0.02, 0.28), t, 0.2);
+    windSoundFilter.frequency.setTargetAtTime(260 + wSpd * 55, t, 0.2);
+    winchGain.gain.setTargetAtTime(winchActive && phase === 'flying' ? 0.055 : 0, t, 0.03);
+    winchOsc.frequency.setTargetAtTime(winchDirUp ? 285 : 195, t, 0.06);
+  }
+
+  // ============================================================
+  // MAIN LOOP
+  // ============================================================
+  let lastTime = performance.now();
+  let acc = 0;
+  const FIXED_DT = 1 / 120;
+
+  resetRopeStraightDown();
+  updateWinchPos();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    let dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > 0.06) dt = 0.06;
+    if (dt < 0) dt = 0.05;
+    simTime += dt;
+
+    if (!windOverride) updateNaturalWind(simTime);
+
+    if (phase === 'title') {
+      // Gentle hover bob on title screen
+      heli.rpm = 1.0;
+      heli.pos.y = PAD.y + 22 + Math.sin(simTime * 1.1) * 0.35;
+      heli.rotZ = Math.sin(simTime * 0.7) * 0.025;
+      heli.rotX = Math.sin(simTime * 0.9) * 0.02;
+      updateWinchPos();
+      // Keep title rope gently hanging straight down following winch
+      const segLen = ropeLength / NUM_SEG;
+      for (let i = 0; i < NPTS; i++) {
+        const k = i * 3;
+        rp[k] = lerp(rp[k], winchX + Math.sin(simTime * 1.2 - i * 0.2) * 0.04 * i * 0.1, Math.min(1, dt * 6));
+        rp[k + 1] = winchY - i * segLen;
+        rp[k + 2] = lerp(rp[k + 2], winchZ, Math.min(1, dt * 6));
+        rprev[k] = rp[k]; rprev[k + 1] = rp[k + 1]; rprev[k + 2] = rp[k + 2];
+      }
+      updateHikers(dt, simTime);
+    } else {
+      // Fixed-timestep physics substeps
+      acc += dt;
+      let steps = 0;
+      while (acc >= FIXED_DT && steps < 8) {
+        if (phase === 'flying') flightTime += FIXED_DT;
+        if (!crashed) {
+          stepHeli(FIXED_DT);
+          solveRope(FIXED_DT);
+          checkHikerGrab(FIXED_DT);
+          updateHikers(FIXED_DT, simTime);
+          if (phase === 'flying') checkHeliCrashes();
+        } else {
+          stepHeli(FIXED_DT);
+          solveRope(FIXED_DT);
+          updateHikers(FIXED_DT, simTime);
+          if (Math.random() < 0.25) spawnBurst(heli.pos.x, heli.pos.y + 0.8, heli.pos.z, 1, 'smoke');
+        }
+        acc -= FIXED_DT;
+        steps++;
+      }
+      if (steps >= 8) acc = 0;
+
+      // Keep winch updated to current heli pose
+      updateWinchPos();
+    }
+
+    // Apply helicopter transform & rotor spin
+    heliGroup.position.copy(heli.pos);
+    heliEuler.set(heli.rotX, heli.heading, heli.rotZ, 'YXZ');
+    heliGroup.rotation.copy(heliEuler);
+    mainRotor.rotation.y += dt * (12 + 30 * heli.rpm);
+    tailRotor.rotation.x += dt * (30 + 80 * heli.rpm);
+    rotorBlurMat.opacity = clamp(heli.rpm * 0.26, 0, 0.32);
+    if (heliGroup.userData.strobeMat) {
+      heliGroup.userData.strobeMat.color.setHex((simTime % 1.2) < 0.08 && !crashed ? 0xffffff : 0x333a44);
+    }
+
+    // Wind for HUD and particles (at helicopter altitude)
+    effWind.x = windXAt(heli.pos.x, heli.pos.y, heli.pos.z);
+    effWind.z = windZAt(heli.pos.x, heli.pos.y, heli.pos.z);
+    if (windOverride) { effWind.x = fixedWind.x; effWind.z = fixedWind.z; }
+
+    // Windsock orientation & droop (points downwind)
+    const wsx = windXAt(WINDSOCK.x, ground(WINDSOCK.x, WINDSOCK.z) + 6.5, WINDSOCK.z);
+    const wsz = windZAt(WINDSOCK.x, ground(WINDSOCK.x, WINDSOCK.z) + 6.5, WINDSOCK.z);
+    const wsSpeed = Math.hypot(wsx, wsz);
+    windsockPivot.rotation.y = Math.atan2(wsx, wsz);
+    const droop = 1.25 - clamp(wsSpeed / 12, 0, 1) * 1.28 + Math.sin(simTime * 15) * 0.05 * clamp(wsSpeed / 8, 0.1, 1);
+    windsockCloth.rotation.x = droop;
+    windsockCloth.scale.z = 0.68 + 0.32 * clamp(wsSpeed / 10, 0, 1);
+
+    // Clouds drift slowly with wind
+    for (let i = 0; i < cloudGroups.length; i++) {
+      const cg = cloudGroups[i];
+      const ox = (cg.baseX + effWind.x * simTime * 0.35) % 2600;
+      const oz = (cg.baseZ + effWind.z * simTime * 0.35) % 2600;
+      cg.mesh.position.set(ox, cg.y + Math.sin(simTime * 0.05 + cg.phase) * 3, oz);
+    }
+
+    updateRopeVisual();
+    updateParticles(dt);
+    updateCamera(dt);
+
+    // Sun shadow frustum follows helicopter (snapped to reduce shimmer)
+    const sxT = Math.round(heli.pos.x / 4) * 4, szT = Math.round(heli.pos.z / 4) * 4;
+    sunLight.target.position.set(sxT, heli.pos.y, szT);
+    sunLight.position.set(sxT + sunDir.x * 380, heli.pos.y + sunDir.y * 380, szT + sunDir.z * 380);
+    sunLight.target.updateMatrixWorld();
+    skyDome.position.copy(camera.position);
+
+    if (phase !== 'title') updateHUD();
+    // Expire toasts on title? clear when none
+    if (toasts.length && toasts[toasts.length - 1].until <= simTime) renderToasts();
+
+    const ptScale = window.innerHeight * renderer.getPixelRatio() * 0.75;
+    smokeSys.mat.uniforms.uScale.value = ptScale;
+    snowSys.mat.uniforms.uScale.value = ptScale;
+    burstSys.mat.uniforms.uScale.value = ptScale;
+    flareMat.uniforms.uScale.value = ptScale;
+
+    updateAudio();
+    renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // ============================================================
+  // TEST API
+  // ============================================================
+  window.rescue = {
+    state() {
+      const pts = [];
+      for (let i = 0; i < NPTS; i++) {
+        const b = i * 3;
+        pts.push({ x: rp[b], y: rp[b + 1], z: rp[b + 2] });
+      }
+      return {
+        phase: phase,
+        fuel: clamp(fuel, 0, 100),
+        saved: savedCount,
+        wind: { x: effWind.x, z: effWind.z },
+        heli: {
+          x: heli.pos.x, y: heli.pos.y, z: heli.pos.z,
+          heading: heli.heading,
+          vx: heli.vel.x, vy: heli.vel.y, vz: heli.vel.z
+        },
+        rope: {
+          length: ropeLength,
+          points: pts
+        },
+        hikers: hikers.map(hk => ({
+          x: hk.x, y: hk.y, z: hk.z, state: hk.state
+        })),
+        pad: { x: PAD.x, y: PAD.y, z: PAD.z }
+      };
+    },
+    ground(x, z) {
+      return ground(x, z);
+    },
+    place(x, z, h) {
+      const g = ground(x, z);
+      heli.pos.set(x, g + h, z);
+      heli.vel.set(0, 0, 0);
+      heli.holdY = heli.pos.y;
+      heli.yawRate = 0; heli.rotX = 0; heli.rotZ = 0;
+      heliGroup.position.copy(heli.pos);
+      heliEuler.set(0, heli.heading, 0, 'YXZ');
+      heliGroup.rotation.copy(heliEuler);
+      if (crashed) {
+        crashed = false; crashVel.set(0, 0, 0);
+        heli.rpm = 1.0; heli.rotX = 0; heli.rotZ = 0;
+      }
+      resetRopeStraightDown();
+      // Also update hanging hiker reported coords immediately
+      if (attachedHiker) {
+        const hk = attachedHiker;
+        hk.x = rp[NPTS * 3];
+        hk.y = rp[NPTS * 3 + 1] - HAND_HEIGHT;
+        hk.z = rp[NPTS * 3 + 2];
+        hk.rig.root.position.set(hk.x, hk.y, hk.z);
+      }
+    },
+    setWind(x, z) {
+      windOverride = true;
+      fixedWind.x = x; fixedWind.z = z;
+      windBase.x = x; windBase.z = z;
+      effWind.x = x; effWind.z = z;
+    },
+    setFuel(p) {
+      fuel = clamp(p, 0, 100);
+      if (fuel <= 0 && phase === 'flying') {
+        triggerOutOfFuel();
+      }
+    }
+  };
+
+  // Initial placement & pre-warm smoke plumes
+  heliGroup.position.copy(heli.pos);
+  for (let i = 0; i < 60; i++) {
+    simTime += 0.12;
+    updateParticles(0.12);
+  }
+  simTime = 0;
+  updateParticles(0.016);
+  updateHikers(0.016, 0);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

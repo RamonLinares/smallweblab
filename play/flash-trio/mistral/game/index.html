@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mountain Rescue</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9eb5c7;color:#fff;font-family:Arial,Helvetica,sans-serif}
+  canvas{display:block} #hud{position:fixed;inset:0;pointer-events:none;user-select:none}
+  .panel{background:linear-gradient(135deg,rgba(10,24,34,.82),rgba(15,35,46,.62));border:1px solid rgba(255,255,255,.22);box-shadow:0 8px 30px rgba(0,0,0,.18);backdrop-filter:blur(5px)}
+  #flight{position:absolute;left:24px;top:22px;width:265px;padding:16px 18px;border-radius:12px}
+  #flight h2{font-size:15px;letter-spacing:2.5px;margin:0 0 13px;color:#ffe3a3;font-weight:800}
+  .row{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin:8px 0;color:#dce8ed}.row b{font-size:15px;color:#fff;font-variant-numeric:tabular-nums}
+  #fuelbar{height:7px;background:rgba(255,255,255,.15);border-radius:5px;overflow:hidden;margin:5px 0 12px}#fuelFill{height:100%;width:100%;background:linear-gradient(90deg,#ffb13b,#ffe89a);transition:width .15s}
+  #windRow{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.15)}#windArrow{display:inline-block;color:#9de7ff;font-size:23px;line-height:20px;margin-right:7px;transition:transform .2s}
+  #nav{position:absolute;right:26px;top:24px;width:190px;padding:15px 17px;border-radius:12px;text-align:center}
+  #navArrow{font-size:52px;line-height:54px;color:#ffe169;text-shadow:0 0 15px rgba(255,210,70,.45);transition:transform .12s}#navLabel{font-size:11px;letter-spacing:1.5px;color:#d7e4e8}#navDist{font-size:18px;font-weight:bold;margin-top:3px}
+  #saved{position:absolute;right:26px;top:184px;width:190px;padding:11px 17px;border-radius:10px;font-size:13px;letter-spacing:1px;display:flex;justify-content:space-between}#saved b{color:#ffe169;font-size:17px}
+  #help{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);padding:9px 17px;border-radius:20px;font-size:12px;letter-spacing:.5px;color:#e5eef1;white-space:nowrap}
+  #cameraMode{position:absolute;bottom:22px;right:25px;font-size:11px;letter-spacing:1.5px;padding:8px 12px;border-radius:8px;color:#d7e7ec}
+  #attach{position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);text-align:center;font-size:12px;letter-spacing:1px;color:#ffe889;opacity:0;transition:opacity .15s}#attachBar{width:130px;height:5px;background:rgba(0,0,0,.4);margin-top:7px;border-radius:4px;overflow:hidden}#attachFill{height:100%;background:#ffe169;width:0}
+  .screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:flex-start;padding-left:9vw;background:linear-gradient(90deg,rgba(5,16,25,.76) 0%,rgba(5,16,25,.35) 45%,rgba(5,16,25,0) 75%);user-select:none}
+  .screen.hidden{display:none}.card{width:520px;padding:38px 42px;border-radius:18px;background:linear-gradient(145deg,rgba(8,24,34,.9),rgba(12,32,42,.72));border:1px solid rgba(255,255,255,.23);box-shadow:0 25px 80px rgba(0,0,0,.35)}
+  .eyebrow{font-size:11px;letter-spacing:4px;color:#ffcf70;font-weight:bold;margin-bottom:12px}.card h1{font-size:58px;line-height:.95;letter-spacing:-2px;margin:0 0 18px;text-transform:uppercase;text-shadow:0 4px 20px rgba(0,0,0,.3)}.card h1 span{color:#ffcf70}
+  .subtitle{font-size:15px;line-height:1.5;color:#d5e3e8;margin-bottom:24px;max-width:410px}.keys{display:grid;grid-template-columns:1fr 1fr;gap:9px 20px;font-size:13px;color:#dce8ec;margin:18px 0 25px}.keys div{display:flex;align-items:center;gap:8px}kbd{display:inline-block;min-width:28px;padding:5px 7px;text-align:center;border:1px solid rgba(255,255,255,.35);border-bottom-width:3px;border-radius:5px;background:rgba(255,255,255,.09);color:#fff;font: bold 11px Arial}
+  .press{font-size:15px;letter-spacing:2px;color:#ffe169;font-weight:bold;animation:pulse 1.8s infinite}.small{font-size:11px;color:#9fb4bd;margin-top:18px;line-height:1.5}@keyframes pulse{50%{opacity:.45}}
+  #end .card{width:470px;text-align:center;margin:auto}#end{justify-content:center;padding:0;background:rgba(5,15,23,.48)}#end h1{font-size:48px}#endStats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:25px 0}#endStats div{padding:14px 5px;background:rgba(255,255,255,.07);border-radius:9px}#endStats b{display:block;font-size:25px;color:#ffe169;margin-bottom:5px}#endStats span{font-size:10px;letter-spacing:1px;color:#c8d8de}
+  #toast{position:absolute;left:50%;top:20%;transform:translateX(-50%);font-size:22px;font-weight:bold;letter-spacing:2px;color:#ffe169;text-shadow:0 2px 12px #000;opacity:0;transition:opacity .3s}
+  @media(max-width:800px){.card{width:90vw;padding:25px}.card h1{font-size:42px}#flight{left:10px;top:10px;transform:scale(.85);transform-origin:top left}#nav{right:10px;top:10px}#help{display:none}}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="flight" class="panel">
+    <h2>MOUNTAIN RESCUE</h2>
+    <div class="row"><span>FUEL</span><b id="fuelText">100%</b></div><div id="fuelbar"><div id="fuelFill"></div></div>
+    <div class="row"><span>HEIGHT AGL</span><b id="heightText">0 m</b></div>
+    <div class="row"><span>ROPE</span><b id="ropeText">12 m</b></div>
+    <div class="row" id="windRow"><span>WIND <span id="windArrow">↑</span></span><b id="windText">0 m/s</b></div>
+    <div class="row"><span>MISSION TIME</span><b id="timeText">0:00</b></div>
+  </div>
+  <div id="nav" class="panel"><div id="navLabel">NEAREST HIKER</div><div id="navArrow">↑</div><div id="navDist">-- m</div></div>
+  <div id="saved" class="panel"><span>HIKERS SAVED</span><b id="savedText">0 / 3</b></div>
+  <div id="help" class="panel">↑↓ FLY &nbsp; ←→ TURN &nbsp; W/S CLIMB &nbsp; E/Q ROPE &nbsp; C CAMERA</div>
+  <div id="cameraMode" class="panel">CHASE CAMERA · C</div>
+  <div id="attach">HOLD HOOK STEADY<div id="attachBar"><div id="attachFill"></div></div></div>
+  <div id="toast"></div>
+</div>
+<div id="title" class="screen">
+  <div class="card"><div class="eyebrow">ALPINE SEARCH &amp; RESCUE</div><h1>Mountain<br><span>Rescue</span></h1>
+    <div class="subtitle">Three hikers are stranded on the mountain. Fly the red rescue helicopter, lower your hook and bring them home before the fuel runs out.</div>
+    <div class="keys"><div><kbd>↑</kbd><kbd>↓</kbd> Fly forward / back</div><div><kbd>←</kbd><kbd>→</kbd> Turn</div><div><kbd>W</kbd><kbd>S</kbd> Climb / descend</div><div><kbd>E</kbd><kbd>Q</kbd> Lower / raise rope</div><div><kbd>C</kbd> Rope camera</div><div><kbd>R</kbd> Restart after mission</div></div>
+    <div class="press">PRESS ENTER TO START</div><div class="small">Hold the hook within 2 m of a hiker for one second.<br>Set them down gently on the marked pad. Avoid rock, trees and the hut.</div>
+  </div>
+</div>
+<div id="end" class="screen hidden"><div class="card"><div class="eyebrow" id="endEyebrow">MISSION COMPLETE</div><h1 id="endTitle">ALL SAFE</h1><div class="subtitle" id="endMessage"></div><div id="endStats"><div><b id="endSaved">0/3</b><span>SAVED</span></div><div><b id="endTime">0:00</b><span>TIME</span></div><div><b id="endFuel">0%</b><span>FUEL LEFT</span></div></div><div class="press">PRESS R TO FLY AGAIN</div></div></div>
+<script src="three.min.js"></script>
+<script>
+'use strict';
+// Mountain Rescue — all geometry, textures and sounds are generated here.
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const TAU=Math.PI*2;
+let seed=1337;
+function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+
+function heightAt(x,z){
+  let h=5+1.1*Math.sin(x*.035)*Math.cos(z*.031);
+  h+=178*Math.exp(-((x+82)*(x+82)+(z+78)*(z+78))/(2*82*82));
+  h+=112*Math.exp(-((x-145)*(x-145)+(z+145)*(z+145))/(2*72*72));
+  h+=90*Math.exp(-((x+185)*(x+185)+(z-120)*(z-120))/(2*70*70));
+  h+=65*Math.exp(-((x-180)*(x-180)+(z-140)*(z-140))/(2*85*85));
+  const mm=clamp((h-12)/85,0,1);
+  h+=mm*(4.8*Math.sin(x*.09+z*.03)+3.1*Math.sin(z*.13-x*.04)+1.8*Math.sin(x*.21+z*.17));
+  h+=mm*(2.5*Math.sin(x*.31+z*.17)+1.55*Math.sin(z*.43-x*.23)+.85*Math.sin(x*.73+z*.51)+2.2*(Math.abs(Math.sin(x*.12+z*.07))-.5));
+  // An open, gently undulating snow field for the first hiker.
+  const d1=Math.hypot(x+38,z-12), m1=1-smooth(13,28,d1);
+  h=lerp(h,86+0.45*Math.sin(x*.18)*Math.cos(z*.15),m1);
+  // A narrow cut ledge: 34 m wall on one side, a steep drop on the other.
+  const zm=smooth(-86,-75,z)*(1-smooth(-39,-29,z));
+  const xm=smooth(-134,-121,x)*(1-smooth(-78,-67,x));
+  if(zm*xm>0){
+    const profile=142-34*smooth(-98,-90,x)+34*(1-smooth(-112,-106,x));
+    h=lerp(h,profile,zm*xm);
+  }
+  // A 20 m wide V-shaped gully, with its floor at the third hiker.
+  const gz=smooth(-184,-173,z)*(1-smooth(-91,-80,z));
+  if(gz>0){const cx=10+.12*(z+132),d=Math.abs(x-cx);h-=22*(1-smooth(3,10,d))*gz;}
+  // The valley station is deliberately flat and safe.
+  const vd=Math.hypot(x-35,z-95),vm=1-smooth(40,92,vd);
+  h=lerp(h,11+.22*Math.sin(x*.04)*Math.cos(z*.035),vm);
+  return h;
+}
+function terrainNormal(x,z){
+  const e=.65,dx=(heightAt(x+e,z)-heightAt(x-e,z))/(2*e),dz=(heightAt(x,z+e)-heightAt(x,z-e))/(2*e);
+  const inv=1/Math.sqrt(1+dx*dx+dz*dz);return {x:-dx*inv,y:inv,z:-dz*inv};
+}
+const PAD={x:20,z:95,y:0};PAD.y=heightAt(PAD.x,PAD.z)+.28;
+const HUT={x:50,z:95,y:heightAt(50,95)};
+const hikerSpecs=[{x:-38,z:12,color:0xff5b35,name:'Orange'},{x:-102,z:-58,color:0x28b9ff,name:'Blue'},{x:10,z:-132,color:0xffd52a,name:'Yellow'}];
+
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0xb8c6cd,.00175);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.15,1400);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.14;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.insertBefore(renderer.domElement,$('hud'));
+
+const hemi=new THREE.HemisphereLight(0xc9e2ff,0x62564a,1.8);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffd0a0,3.45);sun.position.set(-210,155,145);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-260;sun.shadow.camera.right=260;sun.shadow.camera.top=260;sun.shadow.camera.bottom=-260;sun.shadow.camera.near=20;sun.shadow.camera.far=650;sun.shadow.bias=-.00035;sun.shadow.normalBias=.35;scene.add(sun);scene.add(sun.target);
+const fill=new THREE.DirectionalLight(0x91b9e8,.45);fill.position.set(160,90,-180);scene.add(fill);
+
+// Late-afternoon gradient sky.
+const sky=new THREE.Mesh(new THREE.SphereGeometry(950,32,18),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color(0x638bb5)},horizon:{value:new THREE.Color(0xf3c6a0)},low:{value:new THREE.Color(0xd9d7cb)}},vertexShader:'varying vec3 vP; void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec3 vP;uniform vec3 top;uniform vec3 horizon;uniform vec3 low;void main(){float h=normalize(vP).y;vec3 c=mix(horizon,top,smoothstep(0.0,.65,h));c=mix(low,c,smoothstep(-.25,.05,h));gl_FragColor=vec4(c,1.0);}'}));scene.add(sky);
+function radialTexture(inner,outer){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,inner);r.addColorStop(1,outer);g.fillStyle=r;g.fillRect(0,0,64,64);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
+const sunSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTexture('rgba(255,247,211,1)','rgba(255,190,115,0)'),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));sunSprite.position.set(-430,210,-520);sunSprite.scale.set(95,95,1);scene.add(sunSprite);
+
+// Heightfield mesh, coloured by slope, altitude and procedural variation.
+function buildTerrain(){
+  const n=220,size=600,verts=[],cols=[],uv=[],idx=[],c=new THREE.Color(),rock=new THREE.Color(),snow=new THREE.Color();
+  for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+    const x=-300+size*i/n,z=-300+size*j/n,y=heightAt(x,z);verts.push(x,y,z);uv.push(i/n,j/n);
+    const e=1.2,dx=(heightAt(x+e,z)-heightAt(x-e,z))/(2*e),dz=(heightAt(x,z+e)-heightAt(x,z-e))/(2*e),s=Math.hypot(dx,dz);
+    const variation=.5+.5*Math.sin(x*.37+z*.21)*Math.sin(z*.29-x*.13);
+    rock.setHSL(.075+.025*variation,.10+.06*variation,.25+.12*variation);snow.setHSL(.56,.12+.07*variation,.82+.12*variation);
+    let sn=1-smooth(.48,1.25,s);sn=clamp(sn+(y-145)/180,0,1);c.copy(rock).lerp(snow,sn);cols.push(c.r,c.g,c.b);
+  }
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=j*(n+1)+i,b=a+1,d=(j+1)*(n+1)+i,e=d+1;idx.push(a,d,b,b,d,e);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+  const tc=document.createElement('canvas');tc.width=tc.height=256;const tx=tc.getContext('2d'),im=tx.createImageData(256,256);
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){const k=(y*256+x)*4,v=218+Math.floor(rand()*37)+Math.floor(7*Math.sin(x*.19+y*.07));im.data[k]=v;im.data[k+1]=v;im.data[k+2]=v;im.data[k+3]=255;}tx.putImageData(im,0,0);
+  const texture=new THREE.CanvasTexture(tc);texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(55,55);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  const m=new THREE.MeshStandardMaterial({vertexColors:true,map:texture,roughness:.94,metalness:0});const mesh=new THREE.Mesh(g,m);mesh.receiveShadow=true;mesh.castShadow=true;scene.add(mesh);
+}
+buildTerrain();
+
+const mats={
+  red:new THREE.MeshStandardMaterial({color:0xc92f27,roughness:.58,metalness:.12}),redDark:new THREE.MeshStandardMaterial({color:0x7e1718,roughness:.62}),
+  white:new THREE.MeshStandardMaterial({color:0xf2eee4,roughness:.5}),dark:new THREE.MeshStandardMaterial({color:0x17252c,roughness:.35,metalness:.35}),
+  glass:new THREE.MeshStandardMaterial({color:0x183d51,roughness:.12,metalness:.55}),metal:new THREE.MeshStandardMaterial({color:0x59646a,roughness:.35,metalness:.75}),
+  wood:new THREE.MeshStandardMaterial({color:0x70452b,roughness:.95}),woodLight:new THREE.MeshStandardMaterial({color:0x9a6840,roughness:.9}),
+  glow:new THREE.MeshStandardMaterial({color:0xffd36b,emissive:0xffa51f,emissiveIntensity:2.2,roughness:.4})
+};
+function mesh(geo,mat,parent,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;if(parent)parent.add(m);return m;}
+function box(parent,mat,sx,sy,sz,x=0,y=0,z=0){return mesh(new THREE.BoxGeometry(sx,sy,sz),mat,parent,x,y,z);}
+function cyl(parent,mat,rt,rb,h,x=0,y=0,z=0,seg=12){return mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat,parent,x,y,z);}
+
+// Valley hut, glowing windows, chimney and a marked circular pad.
+const hut=new THREE.Group();hut.position.set(HUT.x,HUT.y,HUT.z);scene.add(hut);
+box(hut,mats.wood,10,6,8,0,3,0);box(hut,mats.woodLight,10.3,.35,8.3,0,.35,0);
+const roofL=box(hut,mats.redDark,6.2,.45,9.4,-2.35,6.65,0);roofL.rotation.z=.55;const roofR=box(hut,mats.redDark,6.2,.45,9.4,2.35,6.65,0);roofR.rotation.z=-.55;
+box(hut,mats.dark,.18,3.6,1.8,-5.08,1.9,0);box(hut,mats.woodLight,.22,.18,2.1,-5.2,3.75,0);
+for(const z of [-2.65,2.65]){box(hut,mats.glow,.12,1.65,1.55,-5.09,3.25,z);box(hut,mats.woodLight,.18,.12,1.8,-5.18,3.25,z);box(hut,mats.woodLight,.18,1.9,.12,-5.18,3.25,z);}
+for(const z of [-2.4,2.4]){box(hut,mats.glow,1.5,1.5,.12,0,3.3,4.04);box(hut,mats.woodLight,1.75,.12,.18,0,3.3,4.12);}
+box(hut,mats.dark,1.25,3.2,1.25,2.2,7.1,1.25);box(hut,mats.metal,1.5,.25,1.5,2.2,8.75,1.25);
+const hutLight=new THREE.PointLight(0xffb34f,32,28,2);hutLight.position.set(-6,3.4,0);hut.add(hutLight);
+const padGroup=new THREE.Group();padGroup.position.set(PAD.x,PAD.y-.18,PAD.z);scene.add(padGroup);
+cyl(padGroup,new THREE.MeshStandardMaterial({color:0x3e4a4d,roughness:.9}),6,6,.36,0,0,0,48);
+const ring=mesh(new THREE.TorusGeometry(5.35,.13,8,64),new THREE.MeshStandardMaterial({color:0xffd34e,emissive:0xffb800,emissiveIntensity:1.1}),padGroup,0,.23,0);ring.rotation.x=Math.PI/2;
+box(padGroup,mats.white,.48,.08,3.5,-1.25,.25,0);box(padGroup,mats.white,.48,.08,3.5,1.25,.25,0);box(padGroup,mats.white,2.5,.08,.48,0,.25,0);
+for(let i=0;i<8;i++){const a=i*TAU/8;const l=mesh(new THREE.SphereGeometry(.13,8,6),mats.glow,padGroup,Math.cos(a)*5.75,.32,Math.sin(a)*5.75);l.castShadow=false;}
+
+// Windsock, aligned to the live wind every frame.
+const sockBase=new THREE.Group();const sockGround=heightAt(30,95);sockBase.position.set(30,sockGround,95);scene.add(sockBase);cyl(sockBase,mats.metal,.09,.12,5.5,0,2.75,0,10);
+const windsock=new THREE.Group();windsock.position.set(0,5.35,0);sockBase.add(windsock);
+for(let i=0;i<4;i++){const m=cyl(windsock,i%2?mats.white:new THREE.MeshStandardMaterial({color:0xff6b22,roughness:.8}),.22+i*.055,.28+i*.055,.75,0,0,.38+i*.75,12);m.rotation.x=Math.PI/2;m.castShadow=false;}
+
+// Instanced pine forest. Tree positions are also used for helicopter collisions.
+const trees=[];
+for(let k=0;k<520&&trees.length<230;k++){
+  const x=(rand()-.5)*570,z=(rand()-.5)*570,y=heightAt(x,z);if(y>112||y<8)continue;
+  const e=1.5,slope=Math.hypot(heightAt(x+e,z)-heightAt(x-e,z),heightAt(x,z+e)-heightAt(x,z-e))/(2*e);if(slope>.85)continue;
+  if(Math.hypot(x-35,z-95)<48||hikerSpecs.some(h=>Math.hypot(x-h.x,z-h.z)<12))continue;
+  trees.push({x,y,z,h:5+rand()*6,r:1.3+rand()*.8});
+}
+const trunkGeo=new THREE.CylinderGeometry(.18,.28,1,7),pineGeo=new THREE.ConeGeometry(1,1,9);
+const trunks=new THREE.InstancedMesh(trunkGeo,new THREE.MeshStandardMaterial({color:0x4b3526,roughness:1}),trees.length);
+const pines=new THREE.InstancedMesh(pineGeo,new THREE.MeshStandardMaterial({color:0x244c3d,roughness:.95}),trees.length*2);
+trunks.castShadow=true;pines.castShadow=true;trunks.receiveShadow=true;pines.receiveShadow=true;scene.add(trunks,pines);
+const dummy=new THREE.Object3D();
+trees.forEach((t,i)=>{dummy.position.set(t.x,t.y+t.h*.25,t.z);dummy.scale.set(1,t.h*.5,1);dummy.rotation.set(0,rand()*TAU,0);dummy.updateMatrix();trunks.setMatrixAt(i,dummy.matrix);
+  for(let j=0;j<2;j++){const s=t.r*(1-j*.28);dummy.position.set(t.x,t.y+t.h*(.48+j*.25),t.z);dummy.scale.set(s,t.h*(.62-j*.12),s);dummy.rotation.set(0,rand()*TAU,0);dummy.updateMatrix();pines.setMatrixAt(i*2+j,dummy.matrix);}}
+);
+// Angular rock outcrops add scale to the steep faces.
+const rockGeo=new THREE.DodecahedronGeometry(1,0),rockMat=new THREE.MeshStandardMaterial({color:0x625e58,roughness:1}),rocks=new THREE.InstancedMesh(rockGeo,rockMat,60);rocks.castShadow=true;rocks.receiveShadow=true;scene.add(rocks);
+for(let i=0;i<60;i++){let x,z,y,slope;do{x=(rand()-.5)*540;z=(rand()-.5)*540;y=heightAt(x,z);slope=Math.hypot(heightAt(x+2,z)-heightAt(x-2,z),heightAt(x,z+2)-heightAt(x,z-2))/4;}while(slope<.8);const s=1+rand()*2.1;dummy.position.set(x,y-s*.42,z);dummy.scale.set(s,s*(.65+rand()*.45),s);dummy.rotation.set(rand()*.5,rand()*TAU,rand()*.5);dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix);}
+
+// Soft procedural cloud sprites; no image assets are loaded.
+const cloudBases=[],cloudSprites=[],cloudTexture=radialTexture('rgba(255,255,255,.9)','rgba(255,255,255,0)');
+for(let i=0;i<12;i++)cloudBases.push({x:(rand()-.5)*680,z:(rand()-.5)*680,y:178+rand()*68});
+for(let i=0;i<26;i++){const b=cloudBases[i%12],mat=new THREE.SpriteMaterial({map:cloudTexture,color:0xfff5e8,transparent:true,opacity:.24+rand()*.13,depthWrite:false});const s=new THREE.Sprite(mat);s.userData={base:b,ox:(rand()-.5)*48,oy:(rand()-.5)*9,oz:(rand()-.5)*20,sx:42+rand()*35,sy:17+rand()*15};scene.add(s);cloudSprites.push(s);}
+
+// Red rescue helicopter, built entirely from primitive geometry.
+const heliGroup=new THREE.Group(),heliVisual=new THREE.Group();heliGroup.add(heliVisual);scene.add(heliGroup);
+const body=mesh(new THREE.SphereGeometry(1,20,14),mats.red,heliVisual,0,0,0);body.scale.set(1.85,1.45,3);
+const glass=mesh(new THREE.SphereGeometry(1,18,12),mats.glass,heliVisual,0,.42,1.55);glass.scale.set(1.68,1.08,1.55);
+box(heliVisual,mats.white,3.72,.25,2.5,0,-.42,.1);box(heliVisual,mats.redDark,.5,.55,4.4,0,.15,-4);
+for(const x of [-1.68,1.68]){const w=box(heliVisual,mats.glass,.07,.72,1.55,x,.48,.85);w.rotation.z=x>0?-.12:.12;}
+const tail=cyl(heliVisual,mats.red,.2,.46,5.4,0,.15,-4.55,12);tail.rotation.x=Math.PI/2;box(heliVisual,mats.white,.48,.1,3.7,0,.43,-4.15);
+box(heliVisual,mats.red,.18,1.9,1.1,0,.95,-7.1).rotation.x=-.25;box(heliVisual,mats.white,2.5,.12,.65,0,.2,-6.35);
+for(const x of [-1.35,1.35]){const skid=cyl(heliVisual,mats.metal,.09,.09,5.2,x,-1.72,.25,10);skid.rotation.x=Math.PI/2;for(const z of [-1.25,1.45]){const strut=cyl(heliVisual,mats.metal,.065,.065,1.15,x*.8,-1.08,z,8);strut.rotation.z=x>0?-.35:.35;}}
+cyl(heliVisual,mats.metal,.12,.15,1.25,0,1.75,-.25,10);
+const rotor=new THREE.Group();rotor.position.set(0,2.42,-.25);heliVisual.add(rotor);cyl(rotor,mats.dark,.3,.3,.28,0,0,0,12);
+for(let i=0;i<4;i++){const b=box(rotor,i%2?mats.dark:mats.metal,5.4,.07,.3,0,.12,0);b.geometry.translate(2.7,0,0);b.rotation.y=i*Math.PI/2;}
+const rotorDisc=mesh(new THREE.CircleGeometry(5.5,48),new THREE.MeshBasicMaterial({color:0xdde8ec,transparent:true,opacity:.045,side:THREE.DoubleSide,depthWrite:false}),rotor,0,.08,0);rotorDisc.rotation.x=-Math.PI/2;rotorDisc.castShadow=false;
+const tailRotor=new THREE.Group();tailRotor.position.set(.3,.8,-7.15);heliVisual.add(tailRotor);for(let i=0;i<3;i++){const b=box(tailRotor,mats.dark,.09,1.85,.14);b.rotation.z=i*Math.PI/3;}
+// Rescue crosses, door seams and antenna.
+for(const x of [-1.84,1.84]){box(heliVisual,mats.white,.06,.72,1.05,x,.02,-.45);box(heliVisual,mats.red,.07,.5,.2,x*1.02,.02,-.45);box(heliVisual,mats.red,.07,.18,.85,x*1.02,.02,-.45);}
+cyl(heliVisual,mats.metal,.025,.025,1.1,0,-1.25,-2.4,6);
+
+// Hikers with articulated waving arms.
+const hikers=hikerSpecs.map((s,i)=>{
+  const g=new THREE.Group();scene.add(g);const jacket=new THREE.MeshStandardMaterial({color:s.color,roughness:.72,emissive:s.color,emissiveIntensity:.08});const pants=new THREE.MeshStandardMaterial({color:0x26333d,roughness:.9});const skin=new THREE.MeshStandardMaterial({color:0xd9a077,roughness:.9});
+  cyl(g,jacket,.38,.48,.95,0,1.35,0,10);mesh(new THREE.SphereGeometry(.29,12,9),skin,g,0,2.12,0);cyl(g,jacket,.31,.34,.18,0,2.39,0,10);
+  const legs=[];for(const x of [-.2,.2]){const p=new THREE.Group();p.position.set(x,.92,0);g.add(p);cyl(p,pants,.13,.15,.85,0,-.42,0,8);box(p,mats.dark,.28,.18,.48,0,-.86,.1);legs.push(p);}
+  const arms=[];for(const x of [-.48,.48]){const p=new THREE.Group();p.position.set(x,1.7,0);g.add(p);const a=cyl(p,jacket,.11,.13,.85,0,-.4,0,8);mesh(new THREE.SphereGeometry(.13,8,6),skin,p,0,-.85,0);arms.push(p);}
+  const marker=mesh(new THREE.OctahedronGeometry(.42),new THREE.MeshStandardMaterial({color:0xffe169,emissive:0xffc400,emissiveIntensity:1.4}),g,0,3.25,0);marker.castShadow=false;
+  const ring=mesh(new THREE.TorusGeometry(1.05,.055,6,28),new THREE.MeshBasicMaterial({color:s.color,transparent:true,opacity:.75}),g,0,.08,0);ring.rotation.x=Math.PI/2;ring.castShadow=false;
+  const y=heightAt(s.x,s.z);g.position.set(s.x,y,s.z);
+  return {x:s.x,y,z:s.z,group:g,state:'waiting',arms,legs,marker,ring,attach:0,cooldown:0,walk:0,walkFrom:null,body:null,index:i};
+});
+
+// Rope: position-based dynamics, with a thick instanced segment renderer.
+const ROPE_N=16;let ropeLength=12;const rope=[];for(let i=0;i<ROPE_N;i++)rope.push({pos:new THREE.Vector3(),vel:new THREE.Vector3(),old:new THREE.Vector3(),normal:null});
+const ropeMesh=new THREE.InstancedMesh(new THREE.CylinderGeometry(.045,.045,1,6),new THREE.MeshStandardMaterial({color:0x292b29,roughness:.8}),ROPE_N-1);ropeMesh.castShadow=true;ropeMesh.frustumCulled=false;scene.add(ropeMesh);
+const hook=new THREE.Group();scene.add(hook);const hookCurve=mesh(new THREE.TorusGeometry(.38,.085,7,18,Math.PI*1.55),mats.metal,hook,0,-.25,0);hookCurve.rotation.z=.35;cyl(hook,mats.metal,.09,.09,.65,0,.15,0,8);mesh(new THREE.SphereGeometry(.13,8,6),mats.glow,hook,0,.48,0);
+hook.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.depthTest=false;o.renderOrder=999;}});
+const topRingHeli=mesh(new THREE.TorusGeometry(2.35,.075,6,40),new THREE.MeshBasicMaterial({color:0xffe169,transparent:true,opacity:.85,depthTest:false}),scene,0,0,0);topRingHeli.rotation.x=Math.PI/2;topRingHeli.renderOrder=998;topRingHeli.visible=false;
+const topRingHook=mesh(new THREE.TorusGeometry(1.05,.09,6,32),new THREE.MeshBasicMaterial({color:0x7de7ff,transparent:true,opacity:.95,depthTest:false}),scene,0,0,0);topRingHook.rotation.x=Math.PI/2;topRingHook.renderOrder=999;topRingHook.visible=false;
+
+const heli={pos:new THREE.Vector3(),vel:new THREE.Vector3(),heading:0,hoverY:0};
+let phase='title',fuel=100,saved=0,elapsed=0,activeHiker=-1,topCamera=false,engineOn=true,winDelay=-1,crashTimer=0;
+let fixedWind=null,wind={x:0,z:0},windAngle=.7,windStrength=3,toastTimer=0;
+const keys={};let audio=null;
+
+function surfaceAt(x,z){let h=heightAt(x,z);if(Math.hypot(x-PAD.x,z-PAD.z)<6)h=Math.max(h,PAD.y);return h;}
+function windAt(y){if(fixedWind)return fixedWind;const f=1+clamp((y-25)/180,0,1.5)*1.25;return {x:Math.cos(windAngle)*windStrength*f,z:Math.sin(windAngle)*windStrength*f};}
+function resetRope(){
+  const a=heli.pos.clone();a.y-=1.75;for(let i=0;i<ROPE_N;i++){const p=rope[i];p.pos.set(a.x,a.y-ropeLength*i/(ROPE_N-1),a.z);p.old.copy(p.pos);p.vel.set(0,0,0);p.normal=null;}
+  if(activeHiker>=0){const h=hikers[activeHiker],end=rope[ROPE_N-1].pos;h.body={pos:end.clone().add(new THREE.Vector3(0,-1.15,0)),vel:new THREE.Vector3(),old:new THREE.Vector3(),normal:null};h.body.old.copy(h.body.pos);}
+}
+function resetGame(start=true){
+  seed=1337;fuel=100;saved=0;elapsed=0;activeHiker=-1;topCamera=false;engineOn=true;winDelay=-1;crashTimer=0;fixedWind=null;ropeLength=12;
+  heli.pos.set(PAD.x,heightAt(PAD.x,PAD.z)+24,PAD.z);heli.vel.set(0,0,0);heli.heading=Math.PI;heli.hoverY=heli.pos.y;
+  hikers.forEach((h,i)=>{const s=hikerSpecs[i];h.x=s.x;h.z=s.z;h.y=heightAt(s.x,s.z);h.state='waiting';h.attach=0;h.cooldown=0;h.walk=0;h.body=null;h.group.visible=true;h.group.position.set(h.x,h.y,h.z);h.group.rotation.set(0,0,0);h.marker.visible=true;h.ring.visible=true;});
+  resetRope();phase=start?'flying':'title';$('title').classList.toggle('hidden',start);$('end').classList.add('hidden');updateHUD();
+}
+
+function collideParticle(p,old,radius){
+  // Returns a contact normal. A swept test stops fast particles crossing cliffs.
+  let f=p.pos.y-surfaceAt(p.pos.x,p.pos.z)-radius;if(f>=0){p.normal=null;return 0;}
+  let impact=0;
+  if(old && old.y-surfaceAt(old.x,old.z)-radius>=0){
+    let lo=0,hi=1;const a=old,b=p.pos;
+    for(let k=0;k<7;k++){const t=(lo+hi)*.5,x=lerp(a.x,b.x,t),y=lerp(a.y,b.y,t),z=lerp(a.z,b.z,t);if(y-surfaceAt(x,z)-radius>=0)lo=t;else hi=t;}
+    const t=(lo+hi)*.5;p.pos.set(lerp(a.x,b.x,t),lerp(a.y,b.y,t),lerp(a.z,b.z,t));
+  }
+  for(let k=0;k<3;k++){
+    const n=terrainNormal(p.pos.x,p.pos.z),g=surfaceAt(p.pos.x,p.pos.z),inv=1/Math.sqrt(1+(n.x/n.y)*(n.x/n.y)+(n.z/n.y)*(n.z/n.y));
+    const sd=(p.pos.y-g)*inv;if(sd>=radius+.015)break;const push=radius-sd+.025;p.pos.x+=n.x*push;p.pos.y+=n.y*push;p.pos.z+=n.z*push;p.normal=n;
+  }
+  if(p.normal){const v=p.vel,dot=v.x*p.normal.x+v.y*p.normal.y+v.z*p.normal.z;impact=Math.max(0,-dot);if(dot<0){v.x-=p.normal.x*dot*1.08;v.y-=p.normal.y*dot*1.08;v.z-=p.normal.z*dot*1.08;v.x*=.985;v.z*=.985;}}
+  return impact;
+}
+
+function detachHiker(hard){
+  if(activeHiker<0)return;const h=hikers[activeHiker],b=h.body;if(!b)return;
+  h.x=b.pos.x;h.z=b.pos.z;h.y=heightAt(h.x,h.z)+.03;h.state='waiting';h.group.visible=true;h.group.position.set(h.x,h.y,h.z);h.group.rotation.set(0,0,0);h.marker.visible=true;h.ring.visible=true;h.cooldown=2;h.attach=0;h.body=null;activeHiker=-1;
+  if(hard)showToast('HIKER LOST THEIR GRIP');
+}
+function saveHiker(){
+  const h=hikers[activeHiker];if(!h)return;const b=h.body;
+  h.x=b.pos.x;h.z=b.pos.z;h.y=PAD.y;h.state='saved';h.walk=0;h.walkFrom=new THREE.Vector3(h.x,PAD.y,h.z);h.group.position.copy(h.walkFrom);h.marker.visible=false;h.ring.visible=false;h.body=null;activeHiker=-1;saved++;playRescue();showToast('HIKER SAFE · '+saved+' / 3');if(saved===3)winDelay=2.2;
+}
+
+function physics(dt){
+  if(phase==='title'){updateWaiting(dt);return;}
+  if(phase==='won'){updateHikers(dt);return;}
+  if(phase==='flying')elapsed+=dt;
+  const flying=phase==='flying';
+  // Slowly veering valley wind; altitude amplification is applied at each object.
+  if(!fixedWind){windAngle+=dt*(.055*Math.sin(elapsed*.09)+.025*Math.sin(elapsed*.037));windStrength=3.1+1.5*Math.sin(elapsed*.11)+.7*Math.sin(elapsed*.047+1.4);}
+  const w=windAt(heli.pos.y);wind=w;
+  const hasHiker=activeHiker>=0,mass=hasHiker?1.48:1;
+  if(flying&&engineOn){
+    const turn=(keys.ArrowLeft?1:0)-(keys.ArrowRight?1:0);heli.heading+=turn*dt*1.45/(hasHiker?1.25:1);
+    const f=new THREE.Vector3(Math.sin(heli.heading),0,Math.cos(heli.heading));
+    const drive=(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0);heli.vel.addScaledVector(f,drive*dt*(keys.ArrowUp?11:8)/mass);
+    const vertical=(keys.KeyW?1:0)-(keys.KeyS?1:0);
+    if(vertical){const target=vertical*(vertical>0?7.5:8)/mass;heli.vel.y=lerp(heli.vel.y,target,1-Math.exp(-2.8*dt/mass));heli.hoverY=heli.pos.y;}
+    else{heli.vel.y+=(heli.hoverY-heli.pos.y)*dt*2.4;heli.vel.y*=Math.exp(-3.4*dt);}
+    const drag=Math.exp(-(drive? .38:1.25)*dt);heli.vel.x*=drag;heli.vel.z*=drag;
+    heli.vel.x+=w.x*dt*.12/mass;heli.vel.z+=w.z*dt*.12/mass;
+    const burn=100/240+(keys.KeyW?.48:0)+(hasHiker?.32:0)+(keys.ArrowUp?.1:0);fuel=Math.max(0,fuel-burn*dt);
+    if(fuel<=0){engineOn=false;endGame(false,'OUT OF FUEL','The tank is empty. The engine has stopped.');}
+  }else{
+    heli.vel.y-=9.81*dt;heli.vel.x*=Math.exp(-.08*dt);heli.vel.z*=Math.exp(-.08*dt);heli.vel.x+=w.x*dt*.08;heli.vel.z+=w.z*dt*.08;
+  }
+  heli.pos.addScaledVector(heli.vel,dt);
+  // Visual banking follows acceleration and motion, without changing the rope anchor.
+  const f=new THREE.Vector3(Math.sin(heli.heading),0,Math.cos(heli.heading)),right=new THREE.Vector3(-f.z,0,f.x);
+  const forwardSpeed=heli.vel.dot(f),sideSpeed=heli.vel.dot(right);
+  heliVisual.rotation.x=lerp(heliVisual.rotation.x,clamp(forwardSpeed*.025,-.22,.22),1-Math.exp(-4*dt));
+  heliVisual.rotation.z=lerp(heliVisual.rotation.z,clamp(sideSpeed*.035+(keys.ArrowLeft?-.12:0)+(keys.ArrowRight?.12:0),-.28,.28),1-Math.exp(-4*dt));
+
+  if(flying){
+    if(keys.KeyE)ropeLength=clamp(ropeLength+7.5*dt,5,40);if(keys.KeyQ)ropeLength=clamp(ropeLength-7.5*dt,5,40);
+    checkHeliCollision();
+  }
+  if(phase==='lost'){const g=surfaceAt(heli.pos.x,heli.pos.z)+2.05;if(heli.pos.y<g){heli.pos.y=g;heli.vel.set(0,0,0);}}
+  const anchor=heli.pos.clone();anchor.y-=1.75;
+  simulateRope(dt,anchor);
+  updateHikers(dt);
+  if(winDelay>0){winDelay-=dt;if(winDelay<=0)endGame(true,'ALL HIKERS SAFE','Excellent flying. Every hiker is back at the valley hut.');}
+  if(crashTimer>0){crashTimer-=dt;heliVisual.rotation.z+=dt*2.5;}
+}
+
+function simulateRope(dt,anchor){
+  const steps=3,h=dt/steps,rest=ropeLength/(ROPE_N-1),attached=activeHiker>=0?hikers[activeHiker]:null;
+  if(attached&&!attached.body)attached.body={pos:rope[ROPE_N-1].pos.clone().add(new THREE.Vector3(0,-1.15,0)),vel:new THREE.Vector3(),old:new THREE.Vector3(),normal:null};
+  for(let s=0;s<steps;s++){
+    rope[0].old.copy(rope[0].pos);rope[0].pos.copy(anchor);rope[0].vel.copy(heli.vel);
+    for(let i=1;i<ROPE_N;i++){
+      const p=rope[i];p.old.copy(p.pos);const wa=windAt(p.pos.y),windFactor=(i===ROPE_N-1?.055:.14)*(attached?.55:1);
+      p.vel.x+=wa.x*windFactor*h;p.vel.z+=wa.z*windFactor*h;p.vel.y-=9.81*h;p.vel.multiplyScalar(Math.exp(-1.85*h));p.pos.addScaledVector(p.vel,h);
+    }
+    let body=attached?attached.body:null;if(body){body.impact=0;body.old.copy(body.pos);const wb=windAt(body.pos.y);body.vel.x+=wb.x*.035*h;body.vel.z+=wb.z*.035*h;body.vel.y-=9.81*h;body.vel.multiplyScalar(Math.exp(-.45*h));body.pos.addScaledVector(body.vel,h);}
+    for(let it=0;it<12;it++){
+      rope[0].pos.copy(anchor);
+      for(let i=0;i<ROPE_N-1;i++){
+        const a=rope[i].pos,b=rope[i+1].pos,dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,d=Math.max(.0001,Math.sqrt(dx*dx+dy*dy+dz*dz)),diff=(d-rest)/d;
+        if(i===0){b.x-=dx*diff;b.y-=dy*diff;b.z-=dz*diff;}
+        else{const ma=(attached&&i+1===ROPE_N-1)?.32:.5,mb=1-ma;a.x+=dx*diff*ma;a.y+=dy*diff*ma;a.z+=dz*diff*ma;b.x-=dx*diff*mb;b.y-=dy*diff*mb;b.z-=dz*diff*mb;}
+      }
+      if(body){const a=rope[ROPE_N-1].pos,b=body.pos,dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,d=Math.max(.0001,Math.sqrt(dx*dx+dy*dy+dz*dz)),diff=(d-1.15)/d;if(diff>0){a.x+=dx*diff*.28;a.y+=dy*diff*.28;a.z+=dz*diff*.28;b.x-=dx*diff*.72;b.y-=dy*diff*.72;b.z-=dz*diff*.72;}}
+      for(let i=1;i<ROPE_N;i++)collideParticle(rope[i],rope[i].old,i===ROPE_N-1?.22:.07);
+      if(body){
+        body.impact=Math.max(body.impact,collideParticle(body,body.old,.64));
+        // A separate foot contact keeps the whole hanging figure above the surface.
+        const foot={pos:body.pos.clone().add(new THREE.Vector3(0,-1.12,0)),vel:body.vel.clone(),normal:null},footImpact=collideParticle(foot,body.old.clone().add(new THREE.Vector3(0,-1.12,0)),.12);body.impact=Math.max(body.impact,footImpact);
+        const corr=foot.pos.clone().sub(body.pos).add(new THREE.Vector3(0,1.12,0));if(corr.lengthSq()>0){body.pos.add(corr);if(foot.normal)body.normal=foot.normal;}
+        const headOffset=new THREE.Vector3(0,.96,0),head={pos:body.pos.clone().add(headOffset),vel:body.vel.clone(),normal:null},headImpact=collideParticle(head,body.old.clone().add(headOffset),.28);body.impact=Math.max(body.impact,headImpact);
+        const headCorr=head.pos.clone().sub(body.pos).sub(headOffset);if(headCorr.lengthSq()>0){body.pos.add(headCorr);if(head.normal)body.normal=head.normal;}
+      }
+    }
+    for(let i=1;i<ROPE_N;i++){const p=rope[i];p.vel.copy(p.pos).sub(p.old).divideScalar(h);if(p.normal){const d=p.vel.dot(p.normal);if(d<0)p.vel.addScaledVector(p.normal,-d*1.04);}if(p.vel.length()>35)p.vel.setLength(35);}
+    if(body){
+      const impactSpeed=body.vel.length();body.vel.copy(body.pos).sub(body.old).divideScalar(h);if(body.normal){const d=body.vel.dot(body.normal);if(d<0){if((body.impact>6||-d>6)&&phase==='flying'){detachHiker(true);return;}body.vel.addScaledVector(body.normal,-d*1.03);}}
+      if(body.impact>6&&phase==='flying'){detachHiker(true);return;}
+      const feetY=body.pos.y-1.12,padDist=Math.hypot(body.pos.x-PAD.x,body.pos.z-PAD.z);
+      if(phase==='flying'&&padDist<5.45&&feetY<=PAD.y+.8&&feetY>PAD.y-1&&Math.abs(heli.vel.y)<3.5&&Math.hypot(heli.vel.x,heli.vel.z)<4){saveHiker();return;}
+      if(impactSpeed>28)body.vel.setLength(28);
+    }
+  }
+}
+
+function checkHeliCollision(){
+  const p=heli.pos;let hit=p.y-1.55<surfaceAt(p.x,p.z)+.15;
+  const f=new THREE.Vector3(Math.sin(heli.heading),0,Math.cos(heli.heading));
+  for(const d of [-6.8,-3,3]){const x=p.x+f.x*d,z=p.z+f.z*d;if(p.y-.7<surfaceAt(x,z))hit=true;}
+  if(Math.abs(p.x)>298||Math.abs(p.z)>298)hit=true;
+  for(const t of trees){if(Math.abs(p.x-t.x)<2.2+t.r&&Math.abs(p.z-t.z)<2.2+t.r&&p.y-1.5<t.y+t.h&&p.y+1.8>t.y){const d=Math.hypot(p.x-t.x,p.z-t.z);if(d<1.7+t.r){hit=true;break;}}}
+  if(Math.abs(p.x-HUT.x)<6.5&&Math.abs(p.z-HUT.z)<5.5&&p.y-1.5<HUT.y+8.5&&p.y+1.5>HUT.y)hit=true;
+  if(hit&&phase==='flying'){endGame(false,'HELICOPTER DOWN','The helicopter struck the mountain. Keep clear of rock, trees and buildings.');crashTimer=3;playCrash();}
+}
+
+function updateWaiting(dt){
+  hikers.forEach((h,i)=>{if(h.state==='waiting'){h.y=heightAt(h.x,h.z);h.group.position.set(h.x,h.y,h.z);h.arms[1].rotation.z=-2.55+Math.sin(performance.now()*.006+i)*.38;h.arms[0].rotation.z=.15;h.marker.rotation.y+=dt*2;h.marker.position.y=3.25+Math.sin(performance.now()*.003+i)*.18;h.ring.rotation.z+=dt*.35;}});
+}
+function updateHikers(dt){
+  updateWaiting(dt);
+  if(activeHiker>=0){const h=hikers[activeHiker];if(h.body){const b=h.body,hpos=rope[ROPE_N-1].pos;h.x=b.pos.x;h.y=b.pos.y-1.12;h.z=b.pos.z;h.group.position.set(h.x,h.y,h.z);const dir=hpos.clone().sub(h.group.position).normalize();h.group.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);h.arms[0].rotation.z=Math.PI-.12;h.arms[1].rotation.z=Math.PI+.12;h.legs[0].rotation.x=Math.sin(elapsed*4)*.12;h.legs[1].rotation.x=-h.legs[0].rotation.x;}}
+  else if(phase==='flying'){
+    const hp=rope[ROPE_N-1].pos;let best=-1,bestD=1e9;
+    hikers.forEach((h,i)=>{if(h.state!=='waiting')return;h.cooldown=Math.max(0,h.cooldown-dt);const d=hp.distanceTo(new THREE.Vector3(h.x,h.y+1.35,h.z));if(d<bestD){bestD=d;best=i;}});
+    hikers.forEach((h,i)=>{if(h.state!=='waiting')return;if(i===best&&bestD<2&&h.cooldown<=0)h.attach+=dt;else h.attach=Math.max(0,h.attach-dt*2.5);if(h.attach>=1){activeHiker=i;h.state='hanging';h.marker.visible=false;h.ring.visible=false;h.body={pos:new THREE.Vector3(h.x,h.y+1.12,h.z),vel:new THREE.Vector3(),old:new THREE.Vector3(),normal:null};h.body.old.copy(h.body.pos);h.attach=0;showToast('HIKER ON THE HOOK');playRescue(true);}});
+  }
+  hikers.forEach(h=>{if(h.state==='saved'){
+    h.walk+=dt;const t=clamp(h.walk/4,0,1),door=new THREE.Vector3(HUT.x-5.8,HUT.y,HUT.z),inside=new THREE.Vector3(HUT.x,HUT.y,HUT.z);
+    if(t<.72){const u=t/.72;h.group.position.lerpVectors(h.walkFrom,door,u);}else{const u=(t-.72)/.28;h.group.position.lerpVectors(door,inside,u);}
+    h.group.position.y=heightAt(h.group.position.x,h.group.position.z);const dir=inside.clone().sub(h.group.position);h.group.rotation.y=Math.atan2(dir.x,dir.z);h.legs[0].rotation.x=Math.sin(h.walk*9)*.55;h.legs[1].rotation.x=-h.legs[0].rotation.x;h.arms[0].rotation.z=.15;h.arms[1].rotation.z=-.15;if(t>=1)h.group.visible=false;
+  }});
+}
+
+function updateRopeVisual(){
+  const up=new THREE.Vector3(0,1,0),dir=new THREE.Vector3(),mid=new THREE.Vector3(),q=new THREE.Quaternion(),scale=new THREE.Vector3();
+  for(let i=0;i<ROPE_N-1;i++){const a=rope[i].pos,b=rope[i+1].pos;dir.copy(b).sub(a);const len=Math.max(.001,dir.length());mid.copy(a).add(b).multiplyScalar(.5);q.setFromUnitVectors(up,dir.normalize());scale.set(1,len,1);dummy.position.copy(mid);dummy.quaternion.copy(q);dummy.scale.copy(scale);dummy.updateMatrix();ropeMesh.setMatrixAt(i,dummy.matrix);}ropeMesh.instanceMatrix.needsUpdate=true;
+  const end=rope[ROPE_N-1].pos;hook.position.copy(end);const d=end.clone().sub(rope[ROPE_N-2].pos).normalize();hook.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),d);
+  topRingHeli.position.copy(rope[0].pos);topRingHeli.position.y-=.08;topRingHeli.visible=topCamera;topRingHook.position.copy(end);topRingHook.position.y+=.08;topRingHook.visible=topCamera;
+  ropeMesh.material.depthTest=!topCamera;ropeMesh.renderOrder=topCamera?998:0;hook.traverse(o=>{if(o.isMesh){o.material.depthTest=!topCamera;o.renderOrder=topCamera?999:0;}});
+}
+
+const smokeCount=42,smokePos=new Float32Array(smokeCount*3),smokeAge=new Float32Array(smokeCount),smokeSeed=[];
+for(let i=0;i<smokeCount;i++){smokeAge[i]=rand()*5;smokeSeed.push(rand());}
+const smokeGeo=new THREE.BufferGeometry();smokeGeo.setAttribute('position',new THREE.BufferAttribute(smokePos,3));const smoke=new THREE.Points(smokeGeo,new THREE.PointsMaterial({color:0xb8b7b1,size:3.2,map:radialTexture('rgba(255,255,255,.75)','rgba(255,255,255,0)'),transparent:true,opacity:.38,depthWrite:false,sizeAttenuation:true}));scene.add(smoke);
+function updateSmoke(dt){const origin=new THREE.Vector3(HUT.x+2.2,HUT.y+9,HUT.z+1.25);for(let i=0;i<smokeCount;i++){smokeAge[i]+=dt;if(smokeAge[i]>5){smokeAge[i]=0;smokeSeed[i]=rand();}const a=smokeAge[i],w=windAt(origin.y+a*2);smokePos[i*3]=origin.x+w.x*a*.45+Math.sin(a*2+smokeSeed[i]*9)*a*.12;smokePos[i*3+1]=origin.y+a*1.25;smokePos[i*3+2]=origin.z+w.z*a*.45+Math.cos(a*1.7+smokeSeed[i]*8)*a*.12;}smokeGeo.attributes.position.needsUpdate=true;}
+
+const snowCount=850,snowArray=new Float32Array(snowCount*3);for(let i=0;i<snowCount;i++){snowArray[i*3]=(rand()-.5)*150;snowArray[i*3+1]=rand()*90;snowArray[i*3+2]=(rand()-.5)*150;}
+const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(snowArray,3));const snowfall=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xffffff,size:.46,map:radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)'),transparent:true,opacity:.65,depthWrite:false}));scene.add(snowfall);
+function updateSnow(dt){const w=windAt(heli.pos.y);for(let i=0;i<snowCount;i++){snowArray[i*3]+= (w.x*.65+1.2)*dt;snowArray[i*3+1]-=(2.2+(i%7)*.13)*dt;snowArray[i*3+2]+=w.z*.65*dt;let x=snowArray[i*3],y=snowArray[i*3+1],z=snowArray[i*3+2];if(y<0){y=80+rand()*15;}if(x>75)x=-75;if(x<-75)x=75;if(z>75)z=-75;if(z<-75)z=75;snowArray[i*3]=x;snowArray[i*3+1]=y;snowArray[i*3+2]=z;}snowfall.position.set(heli.pos.x,heli.pos.y-35,heli.pos.z);snowGeo.attributes.position.needsUpdate=true;}
+function updateClouds(){for(const c of cloudBases){const cw=windAt(c.y);c.x+=cw.x*.002;c.z+=cw.z*.002;if(c.x>370)c.x=-370;if(c.x<-370)c.x=370;if(c.z>370)c.z=-370;if(c.z<-370)c.z=370;}for(const s of cloudSprites){const d=s.userData,c=d.base;s.position.set(c.x+d.ox,c.y+d.oy,c.z+d.oz);s.scale.set(d.sx,d.sy,1);}const w=windAt(sockGround+5);windsock.rotation.y=Math.atan2(w.x,w.z);windsock.rotation.x=lerp(.85,.08,clamp(Math.hypot(w.x,w.z)/10,0,1));}
+
+const camTarget=new THREE.Vector3(),camLook=new THREE.Vector3();let cameraInitialized=false;
+function updateCamera(dt){
+  const f=new THREE.Vector3(Math.sin(heli.heading),0,Math.cos(heli.heading)),hookPos=rope[ROPE_N-1].pos;
+  if(phase==='title'){
+    const t=performance.now()*.000035;camTarget.set(125+Math.sin(t)*25,112,190+Math.cos(t)*20);camLook.set(-48,88,-48);
+  }else if(topCamera){camTarget.set(heli.pos.x,Math.max(heli.pos.y+18,hookPos.y+ropeLength+10),heli.pos.z);camLook.set(heli.pos.x,hookPos.y,heli.pos.z);
+  }else{const right=new THREE.Vector3(-f.z,0,f.x),dist=23+ropeLength*.25;camTarget.copy(heli.pos).addScaledVector(f,-dist).addScaledVector(right,5).add(new THREE.Vector3(0,7+ropeLength*.12,0));camLook.copy(heli.pos).addScaledVector(f,4).add(new THREE.Vector3(0,1-ropeLength*.38,0));}
+  // Raise the camera above terrain and keep the whole sight line out of rock.
+  camTarget.y=Math.max(camTarget.y,surfaceAt(camTarget.x,camTarget.z)+2.2);
+  for(let i=1;i<=12;i++){const t=i/12,x=lerp(camLook.x,camTarget.x,t),z=lerp(camLook.z,camTarget.z,t),y=lerp(camLook.y,camTarget.y,t),g=surfaceAt(x,z)+1.2;if(y<g)camTarget.y+=g-y;}
+  if(!cameraInitialized){camera.position.copy(camTarget);cameraInitialized=true;}else camera.position.lerp(camTarget,1-Math.exp(-(topCamera?7:4.2)*dt));
+  camera.position.y=Math.max(camera.position.y,surfaceAt(camera.position.x,camera.position.z)+1.4);
+  camera.up.set(0,topCamera?0:1,topCamera?-1:0);camera.lookAt(camLook);camera.fov=lerp(camera.fov,topCamera?52:58,1-Math.exp(-5*dt));camera.updateProjectionMatrix();
+  sky.position.copy(camera.position);sun.target.position.set(heli.pos.x,0,heli.pos.z);
+}
+
+function updateHUD(){
+  $('hud').style.opacity=phase==='title'?'0':'1';
+  $('fuelText').textContent=Math.ceil(fuel)+'%';$('fuelFill').style.width=fuel+'%';$('fuelFill').style.background=fuel<20?'#ff5b45':'linear-gradient(90deg,#ffb13b,#ffe89a)';
+  $('heightText').textContent=Math.max(0,Math.round(heli.pos.y-surfaceAt(heli.pos.x,heli.pos.z)))+' m';$('ropeText').textContent=ropeLength.toFixed(1)+' m';
+  const ws=Math.hypot(wind.x,wind.z);$('windText').textContent=ws.toFixed(1)+' m/s';$('windArrow').style.transform='rotate('+(heli.heading-Math.atan2(wind.x,wind.z))+'rad)';
+  const mins=Math.floor(elapsed/60),secs=Math.floor(elapsed%60);$('timeText').textContent=mins+':'+String(secs).padStart(2,'0');$('savedText').textContent=saved+' / 3';
+  let target=null,label='NEAREST HIKER';if(activeHiker>=0){target=new THREE.Vector3(HUT.x,HUT.y,HUT.z);label='RETURN TO HUT';}else{let d=1e9;hikers.forEach(h=>{if(h.state==='waiting'){const q=Math.hypot(h.x-heli.pos.x,h.z-heli.pos.z);if(q<d){d=q;target=new THREE.Vector3(h.x,h.y,h.z);}}});}
+  if(target){const dx=target.x-heli.pos.x,dz=target.z-heli.pos.z,dist=Math.hypot(dx,dz),a=heli.heading-Math.atan2(dx,dz);$('navArrow').style.transform='rotate('+a+'rad)';$('navDist').textContent=Math.round(dist)+' m';$('navLabel').textContent=label;$('nav').style.opacity=1;}else{$('nav').style.opacity=.45;$('navLabel').textContent='ALL HIKERS SAFE';$('navDist').textContent='—';$('navArrow').style.transform='rotate(0rad)';}
+  let near=null,nd=1e9;if(activeHiker<0)hikers.forEach(h=>{if(h.state==='waiting'){const d=rope[ROPE_N-1].pos.distanceTo(new THREE.Vector3(h.x,h.y+1.35,h.z));if(d<nd){nd=d;near=h;}}});
+  $('attach').style.opacity=near&&nd<3?1:0;$('attachFill').style.width=(near?clamp(near.attach,0,1)*100:0)+'%';$('cameraMode').textContent=(topCamera?'ROPE CAMERA':'CHASE CAMERA')+' · C';
+}
+function showToast(text){$('toast').textContent=text;$('toast').style.opacity=1;toastTimer=2.4;}
+function endGame(won,title,message){if(phase==='won'||phase==='lost')return;phase=won?'won':'lost';$('endEyebrow').textContent=won?'MISSION COMPLETE':'MISSION FAILED';$('endTitle').textContent=title;$('endTitle').style.color=won?'#ffe169':'#ff8b73';$('endMessage').textContent=message;$('endSaved').textContent=saved+'/3';$('endTime').textContent=$('timeText').textContent;$('endFuel').textContent=Math.ceil(fuel)+'%';$('end').classList.remove('hidden');if(won)playRescue(false);}
+
+// WebAudio: filtered noise for wind, modulated oscillators for rotor and winch.
+function initAudio(){
+  if(audio){audio.ctx.resume();return;}try{const ctx=new (window.AudioContext||window.webkitAudioContext)(),master=ctx.createGain();master.gain.value=.32;master.connect(ctx.destination);
+    const rotorO=ctx.createOscillator(),rotorG=ctx.createGain(),lfo=ctx.createOscillator(),lfoG=ctx.createGain();rotorO.type='sawtooth';rotorO.frequency.value=48;rotorG.gain.value=.055;lfo.frequency.value=17;lfoG.gain.value=.035;lfo.connect(lfoG);lfoG.connect(rotorG.gain);rotorO.connect(rotorG);rotorG.connect(master);rotorO.start();lfo.start();
+    const buf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),data=buf.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;const noise=ctx.createBufferSource();noise.buffer=buf;noise.loop=true;const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=650;const windG=ctx.createGain();windG.gain.value=.035;noise.connect(filter);filter.connect(windG);windG.connect(master);noise.start();
+    const winchO=ctx.createOscillator(),winchG=ctx.createGain();winchO.type='square';winchO.frequency.value=95;winchG.gain.value=0;winchO.connect(winchG);winchG.connect(master);winchO.start();audio={ctx,master,rotorO,rotorG,windG,winchO,winchG};ctx.resume();
+  }catch(e){audio=null;}
+}
+function tone(freq,duration,delay=0,volume=.12){if(!audio)return;const {ctx,master}=audio,o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+delay;o.type='sine';o.frequency.setValueAtTime(freq,t);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(volume,t+.025);g.gain.exponentialRampToValueAtTime(.001,t+duration);o.connect(g);g.connect(master);o.start(t);o.stop(t+duration+.05);}
+function playRescue(attach=false){if(attach){tone(520,.18,0,.08);tone(690,.25,.12,.08);}else{tone(523,.5,0,.12);tone(659,.5,.13,.12);tone(784,.7,.26,.13);}}
+function playCrash(){if(!audio)return;tone(70,.8,0,.25);tone(43,1.1,.05,.2);}
+function updateAudio(){if(!audio)return;const t=audio.ctx.currentTime;audio.rotorO.frequency.setTargetAtTime(engineOn?48+Math.abs(heli.vel.y)*1.5:0,t,.08);audio.rotorG.gain.setTargetAtTime(engineOn?.055:0,t,.1);audio.windG.gain.setTargetAtTime(.018+Math.min(.12,Math.hypot(wind.x,wind.z)*.012),t,.3);audio.winchG.gain.setTargetAtTime(phase==='flying'&&(keys.KeyE||keys.KeyQ)?.035:0,t,.03);audio.winchO.frequency.setTargetAtTime(keys.KeyE?105:82,t,.03);}
+
+function onKey(e,down){
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyE','KeyQ','Space'].includes(e.code))e.preventDefault();keys[e.code]=down;
+  if(!down)return;initAudio();
+  if(e.code==='Enter'&&phase==='title'){resetGame(true);cameraInitialized=false;}
+  if(e.code==='KeyR'&&(phase==='won'||phase==='lost')){resetGame(true);cameraInitialized=false;}
+  if(e.code==='KeyC'&&phase==='flying'){topCamera=!topCamera;cameraInitialized=false;}
+}
+addEventListener('keydown',e=>{if(!e.repeat)onKey(e,true);else{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();}});
+addEventListener('keyup',e=>onKey(e,false));addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+window.rescue={
+  state:()=>({phase,fuel,saved,wind:{x:wind.x,z:wind.z},heli:{x:heli.pos.x,y:heli.pos.y,z:heli.pos.z,heading:heli.heading,vx:heli.vel.x,vy:heli.vel.y,vz:heli.vel.z},rope:{length:ropeLength,points:rope.map(p=>({x:p.pos.x,y:p.pos.y,z:p.pos.z}))},hikers:hikers.map(h=>({x:h.x,y:h.y,z:h.z,state:h.state})),pad:{x:PAD.x,y:PAD.y,z:PAD.z}}),
+  ground:(x,z)=>heightAt(x,z),
+  place:(x,z,h)=>{heli.pos.set(x,heightAt(x,z)+h,z);heli.vel.set(0,0,0);heli.hoverY=heli.pos.y;resetRope();cameraInitialized=false;},
+  setWind:(x,z)=>{fixedWind={x,z};wind={x,z};},
+  setFuel:p=>{fuel=clamp(Number(p)||0,0,100);if(fuel>0)engineOn=true;}
+};
+
+resetGame(false);updateRopeVisual();
+let last=performance.now(),acc=0;
+function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-last)/1000);last=now;acc+=dt;let loops=0;while(acc>=1/60&&loops<4){physics(1/60);acc-=1/60;loops++;}if(loops===4)acc=0;
+  rotor.rotation.y+=dt*(engineOn?28:2);tailRotor.rotation.x+=dt*(engineOn?42:1);heliGroup.position.copy(heli.pos);heliGroup.rotation.y=heli.heading;
+  updateRopeVisual();updateSmoke(dt);updateSnow(dt);updateClouds();updateCamera(dt);updateAudio();
+  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').style.opacity=0;}updateHUD();renderer.render(scene,camera);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

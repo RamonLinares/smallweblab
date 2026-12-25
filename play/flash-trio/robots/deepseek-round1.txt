@@ -1,0 +1,517 @@
+function brain(me, foes, ring, memory) {
+  const dt = 1 / 60;
+  const clamp = (v, a, b) => (v < a ? a : (v > b ? b : v));
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+  if (!memory.init) {
+    memory.init = true;
+    memory.tick = 0;
+    memory.lastDashTick = -10000;
+    memory.targetId = null;
+    memory.side = 1;
+    memory.surpriseStreak = 0;
+    memory.surpriseCooldownUntil = 0;
+    memory.backoffUntil = 0;
+  }
+  memory.tick++;
+  const tick = memory.tick;
+
+  if (!foes) foes = [];
+  const list = [];
+  for (let i = 0; i < foes.length; i++) {
+    const f = foes[i];
+    if (f && isFinite(f.x) && isFinite(f.y)) list.push(f);
+  }
+
+  const R = (ring && isFinite(ring.radius)) ? Math.max(0.05, ring.radius) : 0.45;
+  const robotR = (ring && isFinite(ring.robotRadius)) ? ring.robotRadius : 0.55;
+  const hitDist = robotR * 2;
+
+  const px = me.x;
+  const py = me.y;
+  const rMe = Math.hypot(px, py);
+  const myH = me.heading || 0;
+  const hx = Math.cos(myH);
+  const hy = Math.sin(myH);
+  const energy = isFinite(me.energy) ? me.energy : 0;
+  const mvx = me.vx || 0;
+  const mvy = me.vy || 0;
+
+  // Choose target with some hysteresis: prefer nearby / outward-exposed rivals.
+  let target = null;
+  let bestScore = -1e9;
+  for (let i = 0; i < list.length; i++) {
+    const f = list[i];
+    const dx = f.x - px;
+    const dy = f.y - py;
+    const d = Math.hypot(dx, dy) || 1e-6;
+    const rf = Math.hypot(f.x, f.y);
+    const outward = Math.min(1, rf / Math.max(R, 0.5));
+    let sc = 2.4 * outward - 0.65 * d;
+    if (f.id === memory.targetId) sc += 0.35;
+    if (d < 1.8) sc += 0.15;
+    if (f.bracing) sc -= 0.18;
+    const relClose = ((mvx - (f.vx || 0)) * dx + (mvy - (f.vy || 0)) * dy) / Math.max(d, 0.1);
+    if (relClose > 2 && d < 3) sc += 0.15;
+    if (sc > bestScore) {
+      bestScore = sc;
+      target = f;
+    }
+  }
+  memory.targetId = target ? target.id : null;
+
+  // Edge safety / late-ring centering.
+  const safeMargin = Math.min(1.3, R * 0.55);
+  const margin = R - rMe;
+  let edgeW = 0;
+  if (margin < safeMargin) {
+    edgeW = clamp(
+      (safeMargin - margin) / Math.max(0.16, safeMargin * 0.65),
+      0, 1
+    );
+  }
+  let centerBias = 0;
+  if (R < 2.4) centerBias = clamp((2.4 - R) / 2.0, 0, 0.65);
+
+  let moveX = 0, moveY = 0;
+  let targetDirX = 0, targetDirY = 0;
+  let directAttack = false;
+  let avoidFront = false;
+  let isBackoff = false;
+  let tdist = 10;
+  let targetInner = 0;
+
+  if (target) {
+    let dx = target.x - px;
+    let dy = target.y - py;
+    let d = Math.hypot(dx, dy);
+    if (d < 1e-5) {
+      dx = 1;
+      dy = 0;
+      d = 1;
+    }
+    const ndx = dx / d;
+    const ndy = dy / d;
+    targetDirX = ndx;
+    targetDirY = ndy;
+    tdist = d;
+
+    const th = target.heading || 0;
+    const thx = Math.cos(th);
+    const thy = Math.sin(th);
+    const vtx = target.vx || 0;
+    const vty = target.vy || 0;
+
+    const leadT = Math.min(0.12, d / 14);
+    const tx = target.x + vtx * leadT;
+    const ty = target.y + vty * leadT;
+
+    let adx = tx - px;
+    let ady = ty - py;
+    const adl = Math.hypot(adx, ady) || 1e-6;
+    const aimX = adx / adl;
+    const aimY = ady / adl;
+
+    const rft = Math.hypot(target.x, target.y);
+    const rtp = Math.hypot(tx, ty);
+    let Px, Py;
+    if (rft > 0.5) {
+      Px = target.x / rft;
+      Py = target.y / rft;
+    } else if (rtp > 0.4) {
+      Px = tx / rtp;
+      Py = ty / rtp;
+    } else {
+      Px = dx / d;
+      Py = dy / d;
+    }
+
+    const qx = px - target.x;
+    const qy = py - target.y;
+    const dotqP = qx * Px + qy * Py;
+    const Tx = -Py;
+    const Ty = Px;
+    const lat = qx * Tx + qy * Ty;
+
+    const frontToMe = thx * (-ndx) + thy * (-ndy);
+    avoidFront = !!target.bracing && frontToMe > 0.42;
+
+    const innerness = -dotqP / Math.max(d, 0.1);
+    const aimOut = aimX * Px + aimY * Py;
+    targetInner = innerness;
+
+    if (avoidFront) {
+      // A bracing robot facing us: circle to its side/back while staying inward.
+      let off = Math.min(2.2, Math.max(0.55, R * 0.55));
+      off = Math.min(off, Math.max(0.28, R * 0.75));
+      const baseIn = off * 0.38;
+
+      const c1x = -Px * baseIn + Tx * off;
+      const c1y = -Py * baseIn + Ty * off;
+      const c2x = -Px * baseIn - Tx * off;
+      const c2y = -Py * baseIn - Ty * off;
+      const l1 = Math.hypot(c1x, c1y) || 1;
+      const l2 = Math.hypot(c2x, c2y) || 1;
+      const s1 = (c1x * thx + c1y * thy) / l1;
+      const s2 = (c2x * thx + c2y * thy) / l2;
+
+      let side = s1 <= s2 ? 1 : -1;
+      if (Math.abs(lat) > 0.25) {
+        const cur = lat > 0 ? 1 : -1;
+        const bestS = side === 1 ? s1 : s2;
+        const curS = cur === 1 ? s1 : s2;
+        if (curS <= bestS + 0.18) side = cur;
+      }
+      memory.side = side;
+
+      const wx = target.x - Px * baseIn + Tx * side * off;
+      const wy = target.y - Py * baseIn + Ty * side * off;
+      let wdx = wx - px;
+      let wdy = wy - py;
+      const wl = Math.hypot(wdx, wdy) || 1;
+      moveX = wdx / wl;
+      moveY = wdy / wl;
+    } else if (!!target.bracing && aimOut > 0.08) {
+      // Side/back of a braced robot: close in from the side.
+      directAttack = true;
+      moveX = aimX;
+      moveY = aimY;
+    } else if (d < hitDist + 1.15 && innerness > 0.12 && aimOut > 0.28) {
+      directAttack = true;
+      moveX = aimX;
+      moveY = aimY;
+    } else if (dotqP > -0.15) {
+      // We are outside/level with the target: circle around to its inner side.
+      let side = lat >= 0 ? 1 : -1;
+      if (Math.abs(lat) < 0.12) {
+        side = memory.side;
+      } else {
+        memory.side = side;
+      }
+      let off = Math.min(2.0, Math.max(0.55, R * 0.55));
+      off = Math.min(off, Math.max(0.25, R * 0.8));
+      const baseIn = Math.min(0.65, Math.max(0.2, R * 0.15));
+
+      const wx = target.x - Px * baseIn + Tx * side * off;
+      const wy = target.y - Py * baseIn + Ty * side * off;
+      let wdx = wx - px;
+      let wdy = wy - py;
+      const wl = Math.hypot(wdx, wdy) || 1;
+      moveX = wdx / wl;
+      moveY = wdy / wl;
+    } else {
+      // Get behind the target's outward radial line.
+      const stand = hitDist + 0.4;
+      const ax = target.x - Px * stand;
+      const ay = target.y - Py * stand;
+      let wdx = ax - px;
+      let wdy = ay - py;
+      const wl = Math.hypot(wdx, wdy) || 1;
+      moveX = wdx / wl;
+      moveY = wdy / wl;
+    }
+
+    isBackoff = tick < (memory.backoffUntil || 0);
+    if (isBackoff) {
+      moveX = -ndx;
+      moveY = -ndy;
+      directAttack = false;
+      avoidFront = false;
+    }
+  } else {
+    if (rMe > 1e-4) {
+      moveX = -px / rMe;
+      moveY = -py / rMe;
+    }
+  }
+
+  // Blend attack movement with strong inward/central movement when needed.
+  if (rMe > 0.03) {
+    const ix = -px / rMe;
+    const iy = -py / rMe;
+    let cw = Math.max(edgeW, centerBias);
+    if (edgeW > 0.82) cw = 1;
+    if (!target) cw = 1;
+    if (cw > 0) {
+      const sx = moveX * (1 - cw) + ix * cw * 1.2;
+      const sy = moveY * (1 - cw) + iy * cw * 1.2;
+      const sl = Math.hypot(sx, sy);
+      if (sl > 1e-5) {
+        moveX = sx / sl;
+        moveY = sy / sl;
+      } else {
+        moveX = ix;
+        moveY = iy;
+      }
+    }
+  }
+
+  // Decide whether to face the rival while moving, or face the movement direction.
+  let faceUseTarget = false;
+  if (target) {
+    if (isBackoff) {
+      faceUseTarget = true;
+    } else if (!avoidFront) {
+      if (directAttack) {
+        faceUseTarget = true;
+      } else if (edgeW > 0.22 || centerBias > 0.3) {
+        faceUseTarget = true;
+      } else if (tdist < hitDist + 0.7 && targetInner > 0.1) {
+        faceUseTarget = true;
+      }
+    }
+  }
+
+  let faceX, faceY;
+  if (faceUseTarget) {
+    faceX = targetDirX;
+    faceY = targetDirY;
+  } else {
+    faceX = moveX;
+    faceY = moveY;
+  }
+
+  if (Math.hypot(faceX, faceY) < 1e-6) {
+    faceX = hx;
+    faceY = hy;
+  }
+  let fl = Math.hypot(faceX, faceY) || 1;
+  faceX /= fl;
+  faceY /= fl;
+
+  if (Math.hypot(moveX, moveY) < 1e-6) {
+    moveX = faceX;
+    moveY = faceY;
+  }
+  let ml = Math.hypot(moveX, moveY) || 1;
+  moveX /= ml;
+  moveY /= ml;
+
+  const dotFM = moveX * faceX + moveY * faceY;
+  const axisSign = dotFM >= 0 ? 1 : -1;
+  const axisX = moveX * axisSign;
+  const axisY = moveY * axisSign;
+  const movePressure = Math.max(edgeW, centerBias * 0.75);
+  const blend = faceUseTarget ? clamp(0.18 + 0.82 * movePressure, 0.18, 1) : 1;
+
+  let hdx = faceX * (1 - blend) + axisX * blend;
+  let hdy = faceY * (1 - blend) + axisY * blend;
+  if (Math.hypot(hdx, hdy) < 1e-5) {
+    hdx = faceX;
+    hdy = faceY;
+  }
+
+  const diff = wrap(Math.atan2(hdy, hdx) - myH);
+  let turn = clamp(diff * 4.5, -1, 1);
+
+  const proj = moveX * hx + moveY * hy;
+  let drive = 0;
+  if (Math.abs(proj) > 0.04) {
+    const movingTowardTarget = target ? (moveX * targetDirX + moveY * targetDirY) : 0;
+    if (proj < 0 && target && edgeW < 0.5 && movingTowardTarget > 0.15) {
+      // Don't reverse into a rival with our back; turn to face it first.
+      drive = 0;
+    } else {
+      drive = clamp(proj * 1.8, -1, 1);
+    }
+  }
+
+  // Predict imminent collisions. Bracing at impact greatly improves our mass.
+  const accel = drive >= 0 ? drive * 15 : drive * 9;
+  const pvx = mvx + hx * accel * dt;
+  const pvy = mvy + hy * accel * dt;
+
+  let collisionThreat = false;
+  let threatFoe = null;
+  let bestThreat = -1e9;
+
+  for (let i = 0; i < list.length; i++) {
+    const f = list[i];
+    const dx = f.x - px;
+    const dy = f.y - py;
+    const dd = Math.hypot(dx, dy);
+    if (dd < 1e-5) continue;
+    const nx = dx / dd;
+    const ny = dy / dd;
+    const gap = dd - hitDist;
+    const closing = (pvx - (f.vx || 0)) * nx + (pvy - (f.vy || 0)) * ny;
+    if (closing > 0.25 && gap <= closing * dt + 0.028) {
+      collisionThreat = true;
+      const metric = closing / Math.max(0.02, gap);
+      if (metric > bestThreat) {
+        bestThreat = metric;
+        threatFoe = f;
+      }
+    }
+  }
+
+  // A rival very close, facing us, with enough energy could dash into us this tick.
+  let surpriseFoe = null;
+  let bestSurpriseD = 1e9;
+  for (let i = 0; i < list.length; i++) {
+    const f = list[i];
+    const dx = f.x - px;
+    const dy = f.y - py;
+    const dd = Math.hypot(dx, dy);
+    if (dd < 1e-5) continue;
+    const gap = dd - hitDist;
+    if (gap < 0.145 && (f.energy || 0) >= 45 && !f.bracing) {
+      const fh = f.heading || 0;
+      const fhx = Math.cos(fh);
+      const fhy = Math.sin(fh);
+      const toMeX = (px - f.x) / dd;
+      const toMeY = (py - f.y) / dd;
+      if (fhx * toMeX + fhy * toMeY > 0.68 && dd < bestSurpriseD) {
+        bestSurpriseD = dd;
+        surpriseFoe = f;
+      }
+    }
+  }
+
+  let surpriseUsable = false;
+  if (!collisionThreat && surpriseFoe) {
+    if (tick < (memory.surpriseCooldownUntil || 0)) {
+      surpriseUsable = false;
+    } else if ((memory.surpriseStreak || 0) < 3) {
+      surpriseUsable = true;
+    } else {
+      memory.surpriseCooldownUntil = tick + 18;
+      memory.surpriseStreak = 0;
+      memory.backoffUntil = tick + 12;
+    }
+  } else if (!collisionThreat && !surpriseFoe) {
+    memory.surpriseStreak = 0;
+  }
+
+  const threat = collisionThreat || surpriseUsable;
+  if (!threatFoe && surpriseFoe) threatFoe = surpriseFoe;
+
+  let brace = false;
+  let dash = false;
+
+  if (threat && energy > 0.5) {
+    brace = true;
+    drive = 0;
+    dash = false;
+
+    if (threatFoe) {
+      const tdx = threatFoe.x - px;
+      const tdy = threatFoe.y - py;
+      if (Math.hypot(tdx, tdy) > 1e-4) {
+        turn = clamp(wrap(Math.atan2(tdy, tdx) - myH) * 6, -1, 1);
+      }
+    }
+
+    if (collisionThreat) {
+      memory.surpriseStreak = 0;
+    } else if (surpriseUsable) {
+      memory.surpriseStreak = (memory.surpriseStreak || 0) + 1;
+    }
+  } else {
+    if (!surpriseFoe) memory.surpriseStreak = 0;
+
+    // Dash only when we can turn it into a braced impact on a later tick.
+    const dashReady =
+      tick - memory.lastDashTick >= 31 &&
+      energy >= 47 &&
+      !me.bracing;
+
+    if (dashReady && target) {
+      const rx = target.x - px;
+      const ry = target.y - py;
+      const dCur = Math.hypot(rx, ry) || 1e-6;
+      const nxCur = rx / dCur;
+      const nyCur = ry / dCur;
+
+      const dvx = mvx + 7.5 * hx;
+      const dvy = mvy + 7.5 * hy;
+      const vtx = target.vx || 0;
+      const vty = target.vy || 0;
+      const wx = vtx - dvx;
+      const wy = vty - dvy;
+
+      const a = wx * wx + wy * wy;
+      if (a > 1e-6) {
+        const b = 2 * (rx * wx + ry * wy);
+        const c = rx * rx + ry * ry - hitDist * hitDist;
+        const disc = b * b - 4 * a * c;
+        if (disc >= 0) {
+          const sq = Math.sqrt(disc);
+          let tHit = (-b - sq) / (2 * a);
+          if (tHit < 0) tHit = (-b + sq) / (2 * a);
+
+          if (tHit > dt * 1.25 && tHit <= 0.42) {
+            const th = target.heading || 0;
+            const thx = Math.cos(th);
+            const thy = Math.sin(th);
+            const facingMe = thx * (-nxCur) + thy * (-nyCur);
+
+            // Avoid a same-tick unbraced collision, even if the rival also dashes.
+            const enemyCanDash = (target.energy || 0) >= 45 && !target.bracing;
+            let worstVx = vtx;
+            let worstVy = vty;
+            if (enemyCanDash && facingMe > 0.5) {
+              worstVx += 7.5 * thx;
+              worstVy += 7.5 * thy;
+            }
+            const gapCur = dCur - hitDist;
+            const closingWorst =
+              ((dvx - worstVx) * nxCur + (dvy - worstVy) * nyCur) * dt;
+
+            if (!(closingWorst > 0 && gapCur <= closingWorst + 0.03)) {
+              let hnx = rx + wx * tHit;
+              let hny = ry + wy * tHit;
+              const hl = Math.hypot(hnx, hny) || 1;
+              hnx /= hl;
+              hny /= hl;
+
+              const ourFront = hnx * hx + hny * hy;
+              const targetFrontAtHit = thx * (-hnx) + thy * (-hny);
+              const targetBracingFront =
+                !!target.bracing && targetFrontAtHit > 0.5;
+
+              const ftx = target.x + vtx * tHit;
+              const fty = target.y + vty * tHit;
+              const rft = Math.hypot(ftx, fty);
+
+              let outQual = 1;
+              if (rft > 0.55 && R > 2.2) {
+                outQual = (hnx * ftx + hny * fty) / rft;
+              }
+
+              const highVal =
+                rft > R * 0.55 ||
+                R < 2.9 ||
+                (target.energy || 0) < 10;
+              const minE = highVal ? 48 : 62;
+              const minOut =
+                (R > 3.2 && rft < R * 0.62) ? 0.38 : 0.08;
+
+              if (
+                !targetBracingFront &&
+                ourFront > 0.68 &&
+                outQual > minOut &&
+                energy >= minE
+              ) {
+                dash = true;
+                memory.lastDashTick = tick;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (brace) {
+    drive = 0;
+    dash = false;
+  }
+
+  return {
+    drive: clamp(drive, -1, 1),
+    turn: clamp(turn, -1, 1),
+    dash: !!dash,
+    brace: !!brace
+  };
+}

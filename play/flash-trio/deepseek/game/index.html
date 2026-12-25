@@ -1,0 +1,1873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mountain Rescue</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --ice:#d7e9ff; --amber:#ffb65c; --amber2:#ffd28a; --red:#ff5a4d;
+    --muted:#9db8d2; --stroke:rgba(200,225,255,.17);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b1420;
+    font-family:"Avenir Next","Segoe UI","Helvetica Neue",Arial,sans-serif;color:#eef5ff;-webkit-font-smoothing:antialiased;user-select:none}
+  #app{position:fixed;inset:0}
+  canvas{display:block}
+  .hidden{opacity:0 !important;visibility:hidden !important;pointer-events:none !important}
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:5;transition:opacity .45s ease}
+  .glass{background:linear-gradient(180deg,rgba(14,26,42,.76),rgba(7,15,26,.66));border:1px solid var(--stroke);
+    box-shadow:0 18px 44px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.07);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+  .hud-top{position:absolute;left:38px;right:38px;top:28px;display:flex;justify-content:space-between;align-items:flex-start}
+  .brand{display:flex;align-items:center;gap:14px;text-shadow:0 2px 16px rgba(0,0,0,.6)}
+  .brand svg{width:44px;height:44px;filter:drop-shadow(0 3px 10px rgba(0,0,0,.45))}
+  .brand-title{font-size:17px;font-weight:800;letter-spacing:.24em}
+  .timer{font-size:11px;letter-spacing:.18em;color:#bcd3e8;margin-top:5px;display:flex;gap:9px;align-items:baseline;font-weight:700}
+  .timer b{font-size:22px;color:#fff;letter-spacing:.06em;font-variant-numeric:tabular-nums;font-weight:750}
+  .saved-card{padding:14px 20px 15px;border-radius:16px;min-width:230px;text-align:right}
+  .saved-label{font-size:10px;letter-spacing:.22em;color:#a9c2da;font-weight:800}
+  .saved-row{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px}
+  .dot{width:13px;height:13px;border-radius:50%;border:2px solid rgba(215,233,255,.45);background:rgba(255,255,255,.05);display:inline-block;transition:all .3s}
+  .dot.on{background:var(--amber);border-color:#ffe2ae;box-shadow:0 0 13px rgba(255,182,92,.85)}
+  #savedNum{font-size:24px;font-weight:800;margin-left:6px;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+  .instruments{position:absolute;left:38px;bottom:34px;width:356px;border-radius:20px;padding:16px 16px 14px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tile{background:rgba(255,255,255,.045);border:1px solid rgba(210,230,255,.09);border-radius:13px;padding:11px 13px 11px;min-height:84px;overflow:hidden}
+  .tile-label{font-size:9.5px;letter-spacing:.2em;font-weight:800;color:var(--muted)}
+  .tile-value{font-size:27px;font-weight:750;letter-spacing:.01em;margin-top:6px;line-height:1;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+  .tile-value small{font-size:12px;font-weight:600;color:#a9c2da;letter-spacing:.05em}
+  .fuelbar{height:6px;border-radius:4px;background:rgba(255,255,255,.1);margin-top:11px;overflow:hidden}
+  #fuelFill{height:100%;width:100%;border-radius:4px;background:linear-gradient(90deg,#ffb65c,#ffe0a8)}
+  .tile.fuel.low #fuelFill{background:linear-gradient(90deg,#ff4d3f,#ff8b5e)}
+  .tile.fuel.low .tile-value{color:#ff9388}
+  .wind-tile{display:flex;align-items:center;gap:11px}
+  .wind-dial{width:54px;height:54px;border-radius:50%;flex:0 0 54px;background:rgba(7,15,26,.65);border:1px solid rgba(190,225,255,.22);position:relative;display:flex;align-items:center;justify-content:center;margin-top:4px}
+  .wind-dial:before,.wind-dial:after{content:"";position:absolute;background:rgba(190,225,255,.24)}
+  .wind-dial:before{width:1px;height:7px;top:3px}.wind-dial:after{width:1px;height:7px;bottom:3px}
+  #windArrowRot{width:36px;height:36px;display:flex;align-items:center;justify-content:center;will-change:transform}
+  #windArrowRot svg{width:100%;height:100%;overflow:visible}
+  .wind-read{min-width:0}
+  .target{position:absolute;left:50%;top:24px;transform:translateX(-50%);display:flex;align-items:center;gap:16px;border-radius:20px;padding:12px 23px 12px 15px;min-width:320px}
+  .target-dial{position:relative;width:66px;height:66px;flex:0 0 66px}
+  .grab-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--amber) var(--p,0%), rgba(210,230,255,.14) 0);
+    -webkit-mask:radial-gradient(circle, transparent 61%, #000 63%);mask:radial-gradient(circle, transparent 61%, #000 63%)}
+  .target-dial-inner{position:absolute;inset:5px;border-radius:50%;background:radial-gradient(circle at 50% 35%,rgba(38,62,90,.95),rgba(8,17,29,.95));border:1px solid rgba(200,225,255,.2);display:flex;align-items:center;justify-content:center}
+  #targetArrowRot{width:42px;height:42px;display:flex;align-items:center;justify-content:center;will-change:transform;filter:drop-shadow(0 0 8px rgba(255,182,92,.55))}
+  #targetArrowRot svg{width:100%;height:100%}
+  .t-label{font-size:9.5px;letter-spacing:.22em;color:var(--muted);font-weight:800}
+  #targetName{font-size:22px;font-weight:800;letter-spacing:.08em;margin-top:3px}
+  #targetSub{font-size:13px;color:#b9d0e6;margin-top:3px;letter-spacing:.04em;font-variant-numeric:tabular-nums;min-height:16px}
+  #viewTag{position:absolute;top:128px;left:50%;transform:translateX(-50%);padding:8px 15px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.22em;background:rgba(8,17,29,.74);border:1px solid rgba(255,182,92,.45);color:#ffd28a;transition:opacity .2s;z-index:2}
+  #warning{position:absolute;top:128px;left:50%;transform:translateX(-50%);padding:8px 18px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.22em;background:rgba(70,12,10,.82);border:1px solid rgba(255,110,95,.7);color:#ffc0b8;animation:warnPulse 1s infinite;z-index:3;white-space:nowrap}
+  @keyframes warnPulse{50%{opacity:.55}}
+  .legend{position:absolute;right:38px;bottom:34px;border-radius:18px;padding:14px 16px;font-size:12px;color:#b8cfe4;display:grid;grid-template-columns:auto auto;gap:7px 12px;align-items:center;letter-spacing:.03em;opacity:.92}
+  kbd{font-family:inherit;font-size:11px;font-weight:750;padding:3px 7px;border-radius:6px;background:rgba(255,255,255,.09);border:1px solid rgba(210,230,255,.22);color:#eef5ff;box-shadow:0 2px 0 rgba(0,0,0,.25);white-space:nowrap}
+  /* ---------- Title ---------- */
+  .overlay{position:fixed;inset:0;z-index:10;display:flex;transition:opacity .5s ease,visibility .5s ease}
+  #title{background:linear-gradient(90deg,rgba(5,11,20,.92) 0%,rgba(6,13,24,.76) 30%,rgba(6,13,24,.28) 56%,rgba(6,13,24,0) 80%),linear-gradient(0deg,rgba(4,10,18,.7) 0%,transparent 36%);align-items:center;padding:0 6.2vw}
+  .title-content{max-width:780px;margin-top:-3vh}
+  .eyebrow{font-size:12px;letter-spacing:.32em;font-weight:800;color:#ffc275;display:flex;align-items:center;gap:12px}
+  .eyebrow:before{content:"";width:36px;height:1px;background:#ffc275}
+  h1{font-size:clamp(76px,8vw,150px);line-height:.84;letter-spacing:-.055em;margin:22px 0 20px;font-weight:850;text-shadow:0 8px 40px rgba(0,0,0,.55);text-transform:uppercase}
+  h1 span{color:transparent;background:linear-gradient(90deg,#ffd18b 0%,#ff9f52 55%,#ff7a45 100%);-webkit-background-clip:text;background-clip:text}
+  .lede{font-size:19px;line-height:1.55;color:#c5d7e8;max-width:610px;margin:0 0 28px;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+  .keys-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;max-width:680px;margin-bottom:30px}
+  .keyrow{display:flex;align-items:center;gap:10px;font-size:14px;color:#d7e5f3;background:rgba(9,20,34,.48);border:1px solid rgba(205,228,255,.11);padding:9px 12px;border-radius:11px;backdrop-filter:blur(6px)}
+  .keyrow .kk{display:flex;gap:4px;flex:0 0 auto}
+  .keyrow .kl{color:#a8c0d7;letter-spacing:.02em}
+  .start-prompt{display:inline-flex;align-items:center;gap:14px;font-size:18px;font-weight:800;letter-spacing:.09em;color:#fff4e2;padding:14px 26px 14px 16px;border-radius:999px;background:linear-gradient(90deg,rgba(255,166,80,.26),rgba(255,166,80,.08));border:1px solid rgba(255,194,117,.62);box-shadow:0 0 36px rgba(255,160,70,.18);animation:startPulse 2.1s ease-in-out infinite}
+  .start-prompt kbd{font-size:14px;padding:6px 13px;background:#ffb65c;color:#231306;border-color:#ffe0ad;box-shadow:0 3px 0 #a75e18}
+  @keyframes startPulse{50%{box-shadow:0 0 52px rgba(255,170,80,.38);border-color:rgba(255,214,160,.92)}}
+  .title-foot{position:absolute;left:6.2vw;bottom:32px;font-size:11px;letter-spacing:.2em;color:rgba(214,232,248,.66);font-weight:700}
+  /* ---------- End ---------- */
+  #end{background:radial-gradient(circle at 50% 44%,rgba(15,28,45,.38),rgba(3,8,15,.84) 76%);backdrop-filter:blur(7px);align-items:center;justify-content:center;z-index:12}
+  .end-card{width:min(740px,86vw);border-radius:28px;padding:42px 46px 38px;text-align:center;background:linear-gradient(180deg,rgba(16,30,48,.92),rgba(7,15,27,.94));border:1px solid rgba(210,232,255,.18);box-shadow:0 40px 120px rgba(0,0,0,.56)}
+  .end-kicker{font-size:12px;letter-spacing:.3em;font-weight:800;color:#ffc275}
+  #end.win .end-kicker{color:#ffd286}
+  #end.lose .end-kicker{color:#ff8d7d}
+  .end-card h2{font-size:56px;letter-spacing:-.03em;margin:10px 0 8px;font-weight:800}
+  .end-card p{color:#b9cde0;font-size:16px;margin:0 0 28px}
+  .result-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:30px}
+  .result-grid div{background:rgba(255,255,255,.045);border:1px solid rgba(210,230,255,.1);border-radius:16px;padding:18px 10px 16px;display:flex;flex-direction:column;gap:8px}
+  .result-grid span{font-size:10px;letter-spacing:.2em;color:var(--muted);font-weight:800}
+  .result-grid strong{font-size:30px;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+  .restart-prompt{font-size:15px;color:#d8e7f6;letter-spacing:.05em}
+  .restart-prompt kbd{margin:0 4px;background:#ffb65c;color:#231306;border-color:#ffe0ad;font-size:13px;padding:5px 11px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <div class="brand">
+      <svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="22" stroke="rgba(255,208,140,.75)" stroke-width="1.6"/><path d="M7 35 L18 17 L24 26 L29 19 L41 35 Z" fill="rgba(215,233,255,.92)"/><path d="M18 17 L23 25.5 L20.5 27 L17 23 L14.5 27 Z" fill="#fff"/><path d="M29 19 L35 28 L31.5 28 L28.5 23.5 L26 27.5 Z" fill="rgba(255,182,92,.95)"/><circle cx="36" cy="12" r="3.2" fill="#ffc275"/></svg>
+      <div><div class="brand-title">MOUNTAIN RESCUE</div><div class="timer"><b id="timeVal">00:00</b><span>MISSION TIME</span></div></div>
+    </div>
+    <div class="saved-card glass">
+      <div class="saved-label">HIKERS SAVED</div>
+      <div class="saved-row"><span class="dot" id="dot0"></span><span class="dot" id="dot1"></span><span class="dot" id="dot2"></span><span id="savedNum">0/3</span></div>
+    </div>
+  </div>
+
+  <div class="instruments glass">
+    <div class="tile fuel" id="fuelTile">
+      <div class="tile-label">FUEL</div>
+      <div class="tile-value"><span id="fuelVal">100</span><small>%</small></div>
+      <div class="fuelbar"><div id="fuelFill"></div></div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">HEIGHT AGL</div>
+      <div class="tile-value"><span id="heightVal">9</span><small>m</small></div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">ROPE LENGTH</div>
+      <div class="tile-value"><span id="ropeVal">8.0</span><small>m</small></div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">WIND</div>
+      <div class="wind-tile">
+        <div class="wind-dial"><div id="windArrowRot"><svg viewBox="0 0 40 40"><path d="M20 3 L31 33 L20 27 L9 33 Z" fill="#9fe4ff"/><circle cx="20" cy="20" r="2.2" fill="#e9f7ff"/></svg></div></div>
+        <div class="wind-read"><div class="tile-label" style="opacity:.7">SPEED</div><div class="tile-value" style="font-size:24px"><span id="windVal">0.0</span><small>m/s</small></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="target glass">
+    <div class="target-dial">
+      <div class="grab-ring" id="grabRing"></div>
+      <div class="target-dial-inner"><div id="targetArrowRot"><svg viewBox="0 0 40 40"><path d="M20 2 L33 36 L20 28.5 L7 36 Z" fill="#ffc36b" stroke="#fff0d6" stroke-width="1.2" stroke-linejoin="round"/></svg></div></div>
+    </div>
+    <div>
+      <div class="t-label">TARGET</div>
+      <div id="targetName">HIKER 1</div>
+      <div id="targetSub">— m</div>
+    </div>
+  </div>
+
+  <div id="viewTag" class="hidden">TOP VIEW · ALONG THE ROPE</div>
+  <div id="warning" class="hidden">LOW FUEL</div>
+
+  <div class="legend glass">
+    <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>Fly forward / back</span>
+    <span><kbd>←</kbd> <kbd>→</kbd></span><span>Turn</span>
+    <span><kbd>W</kbd> <kbd>S</kbd></span><span>Climb / descend</span>
+    <span><kbd>E</kbd> <kbd>Q</kbd></span><span>Rope out / in</span>
+    <span><kbd>C</kbd></span><span>Top view</span>
+  </div>
+</div>
+
+<div id="title" class="overlay">
+  <div class="title-content">
+    <div class="eyebrow">ALPINE RESCUE · LAST LIGHT</div>
+    <h1>Mountain<br><span>Rescue</span></h1>
+    <p class="lede">Three hikers are stranded above the valley — on a snowfield, a cliff ledge and deep in a gully. One helicopter. One rope. Bring them all home before your fuel runs out.</p>
+    <div class="keys-grid">
+      <div class="keyrow"><span class="kk"><kbd>↑</kbd><kbd>↓</kbd></span><span class="kl">Fly forward / back</span></div>
+      <div class="keyrow"><span class="kk"><kbd>←</kbd><kbd>→</kbd></span><span class="kl">Turn left / right</span></div>
+      <div class="keyrow"><span class="kk"><kbd>W</kbd><kbd>S</kbd></span><span class="kl">Climb / descend</span></div>
+      <div class="keyrow"><span class="kk"><kbd>E</kbd><kbd>Q</kbd></span><span class="kl">Let out / pull in rope</span></div>
+      <div class="keyrow"><span class="kk"><kbd>C</kbd></span><span class="kl">Top view along the rope</span></div>
+      <div class="keyrow"><span class="kk"><kbd>R</kbd></span><span class="kl">Restart the rescue</span></div>
+    </div>
+    <div class="start-prompt"><kbd>Enter</kbd><span>Press Enter to start</span></div>
+  </div>
+  <div class="title-foot">HOLD THE HOOK WITHIN 2 M FOR 1 SECOND TO ATTACH A HIKER · LAND THEM GENTLY ON THE PAD</div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="end-card">
+    <div class="end-kicker" id="endKicker">MISSION COMPLETE</div>
+    <h2 id="endTitle">All Hikers Saved</h2>
+    <p id="endReason">The mountain keeps its silence. Everyone is home.</p>
+    <div class="result-grid">
+      <div><span>HIKERS SAVED</span><strong id="endSaved">3/3</strong></div>
+      <div><span>TIME</span><strong id="endTime">00:00</strong></div>
+      <div><span>FUEL LEFT</span><strong id="endFuel">0%</strong></div>
+    </div>
+    <div class="restart-prompt">Press <kbd>R</kbd> to start again</div>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+(function(){
+'use strict';
+const T = THREE;
+
+/* ============================================================
+   Utilities
+   ============================================================ */
+const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
+const lerp = (a,b,t)=> a+(b-a)*t;
+const damp = (a,b,l,dt)=> a+(b-a)*(1-Math.exp(-l*dt));
+const sq = x=>x*x;
+function smoothstep(a,b,x){ let t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); }
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function fmtTime(s){ s=Math.max(0,Math.floor(s)); const m=Math.floor(s/60), r=s%60; return String(m).padStart(2,'0')+':'+String(r).padStart(2,'0'); }
+
+/* ============================================================
+   Terrain (600 x 600 m heightfield, analytic design -> sampled grid)
+   ============================================================ */
+const SIZE=600, HALF=300, GRID=256, STEP=SIZE/GRID, GW=GRID+1;
+
+function hash2(ix,iz){ const n=Math.sin(ix*127.1+iz*311.7)*43758.5453123; return n-Math.floor(n); }
+function vnoise(x,z){
+  const ix=Math.floor(x), iz=Math.floor(z), fx=x-ix, fz=z-iz;
+  const ux=fx*fx*(3-2*fx), uz=fz*fz*(3-2*fz);
+  const a=hash2(ix,iz), b=hash2(ix+1,iz), c=hash2(ix,iz+1), d=hash2(ix+1,iz+1);
+  return a+(b-a)*ux+(c-a)*uz+(a-b-c+d)*ux*uz;
+}
+function fbm(x,z){ let v=0,a=0.5,f=1; for(let i=0;i<4;i++){ v+=a*vnoise(x*f,z*f); f*=2.03; a*=0.5; } return v; }
+
+function cliffEdge(z){ return 11 + 1.6*Math.sin((z-42)*0.11); }
+
+const HUT = { x:36, z:172, w:12, d:9, top:11.4 };
+const PAD = { x:14, y:0.16, z:180, r:6 };
+const START_H = 9;
+
+const HIKER_DEFS = [
+  { name:'HIKER 1', x:72, z:28, ry:Math.PI-0.35, jacket:0xff6a1f, pants:0x1e3a5f, hat:0xffdf4a, pack:0x2a7de1 },
+  { name:'HIKER 2', x:cliffEdge(42)-4.5, z:42, ry:Math.PI*0.5, jacket:0xffd43b, pants:0x2b2f4a, hat:0xff4d6d, pack:0x2a7de1 },
+  { name:'HIKER 3', x:65, z:-65, ry:Math.PI, jacket:0x2ad4c1, pants:0x34304f, hat:0xff7b2c, pack:0xff4d6d }
+];
+
+function heightFn(x,z){
+  let h=0;
+  // main summit + shoulders
+  h += 195*Math.exp(-0.5*(sq((x+55)/115)+sq((z+80)/95)));
+  h += 80*Math.exp(-0.5*(sq((x-60)/50)+sq((z+130)/58)));
+  h += 115*Math.exp(-0.5*(sq((x+160)/64)+sq((z+0)/86)));
+  h += 50*Math.exp(-0.5*(sq((x-132)/40)+sq((z+18)/46)));
+  // ridged mountain texture
+  const n1=fbm(x*0.018+11.3,z*0.018-4.7);
+  const n2=fbm(x*0.055-7.1,z*0.055+2.2);
+  const ridge=1-Math.abs(n1*2-1);
+  const ampl=Math.min(1,h/90);
+  h += (ridge-0.45)*22*ampl + (n2-0.47)*6*ampl;
+
+  // valley bowl around hut and pad
+  const dv=Math.sqrt(sq((x-24)/105)+sq((z-170)/62));
+  const valley=1-smoothstep(0.5,1.35,dv);
+  h = h*(1-0.94*valley) + (fbm(x*0.08+1.7,z*0.08-2.3)-0.5)*1.2*valley;
+
+  // flat plain for hut + landing pad
+  const dp=Math.hypot(x-24,z-178);
+  const plain=1-smoothstep(17,32,dp);
+  h = h*(1-plain);
+
+  // gully through the north-east ridge
+  const xc=65+5*Math.sin((z+65)*0.06);
+  const dg=Math.abs(x-xc);
+  const ridgeAdd=56*Math.exp(-0.5*(sq((x-65)/40)+sq((z+65)/55)));
+  h += ridgeAdd*smoothstep(4.2,8.8,dg);
+
+  // ledge with a tall rock wall on its east side
+  const e=cliffEdge(z);
+  const zL=smoothstep(10,21,z)*(1-smoothstep(62,76,z));
+  if(zL>0){
+    const shelfX=(1-smoothstep(e-6.8,e-0.6,x))*smoothstep(-17,-4,x);
+    const shelf=shelfX*zL;
+    if(shelf>0){ const target=84+(fbm(x*0.1+9.1,z*0.1-3.3)-0.5)*0.8; h=h*(1-shelf)+target*shelf; }
+    const wall=smoothstep(e-0.4,e+2.6,x)*zL;
+    if(wall>0){ h += (39+(fbm(x*0.08+21.2,z*0.08-4.6)-0.5)*3.0)*wall; }
+  }
+
+  // open snow field (flattened gentle shelf)
+  const r1=Math.sqrt(sq((x-72)/42)+sq((z-28)/30));
+  const m1=(1-smoothstep(0.5,1.1,r1))*0.93;
+  h = h*(1-m1) + (66+(fbm(x*0.09+3.3,z*0.09+9.2)-0.5)*1.5)*m1;
+
+  // keep the home plain exactly level after all features
+  const plain2=1-smoothstep(17,32,dp);
+  h=h*(1-plain2);
+
+  // rising rim at the world edge
+  const ed=Math.max(Math.abs(x),Math.abs(z));
+  h += smoothstep(283,300,ed)*14;
+  return Math.max(h,0);
+}
+
+const Hgrid=new Float32Array(GW*GW);
+for(let iz=0;iz<GW;iz++){
+  const z=-HALF+iz*STEP;
+  for(let ix=0;ix<GW;ix++){
+    Hgrid[iz*GW+ix]=heightFn(-HALF+ix*STEP,z);
+  }
+}
+function ground(x,z){
+  let fx=clamp((x+HALF)/STEP,0,GRID-0.0001);
+  let fz=clamp((z+HALF)/STEP,0,GRID-0.0001);
+  const ix=Math.floor(fx), iz=Math.floor(fz), tx=fx-ix, tz=fz-iz;
+  const k=iz*GW+ix;
+  const a=Hgrid[k], b=Hgrid[k+1], c=Hgrid[k+GW], d=Hgrid[k+GW+1];
+  return a*(1-tx)*(1-tz)+b*tx*(1-tz)+c*(1-tx)*tz+d*tx*tz;
+}
+function standY(x,z){
+  const d=Math.hypot(x-PAD.x,z-PAD.z);
+  if(d<PAD.r-0.05) return PAD.y;
+  return ground(x,z);
+}
+
+/* ============================================================
+   Renderer, scene, light, sky
+   ============================================================ */
+const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.toneMapping=T.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.0;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene=new T.Scene();
+const FOG_COLOR=0xcfc4c8;
+scene.fog=new T.FogExp2(FOG_COLOR,0.00084);
+
+const camera=new T.PerspectiveCamera(55,window.innerWidth/window.innerHeight,0.12,3200);
+camera.position.set(120,100,150);
+
+const sunDir=new T.Vector3(-0.58,0.31,0.52).normalize();
+
+// sky dome
+const skyMat=new T.ShaderMaterial({
+  side:T.BackSide, depthWrite:false, fog:false,
+  uniforms:{
+    sunDir:{value:sunDir.clone()},
+    zenith:{value:new T.Color(0x17366c)},
+    mid:{value:new T.Color(0x6b95cd)},
+    horizon:{value:new T.Color(0xffc79a)},
+    sunCol:{value:new T.Color(0xfff1c9)}
+  },
+  vertexShader:[
+    'varying vec3 vDir;',
+    'void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }'
+  ].join('\n'),
+  fragmentShader:[
+    'uniform vec3 sunDir; uniform vec3 zenith; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunCol;',
+    'varying vec3 vDir;',
+    'void main(){',
+    '  vec3 d=normalize(vDir); float h=d.y; float hz=max(h,0.0);',
+    '  vec3 col=mix(horizon,mid,smoothstep(0.0,0.24,hz));',
+    '  col=mix(col,zenith,smoothstep(0.18,0.72,hz));',
+    '  float sd=max(dot(d,sunDir),0.0);',
+    '  col+=sunCol*pow(sd,7.0)*0.16;',
+    '  col+=sunCol*pow(sd,70.0)*0.34;',
+    '  col+=sunCol*smoothstep(0.99935,0.99988,sd)*2.0;',
+    '  if(h<0.0){ col=mix(horizon,vec3(0.44,0.40,0.42),smoothstep(0.0,-0.3,h)); }',
+    '  gl_FragColor=vec4(col,1.0);',
+    '  #include <tonemapping_fragment>',
+    '  #include <colorspace_fragment>',
+    '}'
+  ].join('\n')
+});
+const skyMesh=new T.Mesh(new T.SphereGeometry(1500,32,20),skyMat);
+skyMesh.frustumCulled=false; skyMesh.renderOrder=-10;
+scene.add(skyMesh);
+
+const hemi=new T.HemisphereLight(0xa6c6f0,0x7d8495,1.36);
+scene.add(hemi);
+scene.add(new T.AmbientLight(0x44546e,0.34));
+
+const SHADOW_TARGET=new T.Vector3(0,15,35);
+const sun=new T.DirectionalLight(0xffd2a0,3.1);
+sun.position.copy(SHADOW_TARGET).addScaledVector(sunDir,330);
+sun.target.position.copy(SHADOW_TARGET);
+sun.castShadow=true;
+sun.shadow.mapSize.set(4096,4096);
+sun.shadow.camera.left=-220; sun.shadow.camera.right=220;
+sun.shadow.camera.top=220; sun.shadow.camera.bottom=-220;
+sun.shadow.camera.near=20; sun.shadow.camera.far=720;
+sun.shadow.bias=-0.0007;
+sun.shadow.normalBias=1.7;
+scene.add(sun); scene.add(sun.target);
+
+/* ============================================================
+   Terrain mesh
+   ============================================================ */
+function buildTerrain(){
+  const V=GW*GW;
+  const pos=new Float32Array(V*3), col=new Float32Array(V*3);
+  const idx=new Uint32Array(GRID*GRID*6);
+  const rockA=new T.Color(0x2d3540), rockB=new T.Color(0x605752);
+  const snowA=new T.Color(0xc7daf4), snowB=new T.Color(0xffffff);
+  const cRock=new T.Color(), cSnow=new T.Color(), cOut=new T.Color();
+  for(let iz=0;iz<GW;iz++){
+    const z=-HALF+iz*STEP;
+    for(let ix=0;ix<GW;ix++){
+      const k=iz*GW+ix, y=Hgrid[k], x=-HALF+ix*STEP;
+      pos[k*3]=x; pos[k*3+1]=y; pos[k*3+2]=z;
+      const ix0=Math.max(0,ix-1), ix1=Math.min(GRID,ix+1), iz0=Math.max(0,iz-1), iz1=Math.min(GRID,iz+1);
+      const gx=(Hgrid[iz*GW+ix1]-Hgrid[iz*GW+ix0])/(STEP*(ix1-ix0));
+      const gz=(Hgrid[iz1*GW+ix]-Hgrid[iz0*GW+ix])/(STEP*(iz1-iz0));
+      const slope=Math.hypot(gx,gz);
+      const sn=fbm(x*0.062+31.7,z*0.062-12.4);
+      const rk=fbm(x*0.036-5.1,z*0.036+8.8);
+      const altS=smoothstep(70,195,y);
+      const lo=0.6+(sn-0.5)*0.42+altS*0.52, hi=1.22+(sn-0.5)*0.5+altS*0.58;
+      let sf=1-smoothstep(lo,hi,slope);
+      if(y<4) sf=1;
+      const band=0.5+0.5*Math.sin(y*0.17+rk*6.0+x*0.025);
+      cRock.copy(rockA).lerp(rockB,clamp(band*0.58+rk*0.46,0,1));
+      cSnow.copy(snowA).lerp(snowB,clamp(sn*1.15,0,1));
+      cOut.copy(cRock).lerp(cSnow,clamp(sf,0,1));
+      col[k*3]=cOut.r; col[k*3+1]=cOut.g; col[k*3+2]=cOut.b;
+    }
+  }
+  let p=0;
+  for(let iz=0;iz<GRID;iz++){
+    for(let ix=0;ix<GRID;ix++){
+      const a=iz*GW+ix, b=a+1, c=a+GW, d=c+1;
+      idx[p++]=a; idx[p++]=c; idx[p++]=b;
+      idx[p++]=b; idx[p++]=c; idx[p++]=d;
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.BufferAttribute(col,3));
+  geo.setIndex(new T.BufferAttribute(idx,1));
+  geo.computeVertexNormals();
+  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:0.94,metalness:0.0});
+  mat.onBeforeCompile=function(shader){
+    shader.vertexShader='varying vec3 vWPos; varying vec3 vWNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n  vWPos=(modelMatrix*vec4(position,1.0)).xyz; vWNormal=normalize(mat3(modelMatrix)*normal);');
+    shader.fragmentShader='varying vec3 vWPos; varying vec3 vWNormal;\nfloat th21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\nfloat tvn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(th21(i),th21(i+vec2(1.0,0.0)),f.x),mix(th21(i+vec2(0.0,1.0)),th21(i+vec2(1.0,1.0)),f.x),f.y); }\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n  { vec2 q=vWPos.xz+vec2(vWPos.y*0.41,vWPos.y*0.57); float tn=0.34*tvn(q*0.36)+0.28*tvn(q*1.15)+0.22*tvn(q*3.4)+0.16*tvn(q*9.5); float macro=0.6*tvn(q*0.055)+0.4*tvn(q*0.17); float alt=smoothstep(55.0,190.0,vWPos.y); float thr=mix(0.60,0.375,alt)+(macro-0.5)*0.22+(tn-0.5)*0.10; float flatN=smoothstep(thr,thr+0.115,vWNormal.y); float band=0.5+0.5*sin(vWPos.y*0.42+macro*7.0+tn*2.2); vec3 rockCol=mix(vec3(0.045,0.052,0.070),vec3(0.205,0.175,0.16),clamp(0.22+band*0.55+macro*0.3,0.0,1.0)); rockCol*=mix(0.58,1.34,tn); vec3 snowCol=mix(vec3(0.60,0.72,0.91),vec3(1.0,1.0,1.0),clamp(macro*0.50+tn*0.60,0.0,1.0)); snowCol*=mix(0.86,1.05,tn); diffuseColor.rgb=mix(rockCol,snowCol,flatN); }');
+  };
+  mat.customProgramCacheKey=function(){return 'mountainTerrainProcedural';};
+  const m=new T.Mesh(geo,mat);
+  m.receiveShadow=true; m.castShadow=true;
+  scene.add(m);
+  return m;
+}
+const terrainMesh=buildTerrain();
+
+/* ============================================================
+   Shared material / mesh helpers
+   ============================================================ */
+function stdMat(color,rough,metal,extra){
+  return new T.MeshStandardMaterial(Object.assign({color:color,roughness:rough===undefined?0.8:rough,metalness:metal||0},extra||{}));
+}
+function mesh(geo,mat,x,y,z,shadow){
+  const m=new T.Mesh(geo,mat);
+  m.position.set(x||0,y||0,z||0);
+  if(shadow!==false){ m.castShadow=true; m.receiveShadow=true; }
+  return m;
+}
+function tubeBetween(a,b,r,material,rad){
+  const dir=new T.Vector3().subVectors(b,a); const len=dir.length();
+  const m=new T.Mesh(new T.CylinderGeometry(r,r,len,rad||8),material);
+  m.position.copy(a).addScaledVector(dir,0.5);
+  m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir.clone().normalize());
+  m.castShadow=true;
+  return m;
+}
+const softTex=(function(){
+  const c=document.createElement('canvas'); c.width=c.height=64;
+  const g=c.getContext('2d');
+  const grd=g.createRadialGradient(32,32,0,32,32,32);
+  grd.addColorStop(0,'rgba(255,255,255,1)'); grd.addColorStop(0.35,'rgba(255,255,255,.82)'); grd.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=grd; g.fillRect(0,0,64,64);
+  const tex=new T.CanvasTexture(c); tex.colorSpace=T.SRGBColorSpace; return tex;
+})();
+
+/* ============================================================
+   Landing pad
+   ============================================================ */
+function buildPad(){
+  const g=new T.Group(); scene.add(g);
+  const disc=mesh(new T.CylinderGeometry(6.15,6.45,0.18,64),stdMat(0x2f353d,0.88),PAD.x,0.07,PAD.z);
+  disc.receiveShadow=true; g.add(disc);
+  const white=stdMat(0xf1eee4,0.8);
+  const ring=new T.Mesh(new T.RingGeometry(5.48,5.9,64),white);
+  ring.rotation.x=-Math.PI/2; ring.position.set(PAD.x,PAD.y+0.015,PAD.z); ring.receiveShadow=true; g.add(ring);
+  const ring2=new T.Mesh(new T.RingGeometry(4.92,5.06,64),stdMat(0xffb45a,0.65,0.1));
+  ring2.rotation.x=-Math.PI/2; ring2.position.set(PAD.x,PAD.y+0.016,PAD.z); g.add(ring2);
+  // H
+  const h1=mesh(new T.BoxGeometry(0.46,0.03,2.7),white,PAD.x-0.78,PAD.y+0.02,PAD.z,false); h1.receiveShadow=true; g.add(h1);
+  const h2=mesh(new T.BoxGeometry(0.46,0.03,2.7),white,PAD.x+0.78,PAD.y+0.02,PAD.z,false); h2.receiveShadow=true; g.add(h2);
+  const h3=mesh(new T.BoxGeometry(1.12,0.03,0.46),white,PAD.x,PAD.y+0.02,PAD.z,false); h3.receiveShadow=true; g.add(h3);
+  // edge lights
+  const lm=new T.MeshBasicMaterial({color:0xffcf70,toneMapped:false});
+  for(let i=0;i<10;i++){
+    const a=i/10*Math.PI*2+0.15;
+    const b=mesh(new T.BoxGeometry(0.22,0.07,0.38),lm,PAD.x+Math.cos(a)*5.72,PAD.y+0.05,PAD.z+Math.sin(a)*5.72,false);
+    b.rotation.y=-a+Math.PI/2; g.add(b);
+  }
+}
+buildPad();
+
+/* ============================================================
+   Hut
+   ============================================================ */
+function buildHut(){
+  const g=new T.Group(); g.position.set(HUT.x,0,HUT.z); scene.add(g);
+  const wood=stdMat(0x6d4428,0.86), woodL=stdMat(0x94613a,0.83), trim=stdMat(0x382115,0.88), stone=stdMat(0x6b6e73,0.95);
+  const roofM=stdMat(0x4a2e20,0.86), snowM=stdMat(0xe8eef8,0.86);
+  const winM=new T.MeshBasicMaterial({color:0xffc463,toneMapped:false});
+  // plinth + walls
+  g.add(mesh(new T.BoxGeometry(12.9,0.7,9.9),stone,0,0.35,0));
+  g.add(mesh(new T.BoxGeometry(12,5.2,9),wood,0,3.3,0));
+  // log texture
+  const logGeo=new T.CylinderGeometry(0.34,0.34,12.35,8);
+  for(let i=0;i<7;i++){
+    const y=1.12+i*0.72;
+    for(const zz of [-4.55,4.55]){ const l=mesh(logGeo,woodL,0,y,zz); l.rotation.z=Math.PI/2; g.add(l); }
+    const sideGeo=new T.CylinderGeometry(0.3,0.3,9.3,8);
+    for(const xx of [-6.05,6.05]){ const l=mesh(sideGeo,woodL,xx,y,0); l.rotation.x=Math.PI/2; g.add(l); }
+  }
+  // gables
+  const shape=new T.Shape(); shape.moveTo(-4.5,0); shape.lineTo(4.5,0); shape.lineTo(0,3.15); shape.closePath();
+  const gGeo=new T.ShapeGeometry(shape);
+  const gableMat=stdMat(0x5e3a22,0.86); gableMat.side=T.DoubleSide;
+  const g1=mesh(gGeo,gableMat,6.02,5.9,0); g1.rotation.y=Math.PI/2; g.add(g1);
+  const g2=mesh(gGeo,gableMat,-6.02,5.9,0); g2.rotation.y=-Math.PI/2; g.add(g2);
+  // roof slabs + snow
+  const slopeAng=0.6, slopeLen=6.15;
+  for(const s of [-1,1]){
+    const roof=mesh(new T.BoxGeometry(14.5,0.32,slopeLen),roofM,0,7.55,s*2.72); roof.rotation.x=s*slopeAng; g.add(roof);
+    const snow=mesh(new T.BoxGeometry(14.6,0.24,slopeLen),snowM,0,7.83,s*2.68); snow.rotation.x=s*slopeAng; g.add(snow);
+  }
+  g.add(mesh(new T.BoxGeometry(14.65,0.3,0.72),snowM,0,9.29,0));
+  // chimney
+  g.add(mesh(new T.BoxGeometry(1.25,4.4,1.25),stone,-3.2,8.9,-1.2));
+  g.add(mesh(new T.BoxGeometry(1.5,0.26,1.5),snowM,-3.2,11.2,-1.2));
+  // windows
+  function addWindow(x,y,z,ry,w,h){
+    const wg=new T.Group(); wg.position.set(x,y,z); wg.rotation.y=ry;
+    const pane=mesh(new T.BoxGeometry(w,h,0.08),winM,0,0,0,false); wg.add(pane);
+    const fm=trim;
+    wg.add(mesh(new T.BoxGeometry(w+0.3,0.15,0.16),fm,0,h/2+0.07,0.06,false));
+    wg.add(mesh(new T.BoxGeometry(w+0.3,0.15,0.16),fm,0,-h/2-0.07,0.06,false));
+    wg.add(mesh(new T.BoxGeometry(0.15,h+0.3,0.16),fm,-w/2-0.07,0,0.06,false));
+    wg.add(mesh(new T.BoxGeometry(0.15,h+0.3,0.16),fm,w/2+0.07,0,0.06,false));
+    wg.add(mesh(new T.BoxGeometry(0.09,h,0.13),fm,0,0,0.08,false));
+    wg.add(mesh(new T.BoxGeometry(w,0.09,0.13),fm,0,0.06,0.08,false));
+    g.add(wg);
+  }
+  addWindow(-3.3,3.35,4.97,0,1.85,1.65);
+  addWindow(3.3,3.35,4.97,0,1.85,1.65);
+  addWindow(6.43,3.35,1.5,Math.PI/2,1.5,1.45);
+  addWindow(6.43,3.35,-2.2,Math.PI/2,1.5,1.45);
+  // door
+  const door=new T.Group(); door.position.set(0,2.28,4.97); g.add(door);
+  door.add(mesh(new T.BoxGeometry(1.72,3.35,0.14),trim,0,0,0,false));
+  door.add(mesh(new T.BoxGeometry(1.42,3.08,0.1),stdMat(0x5c3920,0.88),0,0,0.09,false));
+  door.add(mesh(new T.BoxGeometry(0.82,0.72,0.1),winM,0,0.55,0.15,false));
+  door.add(mesh(new T.BoxGeometry(0.08,0.72,0.12),trim,0,0.55,0.17,false));
+  door.add(mesh(new T.BoxGeometry(0.08,0.08,0.14),stdMat(0xffc45a,0.35,0.7),0.48,-0.2,0.18,false));
+  // porch step
+  g.add(mesh(new T.BoxGeometry(3.2,0.24,1.3),stone,0,0.12,5.35));
+  g.add(mesh(new T.BoxGeometry(3.0,0.24,1.1),stone,0,0.36,5.25));
+  // icicle-like small snow over door eave
+  g.add(mesh(new T.BoxGeometry(2.2,0.12,0.5),snowM,0,4.55,4.82));
+  // warm glow lights
+  const pl1=new T.PointLight(0xffb45a,22,20,2); pl1.position.set(HUT.x-3.3,3.4,HUT.z+5.8); scene.add(pl1);
+  const pl2=new T.PointLight(0xffb45a,22,20,2); pl2.position.set(HUT.x+3.3,3.4,HUT.z+5.8); scene.add(pl2);
+}
+buildHut();
+const CHIMNEY_TOP=new T.Vector3(HUT.x-3.2,11.4,HUT.z-1.2);
+const DOOR_FRONT=new T.Vector3(HUT.x,0,HUT.z+5.9);
+const DOOR_INNER=new T.Vector3(HUT.x,0,HUT.z+4.05);
+
+/* ============================================================
+   Windsock
+   ============================================================ */
+const WIND_SOCK_POS=new T.Vector3(22.8,0,171.8);
+function buildWindsock(){
+  const g=new T.Group(); g.position.copy(WIND_SOCK_POS); scene.add(g);
+  const poleM=stdMat(0xd8dde3,0.55,0.3), baseM=stdMat(0x666a70,0.95), orangeM=stdMat(0xff7a1e,0.65), whiteM=stdMat(0xf4f1ea,0.7);
+  g.add(mesh(new T.CylinderGeometry(0.44,0.62,0.42,10),baseM,0,0.21,0));
+  const pole=mesh(new T.CylinderGeometry(0.07,0.1,7.3,10),poleM,0,3.85,0); g.add(pole);
+  // orange bands on pole
+  for(const yy of [1.6,3.9,6.2]){ const b=mesh(new T.CylinderGeometry(0.105,0.115,0.32,10),orangeM,0,yy,0); g.add(b); }
+  const pivot=new T.Group(); pivot.position.set(0,7.55,0); pivot.rotation.order='YXZ'; g.add(pivot);
+  const mouth=new T.Mesh(new T.TorusGeometry(0.6,0.055,8,22),orangeM); mouth.position.z=0.07; mouth.castShadow=true; pivot.add(mouth);
+  const clothW=whiteM.clone(); clothW.side=T.DoubleSide; const clothO=orangeM.clone(); clothO.side=T.DoubleSide;
+  for(let i=0;i<5;i++){
+    const r1=0.58-i*0.062, r2=0.58-(i+1)*0.062, len=0.64;
+    const geo=new T.CylinderGeometry(r2,r1,len,14,1,true);
+    const m=new T.Mesh(geo,(i%2)?clothW:clothO);
+    m.rotation.x=Math.PI/2; m.position.z=0.08+len/2+i*len; m.castShadow=true; pivot.add(m);
+  }
+  return {group:g,pivot:pivot};
+}
+const windsock=buildWindsock();
+
+/* ============================================================
+   Trees (instanced)
+   ============================================================ */
+const trees=[];
+function treeAllowed(x,z,clear){
+  const y=ground(x,z);
+  if(y<0.2||y>150) return false;
+  if(Math.hypot(x-PAD.x,z-PAD.z)<(clear||10.5)) return false;
+  if(Math.abs(x-HUT.x)<HUT.w/2+6.5 && Math.abs(z-HUT.z)<HUT.d/2+7.5) return false;
+  if(Math.hypot(x-HIKER_DEFS[0].x,z-HIKER_DEFS[0].z)<27) return false;
+  if(x>-6 && x<23 && z>8 && z<74) return false;
+  if(Math.hypot(x-HIKER_DEFS[2].x,z-HIKER_DEFS[2].z)<15) return false;
+  const e=2.2;
+  const gx=(ground(x+e,z)-ground(x-e,z))/(2*e), gz=(ground(x,z+e)-ground(x,z-e))/(2*e);
+  if(Math.hypot(gx,gz)>0.62) return false;
+  return true;
+}
+function buildTrees(){
+  // hand placed trees around the valley for composition
+  const hand=[[-14,198,1.05],[-9,165,0.9],[55,193,1.2],[63,175,1.0],[51,159,0.95],[-2,152,0.85],[71,199,0.9],[2,196,1.15],[45,202,0.8],[-24,174,1.1],[34,148,0.9],[26,151,0.8],[-20,212,0.95],[80,190,1.05],[77,160,1.0]];
+  for(const h of hand){ if(treeAllowed(h[0],h[1],9)) trees.push(makeTree(h[0],h[1],h[2])); }
+  const rng=mulberry32(93017);
+  let tries=0;
+  while(trees.length<235 && tries<9000){
+    tries++;
+    const x=(rng()*2-1)*288, z=(rng()*2-1)*288;
+    const s=0.68+rng()*0.72;
+    const forest=fbm(x*0.018+7.3,z*0.018-2.1);
+    if(forest<0.51) continue;
+    if(!treeAllowed(x,z,10.5)) continue;
+    const y=ground(x,z);
+    trees.push(makeTree(x,z,s,y));
+  }
+  function makeTree(x,z,s,gy){
+    const y=gy!==undefined?gy:ground(x,z);
+    return {x:x,y:y,z:z,s:s,r:1.7*s,h:8.45*s};
+  }
+  const n=trees.length;
+  const dummy=new T.Object3D();
+  const trunkGeo=new T.CylinderGeometry(0.26,0.42,1,7);
+  const c1Geo=new T.ConeGeometry(2.3,3.8,8), c2Geo=new T.ConeGeometry(1.8,3.4,8), c3Geo=new T.ConeGeometry(1.25,3.0,8), capGeo=new T.ConeGeometry(0.62,1.35,8);
+  const trunkMat=stdMat(0x4d3324,0.95), leafMat=stdMat(0xffffff,0.9), capMat=stdMat(0xf0f4fa,0.88);
+  const trunkI=new T.InstancedMesh(trunkGeo,trunkMat,n);
+  const c1I=new T.InstancedMesh(c1Geo,leafMat,n), c2I=new T.InstancedMesh(c2Geo,leafMat,n), c3I=new T.InstancedMesh(c3Geo,leafMat,n), capI=new T.InstancedMesh(capGeo,capMat,n);
+  const col=new T.Color();
+  for(let i=0;i<n;i++){
+    const tr=trees[i], s=tr.s;
+    dummy.rotation.set(0,0,0);
+    dummy.position.set(tr.x,tr.y+1.9*s,tr.z); dummy.scale.set(s,3.8*s,s); dummy.updateMatrix(); trunkI.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(tr.x,tr.y+3.4*s,tr.z); dummy.scale.set(s,s,s); dummy.updateMatrix(); c1I.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(tr.x,tr.y+5.0*s,tr.z); dummy.updateMatrix(); c2I.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(tr.x,tr.y+6.7*s,tr.z); dummy.updateMatrix(); c3I.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(tr.x,tr.y+7.78*s,tr.z); dummy.updateMatrix(); capI.setMatrixAt(i,dummy.matrix);
+    const gshade=0.34+0.16*((i*37)%17)/17;
+    col.setRGB(0.09*gshade/0.34*0.9, 0.24*gshade/0.34, 0.15*gshade/0.34);
+    c1I.setColorAt(i,col); c2I.setColorAt(i,col); c3I.setColorAt(i,col);
+  }
+  for(const m of [trunkI,c1I,c2I,c3I,capI]){ m.instanceMatrix.needsUpdate=true; m.castShadow=true; m.receiveShadow=true; m.frustumCulled=false; scene.add(m); }
+  if(c1I.instanceColor) c1I.instanceColor.needsUpdate=true;
+  if(c2I.instanceColor) c2I.instanceColor.needsUpdate=true;
+  if(c3I.instanceColor) c3I.instanceColor.needsUpdate=true;
+}
+buildTrees();
+
+/* ============================================================
+   Clouds
+   ============================================================ */
+const cloudGroups=[];
+function buildClouds(){
+  const mat=new T.MeshLambertMaterial({color:0xffffff,emissive:0x50627f,emissiveIntensity:0.5});
+  const geo=new T.SphereGeometry(1,12,8);
+  const rr=mulberry32(4242);
+  for(let c=0;c<12;c++){
+    const g=new T.Group();
+    const ang=c/12*Math.PI*2+rr()*0.55;
+    const rad=130+rr()*235;
+    const cx=Math.cos(ang)*rad, cz=Math.sin(ang)*rad*0.95+15;
+    let cy=205+rr()*72;
+    if(Math.hypot(cx+55,cz+80)<175) cy=262+rr()*25;
+    const n=3+Math.floor(rr()*3);
+    for(let j=0;j<n;j++){
+      const p=new T.Mesh(geo,mat);
+      p.position.set((rr()-0.5)*22,(rr()-0.5)*3.5,(rr()-0.5)*13);
+      p.scale.set(11+rr()*11,4.0+rr()*3.2,8+rr()*8);
+      p.castShadow=false; p.receiveShadow=false;
+      g.add(p);
+    }
+    g.position.set(cx,cy,cz);
+    g.userData={drift:0.7+rr()*0.5};
+    scene.add(g); cloudGroups.push(g);
+  }
+}
+buildClouds();
+
+/* ============================================================
+   Blowing snow particles
+   ============================================================ */
+const SNOW_N=720;
+const snowPos=new Float32Array(SNOW_N*3);
+(function(){
+  const rr=mulberry32(7711);
+  for(let i=0;i<SNOW_N;i++){
+    snowPos[i*3]=(rr()-0.5)*100;
+    snowPos[i*3+1]=(rr()-0.5)*56+4;
+    snowPos[i*3+2]=(rr()-0.5)*100;
+  }
+})();
+const snowGeo=new T.BufferGeometry();
+snowGeo.setAttribute('position',new T.BufferAttribute(snowPos,3).setUsage(T.DynamicDrawUsage));
+const snowMat=new T.PointsMaterial({map:softTex,size:0.34,transparent:true,opacity:0.76,depthWrite:false,color:0xffffff,sizeAttenuation:true,alphaTest:0.01});
+const snowPoints=new T.Points(snowGeo,snowMat);
+snowPoints.frustumCulled=false; scene.add(snowPoints);
+
+/* ============================================================
+   Chimney smoke (soft camera-facing sprites)
+   ============================================================ */
+const SMOKE_N=40;
+const smokePuffs=[];
+(function(){
+  const geo=new T.PlaneGeometry(1,1);
+  const rr=mulberry32(5531);
+  for(let i=0;i<SMOKE_N;i++){
+    const mat=new T.MeshBasicMaterial({map:softTex,transparent:true,opacity:0,depthWrite:false,color:0xffffff});
+    const m=new T.Mesh(geo,mat); m.frustumCulled=false; m.renderOrder=4; scene.add(m);
+    const life=5.6+rr()*2.4, age=((i+0.35)/SMOKE_N)*5.2;
+    smokePuffs.push({mesh:m,mat:mat,age:age,life:life,px:CHIMNEY_TOP.x+age*0.3,py:CHIMNEY_TOP.y+age*1.22,pz:CHIMNEY_TOP.z+age*0.1,vx:(rr()-0.5)*0.35,vy:1.2+rr()*0.75,vz:(rr()-0.5)*0.35,seed:rr()*10,size:0.78+rr()*0.5});
+  }
+})();
+
+/* ============================================================
+   Hikers
+   ============================================================ */
+function makeHikerModel(def){
+  const g=new T.Group();
+  const skin=stdMat(0xe4ad86,0.82), jacket=stdMat(def.jacket,0.74), pants=stdMat(def.pants,0.86), hat=stdMat(def.hat,0.72), pack=stdMat(def.pack,0.76), boot=stdMat(0x1d2229,0.9), glove=stdMat(0x262c36,0.85);
+  const legGeo=new T.CapsuleGeometry(0.105,0.48,3,7);
+  const legL=mesh(legGeo,pants,-0.15,0.48,0); const legR=mesh(legGeo,pants,0.15,0.48,0); g.add(legL,legR);
+  g.add(mesh(new T.BoxGeometry(0.24,0.15,0.36),boot,-0.15,0.085,-0.05));
+  g.add(mesh(new T.BoxGeometry(0.24,0.15,0.36),boot,0.15,0.085,-0.05));
+  const torso=mesh(new T.CapsuleGeometry(0.27,0.38,4,10),jacket,0,1.12,0); torso.scale.set(1.17,1,0.86); g.add(torso);
+  // pack + bedroll
+  g.add(mesh(new T.BoxGeometry(0.5,0.58,0.28),pack,0,1.2,0.3));
+  const roll=mesh(new T.CylinderGeometry(0.105,0.105,0.54,8),pack,0,1.54,0.3); roll.rotation.z=Math.PI/2; g.add(roll);
+  // scarf
+  const scarf=mesh(new T.TorusGeometry(0.2,0.065,6,14),hat,0,1.49,0); scarf.rotation.x=Math.PI/2; g.add(scarf);
+  // head + beanie
+  g.add(mesh(new T.SphereGeometry(0.225,12,10),skin,0,1.68,0));
+  const cap=mesh(new T.SphereGeometry(0.25,14,8,0,Math.PI*2,0,Math.PI*0.56),hat,0,1.71,0); g.add(cap);
+  g.add(mesh(new T.SphereGeometry(0.065,8,6),hat,0,1.98,0));
+  // arms
+  function makeArm(side){
+    const pivot=new T.Group(); pivot.position.set(side*0.34,1.4,0);
+    pivot.add(mesh(new T.CapsuleGeometry(0.08,0.42,3,7),jacket,0,-0.25,0));
+    pivot.add(mesh(new T.SphereGeometry(0.095,8,6),glove,0,-0.54,0));
+    pivot.rotation.z=side*0.16;
+    g.add(pivot); return pivot;
+  }
+  const armL=makeArm(-1), armR=makeArm(1);
+  g.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=false; } });
+  g.userData.armL=armL; g.userData.armR=armR; g.userData.legL=legL; g.userData.legR=legR;
+  return g;
+}
+const hikers=HIKER_DEFS.map(function(def,i){
+  const model=makeHikerModel(def);
+  scene.add(model);
+  const y=standY(def.x,def.z);
+  return {def:def, idx:i, group:model, state:'waiting', x:def.x, y:y, z:def.z, yaw:def.ry, baseYaw:def.ry,
+    armL:model.userData.armL, armR:model.userData.armR, legL:model.userData.legL, legR:model.userData.legR,
+    cooldown:0, grabTimer:0, walkPts:null, walkIdx:0, visible:true, phase:0};
+});
+
+/* ============================================================
+   Helicopter model
+   ============================================================ */
+function buildHeli(){
+  const group=new T.Group(); const tilt=new T.Group(); group.add(tilt); scene.add(group);
+  const red=stdMat(0xd51f1a,0.36,0.28), redDark=stdMat(0xa3140f,0.45,0.22), white=stdMat(0xf3f0e8,0.48,0.15);
+  const dark=stdMat(0x1a1f26,0.58,0.45), glass=stdMat(0x0c1b2a,0.1,0.72), yellow=stdMat(0xffc52e,0.48,0.12);
+  const black=new T.MeshBasicMaterial({color:0x0b0d10});
+  // fuselage
+  const cabin=mesh(new T.SphereGeometry(1,22,15),red,0,0.05,-0.12); cabin.scale.set(1.22,1.02,1.72); tilt.add(cabin);
+  const belly=mesh(new T.SphereGeometry(1,16,10),redDark,0,-0.3,-0.45); belly.scale.set(1.02,0.6,1.28); tilt.add(belly);
+  const canopy=mesh(new T.SphereGeometry(1,18,12),glass,0,0.4,-1.05); canopy.scale.set(0.94,0.64,0.9); tilt.add(canopy);
+  for(const s of [-1,1]){
+    const win=mesh(new T.BoxGeometry(0.05,0.46,0.82),glass,s*1.2,0.2,-0.22,false); tilt.add(win);
+  }
+  // tail boom
+  const boom=mesh(new T.CylinderGeometry(0.15,0.33,3.6,10),red,0,0.28,2.75); boom.rotation.x=Math.PI/2; tilt.add(boom);
+  const band=mesh(new T.CylinderGeometry(0.235,0.278,0.44,10),white,0,0.28,2.05); band.rotation.x=Math.PI/2; tilt.add(band);
+  const fin=mesh(new T.BoxGeometry(0.14,1.25,0.78),red,0,1.0,4.0); fin.rotation.x=-0.18; tilt.add(fin);
+  const finTip=mesh(new T.BoxGeometry(0.17,0.32,0.82),white,0,1.55,3.87); finTip.rotation.x=-0.18; tilt.add(finTip);
+  tilt.add(mesh(new T.BoxGeometry(1.5,0.08,0.45),white,0,0.45,3.75));
+  tilt.add(mesh(new T.CylinderGeometry(0.07,0.07,0.7,8),dark,0,-0.05,3.9));
+  // mast + rotor
+  tilt.add(mesh(new T.CylinderGeometry(0.12,0.18,0.62,10),dark,0,1.18,0));
+  const rotor=new T.Group(); rotor.position.set(0,1.57,0); tilt.add(rotor);
+  rotor.add(mesh(new T.CylinderGeometry(0.2,0.24,0.16,12),dark,0,0,0));
+  const bladeGeo=new T.BoxGeometry(0.3,0.055,4.5);
+  for(let i=0;i<4;i++){
+    const holder=new T.Group(); holder.rotation.y=i*Math.PI/2; rotor.add(holder);
+    const b=mesh(bladeGeo,dark,0,0,2.36); b.rotation.x=0.025; holder.add(b);
+    const tip=mesh(new T.BoxGeometry(0.32,0.065,0.34),yellow,0,0.0,4.45); holder.add(tip);
+  }
+  const discMat=new T.MeshBasicMaterial({color:0xfff0da,transparent:true,opacity:0.05,side:T.DoubleSide,depthWrite:false});
+  const disc=new T.Mesh(new T.CircleGeometry(4.55,36),discMat); disc.rotation.x=-Math.PI/2; rotor.add(disc);
+  // tail rotor
+  const tailRotor=new T.Group(); tailRotor.position.set(0.25,0.84,4.12); tilt.add(tailRotor);
+  const tr1=mesh(new T.BoxGeometry(0.06,1.5,0.17),dark,0,0,0); tailRotor.add(tr1);
+  const tr2=mesh(new T.BoxGeometry(0.06,0.17,1.5),dark,0,0,0); tailRotor.add(tr2);
+  // skids
+  for(const s of [-1,1]){
+    tilt.add(tubeBetween(new T.Vector3(s*0.95,-1.1,-1.55),new T.Vector3(s*0.95,-1.1,1.75),0.072,dark,8));
+    tilt.add(tubeBetween(new T.Vector3(s*0.95,-1.1,-1.55),new T.Vector3(s*0.95,-0.9,-2.05),0.072,dark,8));
+    tilt.add(tubeBetween(new T.Vector3(s*0.64,-0.72,-0.95),new T.Vector3(s*0.95,-1.1,-0.9),0.064,dark,8));
+    tilt.add(tubeBetween(new T.Vector3(s*0.64,-0.72,1.1),new T.Vector3(s*0.95,-1.1,1.15),0.064,dark,8));
+  }
+  // rescue emblems on the flanks
+  const discGeo=new T.CylinderGeometry(0.34,0.34,0.05,20); const wm=stdMat(0xf4f1e9,0.5);
+  for(const s of [-1,1]){
+    const d=mesh(discGeo,wm,s*1.2,0.02,0.28,false); d.rotation.z=Math.PI/2; tilt.add(d);
+    const c1=mesh(new T.BoxGeometry(0.055,0.36,0.12),red,s*1.235,0.02,0.28,false); tilt.add(c1);
+    const c2=mesh(new T.BoxGeometry(0.055,0.12,0.36),red,s*1.235,0.02,0.28,false); tilt.add(c2);
+  }
+  // nav lights
+  const nl=new T.MeshBasicMaterial({color:0xff3b30,toneMapped:false}), ng=new T.MeshBasicMaterial({color:0x39ff88,toneMapped:false}), nw=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});
+  tilt.add(mesh(new T.SphereGeometry(0.075,8,6),nl,-1.18,0.24,-0.2,false));
+  tilt.add(mesh(new T.SphereGeometry(0.075,8,6),ng,1.18,0.24,-0.2,false));
+  tilt.add(mesh(new T.SphereGeometry(0.07,8,6),nw,0,1.0,4.25,false));
+  return {group:group,tilt:tilt,rotor:rotor,tailRotor:tailRotor};
+}
+const heliModel=buildHeli();
+
+/* ============================================================
+   Rope + hook
+   ============================================================ */
+const ROPE_SEGS=32, ROPE_N=ROPE_SEGS+1;
+const ropePts=[], ropePrev=[];
+for(let i=0;i<ROPE_N;i++){ ropePts.push(new T.Vector3()); ropePrev.push(new T.Vector3()); }
+const ropeMesh=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,6),new T.MeshStandardMaterial({color:0xffffff,roughness:0.62,metalness:0.02}),ROPE_SEGS);
+ropeMesh.instanceMatrix.setUsage(T.DynamicDrawUsage); ropeMesh.castShadow=true; ropeMesh.frustumCulled=false; scene.add(ropeMesh);
+(function(){
+  const a=new T.Color(0xffc233), b=new T.Color(0xe64a1f);
+  for(let i=0;i<ROPE_SEGS;i++) ropeMesh.setColorAt(i,(i%2===0)?a:b);
+  ropeMesh.instanceColor.needsUpdate=true;
+})();
+function buildHook(){
+  const g=new T.Group(); scene.add(g);
+  const gold=stdMat(0xffb21c,0.32,0.75), steel=stdMat(0xb9c2cc,0.3,0.8), dark=stdMat(0x1b1f25,0.5,0.5);
+  g.add(mesh(new T.CylinderGeometry(0.1,0.12,0.34,10),steel,0,0.15,0));
+  g.add(mesh(new T.CylinderGeometry(0.16,0.12,0.12,10),dark,0,0.33,0));
+  const stem=mesh(new T.CylinderGeometry(0.075,0.075,0.3,8),gold,0,-0.12,0); g.add(stem);
+  const hookGeo=new T.TorusGeometry(0.33,0.085,9,22,Math.PI*1.58);
+  const hook=mesh(hookGeo,gold,0,-0.35,0,true); hook.rotation.z=-Math.PI*0.52; g.add(hook);
+  const tip=mesh(new T.SphereGeometry(0.1,8,6),steel,0.225,-0.505,0,true); g.add(tip);
+  return g;
+}
+const hookModel=buildHook();
+
+/* ============================================================
+   Game state
+   ============================================================ */
+let phase='title';
+let simTime=0;        // always running clock for wind / waves
+let time=0;           // mission clock
+let fuel=100;
+let savedCount=0;
+let carriedIndex=-1;
+let engineDead=false;
+let fuelOutTimer=0;
+let endReason='';
+let endTime=0;
+let endFuel=0;
+let camMode='chase';
+let titleAngle=-0.22;
+let frameFps=60, fpsAccum=0, fpsFrames=0;
+let rotorSpin=0, engineSpool=1, propSpool=1;
+let padLandCooldown=0;
+const keys={forward:false,back:false,left:false,right:false,up:false,down:false,ropeOut:false,ropeIn:false};
+const heli={x:PAD.x,y:0,z:PAD.z,yaw:0,vx:0,vy:0,vz:0,yawRate:0};
+const lean={x:0,z:0};
+const rope={length:8};
+const windFixed=null; // replaced via functions
+let windLock=null;
+const windNow={x:0,z:0};
+let winchActive=false, winchDir=0;
+
+/* ============================================================
+   WebAudio synth
+   ============================================================ */
+const Sound=(function(){
+  let ctx=null, master=null, noiseBuf=null, N={};
+  function makeNoise(){
+    const len=Math.floor(ctx.sampleRate*2.2); const b=ctx.createBuffer(1,len,ctx.sampleRate); const d=b.getChannelData(0);
+    let last=0;
+    for(let i=0;i<len;i++){ const w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=w*0.7+last*1.3; }
+    return b;
+  }
+  function loopNoise(){ const s=ctx.createBufferSource(); s.buffer=noiseBuf; s.loop=true; s.start(); return s; }
+  function init(){
+    if(ctx){ if(ctx.state==='suspended'){ ctx.resume().catch(function(){}); } return; }
+    try{
+      const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+      ctx=new AC(); master=ctx.createGain(); master.gain.value=0.85; master.connect(ctx.destination);
+      noiseBuf=makeNoise();
+      // rotor core
+      const rotorLP=ctx.createBiquadFilter(); rotorLP.type='lowpass'; rotorLP.frequency.value=430; rotorLP.Q.value=0.7;
+      const o1=ctx.createOscillator(); o1.type='sawtooth'; o1.frequency.value=46;
+      const o2=ctx.createOscillator(); o2.type='triangle'; o2.frequency.value=92;
+      const g1=ctx.createGain(); g1.gain.value=0.5; const g2=ctx.createGain(); g2.gain.value=0.26;
+      o1.connect(g1); o2.connect(g2); g1.connect(rotorLP); g2.connect(rotorLP);
+      const am=ctx.createGain(); am.gain.value=0.63; rotorLP.connect(am);
+      const rotorGain=ctx.createGain(); rotorGain.gain.value=0.0001; am.connect(rotorGain); rotorGain.connect(master);
+      const lfo=ctx.createOscillator(); lfo.type='sine'; lfo.frequency.value=13; const lg=ctx.createGain(); lg.gain.value=0.36; lfo.connect(lg); lg.connect(am.gain);
+      o1.start(); o2.start(); lfo.start();
+      // blade slap
+      const bladeSrc=loopNoise(); const bladeBP=ctx.createBiquadFilter(); bladeBP.type='bandpass'; bladeBP.frequency.value=165; bladeBP.Q.value=0.9;
+      const bladeGain=ctx.createGain(); bladeGain.gain.value=0.0001; bladeSrc.connect(bladeBP); bladeBP.connect(bladeGain); bladeGain.connect(master);
+      // wind rumble + hiss
+      const windSrc=loopNoise(); const windLP=ctx.createBiquadFilter(); windLP.type='lowpass'; windLP.frequency.value=480; windLP.Q.value=0.55;
+      const windGain=ctx.createGain(); windGain.gain.value=0.0001; windSrc.connect(windLP); windLP.connect(windGain); windGain.connect(master);
+      const windHiSrc=loopNoise(); const windBP=ctx.createBiquadFilter(); windBP.type='bandpass'; windBP.frequency.value=880; windBP.Q.value=0.75;
+      const windHiGain=ctx.createGain(); windHiGain.gain.value=0.0001; windHiSrc.connect(windBP); windBP.connect(windHiGain); windHiGain.connect(master);
+      // winch motor
+      const winchOsc=ctx.createOscillator(); winchOsc.type='sawtooth'; winchOsc.frequency.value=140;
+      const winchOsc2=ctx.createOscillator(); winchOsc2.type='square'; winchOsc2.frequency.value=70;
+      const wg2=ctx.createGain(); wg2.gain.value=0.18; winchOsc2.connect(wg2);
+      const winchFilter=ctx.createBiquadFilter(); winchFilter.type='bandpass'; winchFilter.frequency.value=520; winchFilter.Q.value=2.2;
+      const winchGain=ctx.createGain(); winchGain.gain.value=0.0001;
+      winchOsc.connect(winchFilter); wg2.connect(winchFilter); winchFilter.connect(winchGain); winchGain.connect(master);
+      const wl=ctx.createOscillator(); wl.type='sine'; wl.frequency.value=23; const wlg=ctx.createGain(); wlg.gain.value=0.018; wl.connect(wlg); wlg.connect(winchGain.gain); wl.start();
+      winchOsc.start(); winchOsc2.start();
+      N={o1:o1,o2:o2,lfo:lfo,rotorGain:rotorGain,bladeGain:bladeGain,windGain:windGain,windLP:windLP,windHiGain:windHiGain,winchGain:winchGain,winchOsc:winchOsc,winchOsc2:winchOsc2};
+    }catch(err){ ctx=null; }
+  }
+  function update(s){
+    if(!ctx||!N.o1) return;
+    const t=ctx.currentTime;
+    const sp=clamp(s.spool,0,1);
+    const base=42+sp*20-(s.carry?4:0);
+    N.o1.frequency.setTargetAtTime(base,t,0.08); N.o2.frequency.setTargetAtTime(base*2,t,0.08);
+    N.lfo.frequency.setTargetAtTime(10+sp*5,t,0.1);
+    N.rotorGain.gain.setTargetAtTime(0.0001+sp*sp*0.115,t,0.09);
+    N.bladeGain.gain.setTargetAtTime(0.0001+sp*sp*(0.022+(s.carry?0.008:0)),t,0.1);
+    const mute=(s.phase==='title')?0.0:1.0;
+    N.windGain.gain.setTargetAtTime(mute*(0.006+s.windSpeed*0.007+s.air*0.0022),t,0.25);
+    N.windLP.frequency.setTargetAtTime(260+s.windSpeed*42+s.air*9,t,0.25);
+    N.windHiGain.gain.setTargetAtTime(mute*(0.002+s.windSpeed*0.004+s.air*0.0018),t,0.25);
+    N.winchGain.gain.setTargetAtTime(s.winch?0.062:0.0001,t,0.035);
+    const wf=s.winchDir<0?112:152;
+    N.winchOsc.frequency.setTargetAtTime(wf,t,0.04); N.winchOsc2.frequency.setTargetAtTime(wf*0.5,t,0.04);
+  }
+  function tone(freq,t0,dur,type,vol,glideTo){
+    if(!ctx||!master) return;
+    try{
+      const o=ctx.createOscillator(); o.type=type||'sine'; o.frequency.setValueAtTime(freq,t0);
+      if(glideTo) o.frequency.exponentialRampToValueAtTime(glideTo,t0+dur);
+      const g=ctx.createGain(); g.gain.setValueAtTime(0.0001,t0);
+      g.gain.linearRampToValueAtTime(vol,t0+0.025); g.gain.exponentialRampToValueAtTime(0.0006,t0+dur);
+      o.connect(g); g.connect(master); o.start(t0); o.stop(t0+dur+0.03);
+    }catch(err){}
+  }
+  function noiseBurst(dur,vol,type,f0,f1){
+    if(!ctx||!master) return;
+    try{
+      const s=ctx.createBufferSource(); s.buffer=noiseBuf; s.loop=true;
+      const f=ctx.createBiquadFilter(); f.type=type||'lowpass'; f.frequency.setValueAtTime(f0,ctx.currentTime); f.frequency.exponentialRampToValueAtTime(f1,ctx.currentTime+dur); f.Q.value=0.8;
+      const g=ctx.createGain(); g.gain.setValueAtTime(vol,ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.0006,ctx.currentTime+dur);
+      s.connect(f); f.connect(g); g.connect(master); s.start(); s.stop(ctx.currentTime+dur+0.05);
+    }catch(err){}
+  }
+  function rescue(){
+    if(!ctx) return; const t=ctx.currentTime;
+    const seq=[523.25,659.25,783.99,1046.5,1318.5];
+    for(let i=0;i<seq.length;i++){ tone(seq[i],t+i*0.105,0.62,(i<2?'triangle':'sine'),0.15); tone(seq[i]*2,t+i*0.105,0.35,'sine',0.035); }
+  }
+  function win(){
+    if(!ctx) return; const t=ctx.currentTime;
+    const seq=[523.25,659.25,783.99,1046.5,1318.5,1568.0];
+    for(let i=0;i<seq.length;i++){ tone(seq[i],t+i*0.12,0.9,'triangle',0.14); tone(seq[i]*1.5,t+i*0.12,0.5,'sine',0.04); }
+  }
+  function grab(){ if(!ctx) return; const t=ctx.currentTime; tone(440,t,0.14,'triangle',0.11); tone(660,t+0.1,0.2,'triangle',0.11); }
+  function drop(){ if(!ctx) return; const t=ctx.currentTime; tone(330,t,0.3,'triangle',0.1,170); }
+  function crash(){
+    if(!ctx) return; const t=ctx.currentTime;
+    noiseBurst(1.3,0.45,'lowpass',1600,70);
+    tone(82,t,1.1,'sine',0.32,28);
+    tone(120,t,0.55,'sawtooth',0.1,40);
+  }
+  function engineOut(){
+    if(!ctx) return; const t=ctx.currentTime;
+    tone(340,t,0.5,'triangle',0.14,190); tone(240,t+0.45,0.8,'triangle',0.14,85);
+  }
+  return {init:init,update:update,rescue:rescue,win:win,grab:grab,drop:drop,crash:crash,engineOut:engineOut};
+})();
+
+/* ============================================================
+   Wind
+   ============================================================ */
+function computeWind(){
+  if(windLock){
+    windNow.x=windLock.x; windNow.z=windLock.z; return;
+  }
+  const base=5.0+2.6*Math.sin(simTime*0.055+0.6)+1.2*Math.sin(simTime*0.019+2.0);
+  const dir=0.95+0.55*Math.sin(simTime*0.045+0.4)+0.22*Math.sin(simTime*0.017+1.3);
+  const altBoost=0.72+0.55*smoothstep(15,175,heli.y);
+  const summitBoost=1+0.5*Math.exp(-(sq(heli.x+55)+sq(heli.z+80))/(2*95*95));
+  const sp=Math.max(1.2,base*altBoost*summitBoost);
+  windNow.x=Math.sin(dir)*sp; windNow.z=Math.cos(dir)*sp;
+}
+
+/* ============================================================
+   Rope + payload physics helpers
+   ============================================================ */
+const _v1=new T.Vector3(), _v2=new T.Vector3(), _v3=new T.Vector3(), _q1=new T.Quaternion();
+function getAnchor(out){
+  // belly attachment; follows yaw (lean is visual / tiny)
+  out.set(heli.x, heli.y-1.06, heli.z);
+  return out;
+}
+function collideSphere(p,r,prev,friction){
+  let collided=false;
+  for(let it=0;it<4;it++){
+    // world bounds
+    if(p.x<-297){p.x=-297;collided=true;} else if(p.x>297){p.x=297;collided=true;}
+    if(p.z<-297){p.z=-297;collided=true;} else if(p.z>297){p.z=297;collided=true;}
+    const x=p.x,z=p.z, gh=ground(x,z);
+    if(p.y<gh+r-0.001){
+      collided=true;
+      const e=0.8;
+      const gx=(ground(x+e,z)-ground(x-e,z))/(2*e);
+      const gz=(ground(x,z+e)-ground(x,z-e))/(2*e);
+      const sl=Math.hypot(gx,gz);
+      if(sl>1.05){
+        const pen=gh+r-p.y;
+        const m=clamp(pen/Math.max(sl,1.25)*1.15,0.035,3.0);
+        p.x+=(-gx/sl)*(m+0.02);
+        p.z+=(-gz/sl)*(m+0.02);
+        p.y+=Math.min(0.55,pen*0.2+0.015);
+      }else{
+        p.y=gh+r;
+      }
+      if(prev&&friction){
+        prev.x=p.x-(p.x-prev.x)*friction;
+        prev.z=p.z-(p.z-prev.z)*friction;
+        prev.y=p.y-(p.y-prev.y)*friction*0.82;
+      }
+    }else break;
+  }
+  return collided;
+}
+const _hookAttempt=new T.Vector3();
+const _hookLastStep=new T.Vector3();
+const lastHookVel=new T.Vector3();
+const _tmpP=new T.Vector3(), _tmpPrev=new T.Vector3();
+
+function stepRope(dt){
+  if(!Number.isFinite(rope.length)) rope.length=8;
+  const seg=Math.max(0.05,rope.length/ROPE_SEGS);
+  const anchor=getAnchor(_v1);
+  const carrying=carriedIndex>=0;
+  const prevHookSpeed=lastHookVel.length();
+  const hookStartX=ropePts[ROPE_N-1].x, hookStartY=ropePts[ROPE_N-1].y, hookStartZ=ropePts[ROPE_N-1].z;
+  // integrate
+  ropePts[0].copy(anchor); ropePrev[0].copy(anchor);
+  const wx=windNow.x, wz=windNow.z;
+  for(let i=1;i<ROPE_N;i++){
+    const p=ropePts[i], pr=ropePrev[i];
+    const vx=(p.x-pr.x)*0.991, vy=(p.y-pr.y)*0.991, vz=(p.z-pr.z)*0.991;
+    const wt=carrying?(1+0.55*smoothstep(ROPE_N-8,ROPE_N-1,i)):1;
+    const gust=Math.sin(simTime*2.3+i*0.9)*0.2;
+    const ax=(wx+gust)*0.185+Math.sin(simTime*1.7+i*1.27)*0.12;
+    const ay=-9.81*wt;
+    const az=(wz+Math.sin(simTime*1.9+i*0.63)*0.3)*0.185+Math.cos(simTime*1.4+i*0.8)*0.12;
+    pr.set(p.x,p.y,p.z);
+    p.x+=vx+ax*dt*dt; p.y+=vy+ay*dt*dt; p.z+=vz+az*dt*dt;
+  }
+  _hookAttempt.copy(ropePts[ROPE_N-1]);
+  const ITER=10;
+  let endpointHit=false, payloadHit=false;
+  for(let it=0;it<ITER;it++){
+    ropePts[0].copy(anchor);
+    // unilateral distance constraints
+    for(let i=0;i<ROPE_SEGS;i++){
+      const a=ropePts[i], b=ropePts[i+1];
+      let dx=b.x-a.x, dy=b.y-a.y, dz=b.z-a.z;
+      const d2=dx*dx+dy*dy+dz*dz;
+      if(d2>seg*seg){
+        const d=Math.sqrt(d2), diff=(d-seg)/d;
+        if(i===0){
+          b.x-=dx*diff; b.y-=dy*diff; b.z-=dz*diff;
+        }else{
+          const k=diff*0.5;
+          a.x+=dx*k; a.y+=dy*k; a.z+=dz*k;
+          b.x-=dx*k; b.y-=dy*k; b.z-=dz*k;
+        }
+      }
+    }
+    ropePts[0].copy(anchor);
+    // rope collisions
+    for(let i=1;i<ROPE_N;i++){
+      const p=ropePts[i];
+      const rad=(i===ROPE_N-1)?0.45:0.16;
+      const hit=collideSphere(p,rad,ropePrev[i],0.42);
+      if(i===ROPE_N-1&&hit) endpointHit=true;
+    }
+    // payload (hanging hiker) collisions
+    if(carrying){
+      const hook=ropePts[ROPE_N-1];
+      const offs=[[-1.05,0.58],[-1.85,0.42]];
+      for(let k=0;k<offs.length;k++){
+        const oy=offs[k][0], rr=offs[k][1];
+        const ox=hook.x, oyy=hook.y+oy, oz=hook.z;
+        _tmpP.set(ox,oyy,oz); _tmpPrev.copy(_tmpP);
+        const hit=collideSphere(_tmpP,rr,_tmpPrev,0.55);
+        if(hit){
+          payloadHit=true;
+          hook.x+=_tmpP.x-ox; hook.y+=_tmpP.y-oyy; hook.z+=_tmpP.z-oz;
+        }
+      }
+    }
+    ropePts[0].copy(anchor);
+  }
+  ropePts[0].copy(anchor);
+  // hook velocity (for impact and gentle landing)
+  const hook=ropePts[ROPE_N-1];
+  lastHookVel.set((hook.x-hookStartX)/dt,(hook.y-hookStartY)/dt,(hook.z-hookStartZ)/dt);
+  const currentSpeed=lastHookVel.length();
+  const attemptSpeed=Math.hypot(hook.x-_hookAttempt.x,hook.y-_hookAttempt.y,hook.z-_hookAttempt.z)/dt;
+  const impactSpeed=Math.max(prevHookSpeed,currentSpeed,attemptSpeed);
+  if(phase==='flying'&&carrying){
+    const feetX=hook.x, feetZ=hook.z, feetY=hook.y-2.02;
+    const padDist=Math.hypot(feetX-PAD.x,feetZ-PAD.z);
+    const overPad=padDist<PAD.r-0.3 && feetY<=PAD.y+0.9;
+    if(overPad){
+      // gentle if slow right now (or already resting on the pad this frame)
+      const gentle=impactSpeed<3.6 || (prevHookSpeed<2.2 && currentSpeed<2.2 && payloadHit);
+      if(gentle){
+        saveHiker(carriedIndex,feetX,feetZ);
+      }else if(impactSpeed>6.0&&(payloadHit||endpointHit)){
+        dropHiker('impact');
+      }
+    }else if((payloadHit||endpointHit)&&impactSpeed>6.0){
+      dropHiker('impact');
+    }
+  }
+}
+
+/* ============================================================
+   Hiker state transitions
+   ============================================================ */
+function dropHiker(reason){
+  if(carriedIndex<0) return;
+  const idx=carriedIndex; carriedIndex=-1;
+  const h=hikers[idx]; const hk=ropePts[ROPE_N-1];
+  h.state='waiting'; h.x=hk.x; h.z=hk.z; h.y=standY(h.x,h.z); h.cooldown=1.6; h.grabTimer=0;
+  h.baseYaw=heli.yaw+Math.PI*0.15; h.yaw=h.baseYaw; h.visible=true; h.walkPts=null;
+  Sound.drop();
+}
+function saveHiker(idx,feetX,feetZ){
+  const h=hikers[idx]; if(h.state==='saved') return;
+  carriedIndex=-1;
+  h.state='saved'; h.x=feetX; h.z=feetZ; h.y=standY(feetX,feetZ);
+  h.walkPts=[new T.Vector3(feetX,0,feetZ),DOOR_FRONT.clone(),DOOR_INNER.clone()];
+  h.walkIdx=1; h.visible=true; h.grabTimer=0;
+  savedCount=hikers.filter(x=>x.state==='saved').length;
+  Sound.rescue();
+  if(savedCount>=3){
+    endGame('won','All three hikers are safe. The mountain keeps its silence.');
+  }
+}
+function updateGrab(dt){
+  for(let i=0;i<3;i++){ const h=hikers[i]; if(h.cooldown>0) h.cooldown=Math.max(0,h.cooldown-dt); }
+  if(carriedIndex>=0){ for(let i=0;i<3;i++) hikers[i].grabTimer=0; return; }
+  const hk=ropePts[ROPE_N-1];
+  let grab=-1, grabD=1e9;
+  for(let i=0;i<3;i++){
+    const h=hikers[i]; if(h.state!=='waiting'||h.cooldown>0){ h.grabTimer=0; continue; }
+    const dx=hk.x-h.x, dz=hk.z-h.z;
+    const dy=Math.max(h.y+0.15-hk.y,0,hk.y-(h.y+1.9));
+    const d=Math.sqrt(dx*dx+dy*dy+dz*dz);
+    if(d<2.0){
+      h.grabTimer+=dt;
+      if(h.grabTimer>=1.0 && d<grabD){ grab=i; grabD=d; }
+    }else{
+      h.grabTimer=0;
+    }
+  }
+  if(grab>=0){
+    const h=hikers[grab];
+    h.state='hanging'; carriedIndex=grab; h.grabTimer=0; h.cooldown=0;
+    Sound.grab();
+  }
+}
+
+/* ============================================================
+   Heli simulation
+   ============================================================ */
+function crash(reason){
+  if(phase!=='flying') return;
+  heli.vx=0; heli.vy=0; heli.vz=0; heli.yawRate=0;
+  Sound.crash();
+  endGame('lost',reason||'The helicopter hit the mountain.');
+}
+function endGame(result,reason){
+  if(phase!=='flying') return;
+  phase=result; endReason=reason||''; endTime=time; endFuel=Math.max(0,fuel);
+  keys.forward=keys.back=keys.left=keys.right=keys.up=keys.down=keys.ropeOut=keys.ropeIn=false;
+  const endEl=document.getElementById('end');
+  endEl.classList.remove('hidden','win','lose'); endEl.classList.add(result==='won'?'win':'lose');
+  document.getElementById('endKicker').textContent=result==='won'?'MISSION COMPLETE':'MISSION FAILED';
+  document.getElementById('endTitle').textContent=result==='won'?'All Hikers Saved':'Rescue Failed';
+  document.getElementById('endReason').textContent=reason||'';
+  document.getElementById('endSaved').textContent=savedCount+'/3';
+  document.getElementById('endTime').textContent=fmtTime(endTime);
+  document.getElementById('endFuel').textContent=Math.round(endFuel)+'%';
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('warning').classList.add('hidden');
+  if(result==='won') Sound.win();
+}
+function triggerEngineOut(){
+  if(engineDead) return;
+  engineDead=true; fuelOutTimer=0; Sound.engineOut();
+}
+const _sampleOffsets=[[0,-1.22,0],[0.92,-1.22,-1.25],[-0.92,-1.22,-1.25],[0.92,-1.22,1.35],[-0.92,-1.22,1.35],[0,-0.3,-1.82],[0,0.2,4.15]];
+const _bodyPts=[[0,0,1.25],[0,-0.4,-1.35],[0,0.25,4.0]];
+function rotateXZ(lx,lz,yaw,out){
+  const c=Math.cos(yaw), s=Math.sin(yaw);
+  out.x=lx*c+lz*s; out.z=-lx*s+lz*c; return out;
+}
+function updateHeli(dt){
+  const carrying=carriedIndex>=0;
+  const weight=carrying?1:0;
+  const maxF=carrying?13.2:18.0, maxB=carrying?7.4:10.0;
+  const accelH=carrying?9.5:16.0;
+  const drag=carrying?1.05:0.82;
+  const yawMax=carrying?0.92:1.32, yawAccel=carrying?2.2:3.6;
+  const maxUp=carrying?3.9:7.2, maxDown=carrying?4.5:6.8, climbAccel=carrying?7.0:13.0, vertHold=carrying?1.8:3.0;
+  const yaw=heli.yaw;
+  const fx=-Math.sin(yaw), fz=-Math.cos(yaw);
+  if(!engineDead){
+    // yaw
+    const yawIn=(keys.left?1:0)-(keys.right?1:0);
+    heli.yawRate=damp(heli.yawRate,yawIn*yawMax,yawAccel,dt);
+    heli.yaw+=heli.yawRate*dt;
+    // horizontal
+    const thrust=(keys.forward?1:0)-(keys.back?1:0);
+    if(thrust!==0){
+      let vf=heli.vx*fx+heli.vz*fz;
+      let vl=heli.vx*(-fz)+heli.vz*fx;
+      vf+=accelH*thrust*dt;
+      if(vf>maxF)vf=maxF; if(vf<-maxB)vf=-maxB;
+      vl*=Math.exp(-2.4*dt);
+      heli.vx=fx*vf+(-fz)*vl; heli.vz=fz*vf+fx*vl;
+    }else{
+      const k=Math.exp(-drag*dt);
+      heli.vx*=k; heli.vz*=k;
+    }
+    // wind pushes the helicopter
+    const wf=carrying?0.16:0.20;
+    heli.vx+=windNow.x*wf*dt; heli.vz+=windNow.z*wf*dt;
+    // vertical altitude hold
+    const th=(keys.up?1:0)-(keys.down?1:0);
+    if(th!==0){
+      heli.vy+=th*climbAccel*dt;
+      if(heli.vy>maxUp)heli.vy=maxUp; if(heli.vy<-maxDown)heli.vy=-maxDown;
+    }else{
+      heli.vy*=Math.exp(-vertHold*dt);
+      if(Math.abs(heli.vy)<0.015)heli.vy=0;
+    }
+  }else{
+    // engine out: fall
+    heli.yawRate=damp(heli.yawRate,0,2,dt);
+    heli.yaw+=heli.yawRate*dt;
+    heli.vy-=9.81*dt;
+    const k=Math.exp(-0.18*dt); heli.vx*=k; heli.vz*=k;
+    heli.vx+=windNow.x*0.08*dt; heli.vz+=windNow.z*0.08*dt;
+    fuelOutTimer+=dt;
+  }
+  // integrate
+  heli.x+=heli.vx*dt; heli.y+=heli.vy*dt; heli.z+=heli.vz*dt;
+  // world boundary
+  if(heli.x<-292){heli.x=-292;if(heli.vx<0)heli.vx=0;} if(heli.x>292){heli.x=292;if(heli.vx>0)heli.vx=0;}
+  if(heli.z<-292){heli.z=-292;if(heli.vz<0)heli.vz=0;} if(heli.z>292){heli.z=292;if(heli.vz>0)heli.vz=0;}
+
+  // fuel
+  if(!engineDead){
+    const speed=Math.hypot(heli.vx,heli.vz);
+    let mult=1.0;
+    if(keys.up&&!keys.down) mult*=1.85;
+    if(keys.down&&!keys.up) mult*=0.92;
+    if(carrying) mult*=1.55;
+    mult*=1+0.2*clamp(speed/18,0,1);
+    fuel-=dt*(100/240)*mult;
+    if(fuel<=0){ fuel=0; triggerEngineOut(); }
+  }
+
+  // collisions: terrain, trees, hut
+  const yawNow=heli.yaw;
+  const isOverPad=Math.hypot(heli.x-PAD.x,heli.z-PAD.z)<PAD.r;
+  let groundHit=false, padTouch=false;
+  for(let i=0;i<_sampleOffsets.length;i++){
+    const o=_sampleOffsets[i]; rotateXZ(o[0],o[2],yawNow,_v2);
+    const sx=heli.x+_v2.x, sz=heli.z+_v2.z, sy=heli.y+o[1];
+    const inPad=Math.hypot(sx-PAD.x,sz-PAD.z)<PAD.r+0.15;
+    const gh=ground(sx,sz);
+    if(sy<gh+0.05){
+      if(inPad&&sy<=PAD.y+0.08){ padTouch=true; }
+      else groundHit=true;
+    }else if(inPad&&sy<=PAD.y+0.06){ padTouch=true; }
+  }
+  if(padTouch&&!groundHit){
+    if(heli.y<PAD.y+1.21){ heli.y=PAD.y+1.21; if(heli.vy<0)heli.vy=0; }
+    if(isOverPad&&engineDead){ endGame('lost','Out of fuel. The helicopter came down on the pad.'); return; }
+  }
+  if(groundHit){
+    if(engineDead) endGame('lost','Out of fuel. The helicopter fell onto the mountain.');
+    else crash('The helicopter touched the mountain.');
+    return;
+  }
+  // tree collision (body, nose, tail)
+  for(let ti=0;ti<trees.length;ti++){
+    const tr=trees[ti];
+    if(Math.abs(heli.y-(tr.y+tr.h*0.5))>tr.h*0.5+3.2) continue;
+    for(let b=0;b<_bodyPts.length;b++){
+      const o=_bodyPts[b]; rotateXZ(o[0],o[2],yawNow,_v2);
+      const dx=heli.x+_v2.x-tr.x, dz=heli.z+_v2.z-tr.z;
+      const rr=tr.r+(b===0?1.1:0.55);
+      if(dx*dx+dz*dz<rr*rr && heli.y+o[1]-0.5<tr.y+tr.h){ crash('The helicopter clipped a pine tree.'); return; }
+    }
+  }
+  // hut collision
+  const hx0=HUT.x-HUT.w/2, hx1=HUT.x+HUT.w/2, hz0=HUT.z-HUT.d/2, hz1=HUT.z+HUT.d/2;
+  for(let b=0;b<_bodyPts.length;b++){
+    const o=_bodyPts[b]; rotateXZ(o[0],o[2],yawNow,_v2);
+    const pad=0.9;
+    if(heli.x+_v2.x>hx0-pad&&heli.x+_v2.x<hx1+pad&&heli.z+_v2.z>hz0-pad&&heli.z+_v2.z<hz1+pad&&heli.y+o[1]-0.6<HUT.top+0.5){
+      crash('The helicopter hit the rescue hut.'); return;
+    }
+  }
+  // engine-out timer fallback
+  if(engineDead&&fuelOutTimer>2.6){
+    endGame('lost','Out of fuel. The engine stopped and the helicopter fell.');
+  }
+}
+function updateHikers(dt){
+  const hook=ropePts[ROPE_N-1];
+  for(let i=0;i<3;i++){
+    const h=hikers[i];
+    if(h.state==='hanging'){
+      h.x=hook.x; h.y=hook.y-2.02; h.z=hook.z; h.yaw=heli.yaw;
+    }else if(h.state==='waiting'){
+      h.y=standY(h.x,h.z);
+    }else if(h.state==='saved'){
+      if(h.walkPts&&h.visible){
+        let rem=4.2*dt;
+        while(rem>0&&h.walkIdx<h.walkPts.length){
+          const target=h.walkPts[h.walkIdx];
+          const dx=target.x-h.x, dz=target.z-h.z, d=Math.hypot(dx,dz);
+          if(d<=rem||d<0.06){
+            h.x=target.x; h.z=target.z; rem-=d; h.walkIdx++;
+          }else{
+            h.x+=dx/d*rem; h.z+=dz/d*rem; rem=0;
+          }
+        }
+        h.y=standY(h.x,h.z);
+        if(h.walkIdx>=h.walkPts.length){ h.visible=false; }
+      }
+    }
+  }
+}
+
+/* ============================================================
+   Rope helpers used by API / reset
+   ============================================================ */
+function resetRopeStraight(){
+  const anchor=getAnchor(_v1);
+  const seg=rope.length/ROPE_SEGS;
+  for(let i=0;i<ROPE_N;i++){
+    ropePts[i].set(anchor.x,anchor.y-seg*i,anchor.z);
+    ropePrev[i].copy(ropePts[i]);
+  }
+  lastHookVel.set(0,0,0);
+  if(carriedIndex>=0){
+    const h=hikers[carriedIndex]; h.x=anchor.x; h.y=anchor.y-rope.length-2.02; h.z=anchor.z;
+  }
+}
+
+/* ============================================================
+   Reset / start / API mutators
+   ============================================================ */
+function resetRun(mode){
+  phase=mode;
+  simTime=0; time=0; fuel=100; savedCount=0; carriedIndex=-1; engineDead=false; fuelOutTimer=0;
+  endReason=''; endTime=0; endFuel=0; camMode='chase'; padLandCooldown=0;
+  keys.forward=keys.back=keys.left=keys.right=keys.up=keys.down=keys.ropeOut=keys.ropeIn=false;
+  heli.x=PAD.x; heli.z=PAD.z; heli.y=ground(PAD.x,PAD.z)+START_H; heli.yaw=0; heli.vx=0; heli.vy=0; heli.vz=0; heli.yawRate=0;
+  lean.x=0; lean.z=0; rope.length=8; windLock=null;
+  rotorSpin=0; engineSpool=1; propSpool=1; winchActive=false; winchDir=0;
+  for(let i=0;i<3;i++){
+    const h=hikers[i], def=HIKER_DEFS[i];
+    h.state='waiting'; h.x=def.x; h.z=def.z; h.y=standY(def.x,def.z); h.yaw=def.ry; h.baseYaw=def.ry;
+    h.cooldown=0; h.grabTimer=0; h.walkPts=null; h.visible=true; h.walkIdx=0; h.phase=0;
+  }
+  computeWind();
+  resetRopeStraight();
+  // overlays
+  document.getElementById('title').classList.toggle('hidden',mode!=='title');
+  document.getElementById('end').classList.add('hidden');
+  document.getElementById('hud').classList.toggle('hidden',mode==='title');
+  document.getElementById('warning').classList.add('hidden');
+  document.getElementById('viewTag').classList.add('hidden');
+  if(mode==='title'){ titleAngle=-0.22; }
+  snapCamera();
+}
+function startFlying(){
+  resetRun('flying');
+  Sound.init();
+}
+function toggleCam(){
+  if(phase!=='flying') return;
+  camMode=(camMode==='chase')?'top':'chase';
+  document.getElementById('viewTag').classList.toggle('hidden',camMode!=='top');
+  if(camMode==='top'){ /* view switches immediately via strong damping */ }
+  else { camera.up.set(0,1,0); }
+}
+function apiPlace(x,z,h){
+  if(phase!=='flying') return false;
+  x=+x; z=+z; h=+h; if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(h)) return false;
+  x=clamp(x,-290,290); z=clamp(z,-290,290); h=clamp(h,0.5,400);
+  heli.x=x; heli.z=z; heli.y=ground(x,z)+h; heli.vx=0; heli.vy=0; heli.vz=0; heli.yawRate=0;
+  lean.x=0; lean.z=0;
+  computeWind();
+  resetRopeStraight();
+  // immediate hiker snap
+  if(carriedIndex>=0){
+    const h=hikers[carriedIndex], hk=ropePts[ROPE_N-1];
+    h.x=hk.x; h.y=hk.y-2.02; h.z=hk.z;
+  }
+  snapCamera();
+  return true;
+}
+function apiSetWind(x,z){
+  x=+x; z=+z; if(!Number.isFinite(x)||!Number.isFinite(z)) return false;
+  windLock={x:x,z:z}; computeWind(); return true;
+}
+function apiSetFuel(p){
+  p=+p; if(!Number.isFinite(p)) return false;
+  fuel=clamp(p,0,100);
+  if(phase==='flying'){
+    if(fuel<=0){ triggerEngineOut(); }
+    else if(engineDead){ engineDead=false; fuelOutTimer=0; }
+  }
+  return true;
+}
+
+/* ============================================================
+   Camera
+   ============================================================ */
+const CAM={pos:new T.Vector3(120,100,150),look:new T.Vector3(0,50,-20)};
+function desiredChase(outPos,outLook){
+  const yaw=heli.yaw, fx=-Math.sin(yaw), fz=-Math.cos(yaw);
+  const rx=-fz, rz=fx;
+  const L=rope.length;
+  const dist=18+L*0.25, hOff=3.6+L*0.17, side=3.6+L*0.04;
+  const lookRel=-2.5-0.30*Math.max(0,L-8);
+  outPos.set(heli.x-fx*dist+rx*side, heli.y+hOff, heli.z-fz*dist+rz*side);
+  outLook.set(heli.x+fx*2.2, heli.y+lookRel, heli.z+fz*2.2);
+}
+function keepCameraOutOfMountain(pos,helix,heliy,heliz){
+  // raise camera above terrain itself
+  let need=ground(pos.x,pos.z)+3.1;
+  if(pos.y<need) pos.y=need;
+  // raise camera if the line of sight passes through the mountain
+  for(let pass=0;pass<3;pass++){
+    let raised=false;
+    for(let k=1;k<=8;k++){
+      const s=k/9; // 0 camera side .. 1 heli side
+      const px=pos.x+(helix-pos.x)*s, pz=pos.z+(heliz-pos.z)*s;
+      const lineY=pos.y+(heliy-pos.y)*s;
+      const req=ground(px,pz)+2.2;
+      if(lineY<req){
+        const extra=(req-lineY)/(1-s);
+        pos.y+=extra; raised=true;
+      }
+    }
+    if(!raised) break;
+  }
+}
+function snapCamera(){
+  if(phase==='title'){
+    camera.fov=62; camera.updateProjectionMatrix();
+    updateTitleCamera(0,true);
+    return;
+  }
+  camera.fov=55; camera.updateProjectionMatrix();
+  camera.up.set(0,1,0);
+  desiredChase(CAM.pos,CAM.look);
+  keepCameraOutOfMountain(CAM.pos,heli.x,heli.y,heli.z);
+  camera.position.copy(CAM.pos); camera.lookAt(CAM.look);
+}
+function updateTitleCamera(dt,snap){
+  titleAngle+=dt*0.016;
+  const cx=-10,cz=-30,rad=318;
+  _v1.set(cx+Math.sin(titleAngle)*rad, 68, cz+Math.cos(titleAngle)*rad);
+  _v2.set(-10, 88, -45);
+  if(snap){ CAM.pos.copy(_v1); CAM.look.copy(_v2); }
+  else { CAM.pos.x=damp(CAM.pos.x,_v1.x,1.6,dt); CAM.pos.y=damp(CAM.pos.y,_v1.y,1.6,dt); CAM.pos.z=damp(CAM.pos.z,_v1.z,1.6,dt); CAM.look.x=damp(CAM.look.x,_v2.x,1.8,dt); CAM.look.y=damp(CAM.look.y,_v2.y,1.8,dt); CAM.look.z=damp(CAM.look.z,_v2.z,1.8,dt); }
+  camera.up.set(0,1,0); camera.position.copy(CAM.pos); camera.lookAt(CAM.look);
+}
+function updateCamera(dt){
+  if(phase==='title'){ skyMesh.position.copy(camera.position); updateTitleCamera(dt,false); skyMesh.position.copy(camera.position); return; }
+  if(camMode==='top'){
+    const yaw=heli.yaw, fx=-Math.sin(yaw), fz=-Math.cos(yaw), rx=-fz, rz=fx;
+    const L=rope.length;
+    // Bird's-eye rope camera: high above, offset to one side and slightly behind so the
+    // helicopter and tail boom never hide the rope, hook or dangling hiker.
+    const bx=heli.x+rx*5.6-fx*1.6, bz=heli.z+rz*5.6-fz*1.6;
+    let topY=heli.y+10+L*0.58;
+    topY=Math.max(topY,ground(heli.x,heli.z)+10,ground(bx,bz)+6);
+    _v1.set(bx,topY,bz);
+    _v2.set(heli.x+rx*0.9+fx*0.6,heli.y-L*0.5-2.0,heli.z+rz*0.9+fz*0.6);
+    const k=1-Math.exp(-8.5*dt);
+    CAM.pos.lerp(_v1,k); CAM.look.lerp(_v2,Math.min(1,k*1.25));
+    const minY=Math.max(ground(CAM.pos.x,CAM.pos.z)+6, ground(CAM.look.x,CAM.look.z)+6);
+    if(CAM.pos.y<minY) CAM.pos.y=minY;
+    camera.up.set(fx,0,fz); camera.position.copy(CAM.pos); camera.lookAt(CAM.look);
+  }else{
+    camera.up.set(0,1,0);
+    desiredChase(_v1,_v2);
+    const kp=1-Math.exp(-4.2*dt), kl=1-Math.exp(-6.2*dt);
+    CAM.pos.x=damp(CAM.pos.x,_v1.x,4.2,dt); CAM.pos.y=damp(CAM.pos.y,_v1.y,4.2,dt); CAM.pos.z=damp(CAM.pos.z,_v1.z,4.2,dt);
+    CAM.look.x=damp(CAM.look.x,_v2.x,6.2,dt); CAM.look.y=damp(CAM.look.y,_v2.y,6.2,dt); CAM.look.z=damp(CAM.look.z,_v2.z,6.2,dt);
+    keepCameraOutOfMountain(CAM.pos,heli.x,heli.y,heli.z);
+    camera.position.copy(CAM.pos); camera.lookAt(CAM.look);
+  }
+  skyMesh.position.copy(camera.position);
+}
+
+/* ============================================================
+   HUD
+   ============================================================ */
+const el={
+  hud:document.getElementById('hud'), time:document.getElementById('timeVal'), savedNum:document.getElementById('savedNum'),
+  dots:[document.getElementById('dot0'),document.getElementById('dot1'),document.getElementById('dot2')],
+  fuelTile:document.getElementById('fuelTile'), fuelVal:document.getElementById('fuelVal'), fuelFill:document.getElementById('fuelFill'),
+  heightVal:document.getElementById('heightVal'), ropeVal:document.getElementById('ropeVal'), windVal:document.getElementById('windVal'),
+  windArrow:document.getElementById('windArrowRot'), targetArrow:document.getElementById('targetArrowRot'), targetName:document.getElementById('targetName'),
+  targetSub:document.getElementById('targetSub'), grabRing:document.getElementById('grabRing'), warning:document.getElementById('warning'), viewTag:document.getElementById('viewTag')
+};
+const _lastHud={};
+function setText(node,key,txt){ if(_lastHud[key]!==txt){ _lastHud[key]=txt; node.textContent=txt; } }
+function viewBasis(){
+  let fx,fz;
+  if(camMode==='top'||phase==='title'){
+    fx=-Math.sin(heli.yaw); fz=-Math.cos(heli.yaw);
+  }else{
+    fx=CAM.look.x-CAM.pos.x; fz=CAM.look.z-CAM.pos.z; const l=Math.hypot(fx,fz)||1; fx/=l; fz/=l;
+  }
+  return {fx:fx,fz:fz,rx:-fz,rz:fx};
+}
+function screenAngle(dx,dz,b){
+  return Math.atan2(dx*b.rx+dz*b.rz, dx*b.fx+dz*b.fz);
+}
+function currentTarget(){
+  if(carriedIndex>=0){
+    return {x:HUT.x,y:6,z:HUT.z+2,name:'THE HUT',sub:'CARRY TO THE PAD',hiker:-1};
+  }
+  let best=-1,bd=1e9;
+  for(let i=0;i<3;i++){
+    const h=hikers[i]; if(h.state!=='waiting') continue;
+    const dx=h.x-heli.x, dy=(h.y+1.1)-heli.y, dz=h.z-heli.z;
+    const d=Math.hypot(dx,dy,dz);
+    if(d<bd){bd=d;best=i;}
+  }
+  if(best<0) return {x:HUT.x,y:6,z:HUT.z+2,name:'THE HUT',sub:'ALL ACCOUNTED FOR',hiker:-1};
+  const h=hikers[best];
+  return {x:h.x,y:h.y+1.1,z:h.z,name:h.def.name,sub:Math.round(bd)+' m away · '+h.state,hiker:best,dist:bd};
+}
+const _prevHud={fuelStr:'',saved:-1,low:false};
+function updateHUD(){
+  if(phase==='title') return;
+  setText(el.time,'time',fmtTime(time));
+  const sv=savedCount+'/3'; setText(el.savedNum,'savedNum',sv);
+  for(let i=0;i<3;i++) el.dots[i].classList.toggle('on',hikers[i].state==='saved');
+  const f=Math.max(0,fuel); const fs=String(Math.round(f)); setText(el.fuelVal,'fuelVal',fs);
+  el.fuelFill.style.width=clamp(f,0,100).toFixed(1)+'%';
+  const low=f<20; if(low!==_prevHud.low){ _prevHud.low=low; el.fuelTile.classList.toggle('low',low); }
+  const agl=Math.max(0,heli.y-ground(heli.x,heli.z)); setText(el.heightVal,'heightVal',Math.round(agl).toString());
+  setText(el.ropeVal,'ropeVal',rope.length.toFixed(1));
+  const ws=Math.hypot(windNow.x,windNow.z); setText(el.windVal,'windVal',ws.toFixed(1));
+  const b=viewBasis();
+  el.windArrow.style.transform='rotate('+screenAngle(windNow.x,windNow.z,b).toFixed(3)+'rad)';
+  const tg=currentTarget();
+  el.targetArrow.style.transform='rotate('+screenAngle(tg.x-heli.x,tg.z-heli.z,b).toFixed(3)+'rad)';
+  setText(el.targetName,'targetName',tg.name);
+  setText(el.targetSub,'targetSub',tg.sub);
+  // grab progress ring & subtitle
+  let gp=0, gh=-1;
+  for(let i=0;i<3;i++){ const h=hikers[i]; if(h.state==='waiting'&&h.grabTimer>gp){gp=h.grabTimer;gh=i;} }
+  if(gh>=0&&gp>0.02){ el.grabRing.style.setProperty('--p',Math.round(clamp(gp,0,1)*100)+'%'); }
+  else el.grabRing.style.setProperty('--p','0%');
+  if(carriedIndex<0&&gh>=0&&gp>0.03&&gp<1){ el.targetSub.textContent='HOLD STEADY · '+Math.round(clamp(gp,0,1)*100)+'%'; _lastHud.targetSub=el.targetSub.textContent; }
+  const showWarn=(phase==='flying'&&(engineDead||fuel<20));
+  if(showWarn){ el.warning.classList.remove('hidden'); el.warning.textContent=engineDead?'ENGINE OUT':'LOW FUEL'; }
+  else el.warning.classList.add('hidden');
+  el.viewTag.classList.toggle('hidden',camMode!=='top');
+}
+
+/* ============================================================
+   Visual updates
+   ============================================================ */
+const _mat=new T.Matrix4(), _pos=new T.Vector3(), _scl=new T.Vector3(), _dir=new T.Vector3(), _up=new T.Vector3(0,1,0);
+const _colA=new T.Color(), _colB=new T.Color(), _colC=new T.Color();
+const SMOKE_YOUNG=new T.Color(0xb3aeb1), SMOKE_OLD=new T.Color(0x878b98);
+const _cloudC=new T.Color();
+function updateHeliVisual(dt){
+  const engineOn=(phase==='flying'&&!engineDead)||phase==='title';
+  const targetSpool=engineOn?1:0;
+  engineSpool=damp(engineSpool,targetSpool,engineDead?1.1:(phase==='title'?6:4),dt);
+  if(phase==='title') engineSpool=1;
+  const bob=(phase==='flying'&&engineOn)?Math.sin(simTime*1.55)*0.055:0;
+  heliModel.group.position.set(heli.x,heli.y+bob,heli.z);
+  heliModel.group.rotation.y=heli.yaw;
+  // lean into movements
+  const fx=-Math.sin(heli.yaw), fz=-Math.cos(heli.yaw);
+  const vf=heli.vx*fx+heli.vz*fz;
+  const speedMax=carriedIndex>=0?13.2:18.0;
+  let tp,tr;
+  if(phase==='flying'&&!engineDead){
+    tp=-(vf/speedMax)*0.25 - (keys.up?0.025:0) + (keys.down?0.02:0);
+    tr=(heli.yawRate/(carriedIndex>=0?0.92:1.32))*0.27 + ((windNow.x*(-fz)+windNow.z*fx)/22)*0.10;
+  }else if(phase==='title'){
+    tp=Math.sin(simTime*0.8)*0.015; tr=Math.sin(simTime*0.65)*0.02;
+  }else{
+    tp=(phase==='lost'?0.16:0); tr=(phase==='lost'?0.32:0);
+  }
+  lean.x=damp(lean.x,tp,4.6,dt); lean.z=damp(lean.z,tr,4.6,dt);
+  heliModel.tilt.rotation.x=lean.x; heliModel.tilt.rotation.z=lean.z;
+  // rotors
+  const spinSpeed=(phase==='title')?22:34*engineSpool;
+  rotorSpin+=dt*spinSpeed;
+  heliModel.rotor.rotation.y=rotorSpin;
+  heliModel.tailRotor.rotation.x=rotorSpin*1.75;
+}
+function updateRopeVisual(){
+  const thick=0.068;
+  for(let i=0;i<ROPE_SEGS;i++){
+    const a=ropePts[i], b=ropePts[i+1];
+    _dir.subVectors(b,a); const len=_dir.length()||0.0001;
+    _pos.addVectors(a,b).multiplyScalar(0.5);
+    _q1.setFromUnitVectors(_up,_dir.multiplyScalar(1/len));
+    _scl.set(thick,len,thick);
+    _mat.compose(_pos,_q1,_scl);
+    ropeMesh.setMatrixAt(i,_mat);
+  }
+  ropeMesh.instanceMatrix.needsUpdate=true;
+  const hk=ropePts[ROPE_N-1], prev=ropePts[ROPE_N-2];
+  hookModel.position.copy(hk);
+  _dir.subVectors(prev,hk); if(_dir.lengthSq()<1e-8)_dir.set(0,1,0); _dir.normalize();
+  _q1.setFromUnitVectors(_up,_dir);
+  hookModel.quaternion.copy(_q1);
+  hookModel.rotateY(Math.sin(simTime*0.9)*0.25+simTime*0.12);
+}
+function updateHikersVisual(){
+  for(let i=0;i<3;i++){
+    const h=hikers[i], g=h.group;
+    g.visible=h.visible;
+    if(!h.visible) continue;
+    if(h.state==='hanging'){
+      g.position.set(h.x,h.y,h.z); g.rotation.y=heli.yaw;
+      h.armR.rotation.z=2.86+Math.sin(simTime*5.2+i)*0.05; h.armL.rotation.z=-2.86-Math.sin(simTime*5.2+i)*0.05;
+      h.legL.rotation.x=Math.sin(simTime*3.3+i)*0.22; h.legR.rotation.x=-Math.sin(simTime*3.3+i)*0.22;
+    }else if(h.state==='waiting'){
+      const bob=Math.abs(Math.sin(simTime*3.0+i*1.6))*0.025;
+      g.position.set(h.x,h.y+bob,h.z); g.rotation.y=h.baseYaw+Math.sin(simTime*0.7+i)*0.06;
+      h.armR.rotation.z=2.25+0.38*Math.sin(simTime*6.2+i*1.7); h.armR.rotation.x=0.1*Math.sin(simTime*3.1+i);
+      h.armL.rotation.z=-0.16-0.05*Math.sin(simTime*2.2+i); h.armL.rotation.x=0;
+      h.legL.rotation.x=0; h.legR.rotation.x=0;
+    }else{
+      // walking to the hut
+      g.position.set(h.x,h.y+Math.abs(Math.sin(simTime*8.5+i))*0.06,h.z);
+      const target=(h.walkPts&&h.walkIdx<h.walkPts.length)?h.walkPts[h.walkIdx]:DOOR_INNER;
+      const dx=target.x-h.x, dz=target.z-h.z; if(Math.abs(dx)+Math.abs(dz)>0.05) h.yawTarget=Math.atan2(-dx,-dz);
+      if(h.yawTarget!==undefined){ let d=h.yawTarget-g.rotation.y; while(d>Math.PI)d-=Math.PI*2; while(d<-Math.PI)d+=Math.PI*2; g.rotation.y+=d*0.15; }
+      const sw=Math.sin(simTime*9.5+i*0.7);
+      h.armR.rotation.z=0.25+sw*0.55; h.armL.rotation.z=-0.25+sw*0.55; h.armR.rotation.x=0; h.armL.rotation.x=0;
+      h.legL.rotation.x=sw*0.65; h.legR.rotation.x=-sw*0.65;
+    }
+  }
+}
+function updateWindsock(dt){
+  const ws=Math.hypot(windNow.x,windNow.z);
+  const droop=lerp(1.32,0.07,clamp(ws/10,0,1));
+  windsock.pivot.rotation.y=Math.atan2(windNow.x,windNow.z)+Math.sin(simTime*7.0)*0.045*clamp(ws/8,0.1,1);
+  windsock.pivot.rotation.x=droop+Math.sin(simTime*5.3)*0.025*clamp(ws/8,0.1,1);
+}
+function updateClouds(dt){
+  for(let i=0;i<cloudGroups.length;i++){
+    const g=cloudGroups[i];
+    g.position.x+=(windNow.x*0.18*(g.userData.drift||1))*dt;
+    g.position.z+=(windNow.z*0.18*(g.userData.drift||1))*dt;
+    if(g.position.x>420)g.position.x=-420; if(g.position.x<-420)g.position.x=420;
+    if(g.position.z>420)g.position.z=-420; if(g.position.z<-420)g.position.z=420;
+  }
+}
+function updateSnowParticles(dt){
+  const arr=snowPos; const cx=camera.position.x, cy=camera.position.y, cz=camera.position.z;
+  const W=windNow.x, V=windNow.z; const ws=Math.hypot(W,V);
+  const drift=0.9+clamp(ws/10,0,1)*1.6;
+  for(let i=0;i<SNOW_N;i++){
+    const k=i*3;
+    let x=arr[k], y=arr[k+1], z=arr[k+2];
+    const t=simTime*1.3+i*1.37;
+    x+=(W*drift*1.15+Math.sin(t)*0.9)*dt;
+    z+=(V*drift*1.15+Math.cos(t*0.83)*0.9)*dt;
+    y+=(-0.55-Math.abs(Math.sin(t*1.7))*0.55-0.05*ws)*dt;
+    // wrap in a box around the camera
+    if(x<cx-52)x+=104; else if(x>cx+52)x-=104;
+    if(z<cz-52)z+=104; else if(z>cz+52)z-=104;
+    if(y<cy-28){ y=cy+30; x=cx+(Math.random()-0.5)*100; z=cz+(Math.random()-0.5)*100; }
+    else if(y>cy+32){ y=cy-26; }
+    arr[k]=x; arr[k+1]=y; arr[k+2]=z;
+  }
+  snowGeo.attributes.position.needsUpdate=true;
+}
+function updateSmoke(dt){
+  for(let i=0;i<SMOKE_N;i++){
+    const p=smokePuffs[i];
+    p.age+=dt;
+    if(p.age>p.life){
+      p.age=0; p.life=5.2+Math.random()*2.8;
+      p.px=CHIMNEY_TOP.x+(Math.random()-0.5)*0.3; p.py=CHIMNEY_TOP.y+Math.random()*0.3; p.pz=CHIMNEY_TOP.z+(Math.random()-0.5)*0.3;
+      p.vy=1.15+Math.random()*0.8; p.vx=(Math.random()-0.5)*0.35; p.vz=(Math.random()-0.5)*0.35;
+    }
+    const t=clamp(p.age/p.life,0,1);
+    p.px+=(windNow.x*0.42*(0.5+t*0.9)+p.vx+Math.sin(p.age*1.7+p.seed)*0.3)*dt;
+    p.pz+=(windNow.z*0.42*(0.5+t*0.9)+p.vz+Math.cos(p.age*1.5+p.seed)*0.3)*dt;
+    p.py+=(p.vy*(1-t*0.38)+0.22)*dt;
+    const d=(0.72+Math.pow(t,0.56)*2.9)*p.size;
+    p.mesh.position.set(p.px,p.py,p.pz);
+    p.mesh.scale.set(d,d,1);
+    p.mesh.quaternion.copy(camera.quaternion);
+    p.mat.opacity=smoothstep(0.0,0.055,t)*(1-smoothstep(0.48,1.0,t))*0.78;
+    p.mat.color.copy(SMOKE_YOUNG).lerp(SMOKE_OLD,Math.min(1,t*1.2));
+  }
+}
+
+/* ============================================================
+   Input
+   ============================================================ */
+function actionFor(e){
+  const c=e.code||''; const k=(e.key||'').toLowerCase();
+  if(c==='ArrowUp'||k==='arrowup') return 'forward';
+  if(c==='ArrowDown'||k==='arrowdown') return 'back';
+  if(c==='ArrowLeft'||k==='arrowleft') return 'left';
+  if(c==='ArrowRight'||k==='arrowright') return 'right';
+  if(c==='KeyW'||k==='w') return 'up';
+  if(c==='KeyS'||k==='s') return 'down';
+  if(c==='KeyE'||k==='e') return 'ropeOut';
+  if(c==='KeyQ'||k==='q') return 'ropeIn';
+  if(c==='KeyC'||k==='c') return 'cam';
+  if(c==='KeyR'||k==='r') return 'restart';
+  if(c==='Enter'||c==='NumpadEnter'||k==='enter') return 'enter';
+  return null;
+}
+window.addEventListener('keydown',function(e){
+  const a=actionFor(e); if(!a) return;
+  e.preventDefault();
+  if(a==='enter'){ if(!e.repeat&&phase==='title'){ startFlying(); } return; }
+  if(a==='restart'){ if(!e.repeat&&phase!=='title'){ startFlying(); } return; }
+  if(a==='cam'){ if(!e.repeat&&phase==='flying'){ toggleCam(); } return; }
+  if(a==='forward'||a==='back'||a==='left'||a==='right'||a==='up'||a==='down'||a==='ropeOut'||a==='ropeIn'){ keys[a]=true; }
+});
+window.addEventListener('keyup',function(e){
+  const a=actionFor(e); if(!a) return;
+  if(a==='forward'||a==='back'||a==='left'||a==='right'||a==='up'||a==='down'||a==='ropeOut'||a==='ropeIn'){ keys[a]=false; e.preventDefault(); }
+});
+window.addEventListener('blur',function(){
+  keys.forward=keys.back=keys.left=keys.right=keys.up=keys.down=keys.ropeOut=keys.ropeIn=false;
+});
+window.addEventListener('resize',function(){
+  camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+/* ============================================================
+   API
+   ============================================================ */
+function getState(){
+  return {
+    phase:phase,
+    fuel:fuel,
+    saved:savedCount,
+    fps:Math.round(frameFps),
+    camera:camMode,
+    time:time,
+    engineOn:!engineDead,
+    cam:{x:camera.position.x,y:camera.position.y,z:camera.position.z},
+    wind:{x:windNow.x,z:windNow.z},
+    heli:{x:heli.x,y:heli.y,z:heli.z,heading:heli.yaw,vx:heli.vx,vy:heli.vy,vz:heli.vz},
+    hikers:hikers.map(function(h){return {x:h.x,y:h.y,z:h.z,state:h.state};}),
+    pad:{x:PAD.x,y:PAD.y,z:PAD.z},
+    rope:{length:rope.length,points:ropePts.map(function(p){return {x:p.x,y:p.y,z:p.z};})}
+  };
+}
+window.rescue={
+  state:getState,
+  ground:function(x,z){ return ground(+x,+z); },
+  place:function(x,z,h){ return apiPlace(x,z,h); },
+  setWind:function(x,z){ return apiSetWind(x,z); },
+  setFuel:function(p){ return apiSetFuel(p); }
+};
+
+/* ============================================================
+   Fixed step + render loop
+   ============================================================ */
+const FIXED=1/60;
+let acc=0, lastNow=performance.now();
+function fixedStep(dt){
+  simTime+=dt;
+  computeWind();
+  if(phase==='flying'){
+    time+=dt;
+    if(padLandCooldown>0) padLandCooldown-=dt;
+    updateHeli(dt);
+    if(phase==='flying'){
+      // winch
+      winchActive=false; winchDir=0;
+      if(!engineDead){
+        if(keys.ropeOut&&!keys.ropeIn&&rope.length<40){ const nl=Math.min(40,rope.length+5.2*dt); if(nl!==rope.length){rope.length=nl; winchActive=true; winchDir=1;} }
+        else if(keys.ropeIn&&!keys.ropeOut&&rope.length>5){ const nl=Math.max(5,rope.length-5.2*dt); if(nl!==rope.length){rope.length=nl; winchActive=true; winchDir=-1;} }
+      }
+    }
+  }
+  if(phase==='flying'&&engineDead){ /* fall already happened above */ }
+  stepRope(dt);
+  if(phase==='flying') updateGrab(dt);
+  updateHikers(dt);
+  // winch sound only while actually moving
+  if(phase!=='flying'){ winchActive=false; }
+}
+function render(dt){
+  updateHeliVisual(dt);
+  updateRopeVisual();
+  updateHikersVisual();
+  updateCamera(dt);
+  updateWindsock(dt);
+  updateClouds(dt);
+  updateSnowParticles(dt);
+  updateSmoke(dt);
+  updateHUD();
+  Sound.update({spool:engineSpool,carry:carriedIndex>=0,phase:phase,windSpeed:Math.hypot(windNow.x,windNow.z),air:Math.hypot(heli.vx,heli.vy,heli.vz),winch:winchActive,winchDir:winchDir});
+  renderer.render(scene,camera);
+}
+function animate(now){
+  requestAnimationFrame(animate);
+  let dt=(now-lastNow)/1000; lastNow=now;
+  if(!(dt>0)) dt=0.016; if(dt>0.1) dt=0.1;
+  // smoothed fps (extra diagnostic field in state)
+  if(dt>0){ fpsAccum+=dt; fpsFrames++; if(fpsAccum>=0.5){ frameFps=fpsFrames/fpsAccum; fpsAccum=0; fpsFrames=0; } }
+  acc+=dt;
+  let steps=0;
+  while(acc>=FIXED&&steps<5){ fixedStep(FIXED); acc-=FIXED; steps++; }
+  if(steps>=5) acc=0;
+  render(dt);
+}
+
+/* ============================================================
+   Boot
+   ============================================================ */
+resetRun('title');
+requestAnimationFrame(function(t){ lastNow=t; requestAnimationFrame(animate); });
+})();
+</script>
+</body>
+</html>
